@@ -24,6 +24,7 @@ urlpatterns = [
     path('', views.index, name='index'),
     path('todoist/', views.todoist, name='todoist'),
     path('pay_mortgage/', views.pay_mortgage, name='pay_mortgage'),
+    path('bridge/', views.bridge, name='bridge'),
     path('giotube/', views.giotube, name='giotube'),
     path('tag2_0/', views.tag2_0, name='tag2_0'),
     path('tag2_0/leaderboard/', views.tag2_0_leaderboard, name='tag2_0_leaderboard'),
