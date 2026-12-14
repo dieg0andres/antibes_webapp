@@ -43,7 +43,7 @@ export function renderStock(container, stock, index, watchlist) {
         month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
     });
     const near = metrics(r, [
-        ["day", "Last session"], ["five_days", "5 sessions"], ["week", "1 week"],
+        ["day", "Last session"], ["five_days", "5 sessions"], ["twenty_sessions", "20 sessions"],
         ["ytd", "YTD"], ["annual", String(lastYear)],
     ]);
     const annual = metrics(r, [1, 3, 5, 10].map(y => [`cagr_${y}`, `${y} yr`]));

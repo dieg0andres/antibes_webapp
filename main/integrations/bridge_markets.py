@@ -111,7 +111,8 @@ def _returns(days, prices):
         add("day", prices[-2])
     if len(prices) >= 6:
         add("five_days", prices[-6])
-    add("week", price_on(last - timedelta(days=7)))
+    if len(prices) >= 21:
+        add("twenty_sessions", prices[-21])
     prior_close = price_on(date(last.year - 1, 12, 31))
     add("ytd", prior_close)
     add("annual", price_on(date(last.year - 2, 12, 31)), prior_close)
@@ -188,7 +189,7 @@ def get_stock(symbol: str) -> dict:
     if not isinstance(symbol, str) or not SYMBOL.fullmatch(symbol):
         return {"symbol": "", "stale": False, "invalid": True, "error": "Invalid ticker"}
     _, data = _cached(
-        f"bridge:stock:{symbol}", lambda: _read_stock(symbol),
+        f"bridge:stock:v2:{symbol}", lambda: _read_stock(symbol),
         {"symbol": symbol, "error": "Price history unavailable"},
         refresh_at=int(timezone.now().timestamp()) + QUOTE_SECONDS, retry_seconds=60,
     )

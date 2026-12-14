@@ -1,7 +1,7 @@
 import {clockFaces, renderClock} from "./bridge_clocks.js";
 import {calendarViews, houstonDate, renderCalendar} from "./bridge_calendar.js";
 import {renderWeather} from "./bridge_weather.js";
-import {renderStock} from "./bridge_stocks.js";
+import {renderStock} from "./bridge_stocks.js?v=2";
 
 const screen = document.querySelector("#screen");
 const balance = document.querySelector("#balance");

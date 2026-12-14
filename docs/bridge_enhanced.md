@@ -76,14 +76,14 @@ displayed price has no effect on the return calculations.
 | --- | --- |
 | Last session | Last completed close versus the previous close |
 | 5 sessions | Last close versus five trading sessions earlier |
-| 1 week | Last close versus seven calendar days earlier |
+| 20 sessions | Last close versus 20 trading sessions earlier |
 | YTD | Last close versus the previous year-end |
 | Prior year, shown by year number | That calendar year's start-to-end return using year-end closes |
 | Annualized return | Compound annual growth over 1, 3, 5 and 10 years |
 | Total return | Cumulative change over 5 and 10 years |
 
 For non-trading dates, the calculation uses the previous available close
-within seven days. Five sessions and one week often match. Missing periods
+within seven days. Session counts use completed trading days. Missing periods
 are hidden. Returns use [adjusted closes](https://help.yahoo.com/kb/SLN28256.html)
 when available throughout the history. Indices and incomplete adjusted
 series use price returns, with the cumulative row labeled **Price change**.

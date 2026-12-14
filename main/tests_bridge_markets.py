@@ -118,10 +118,21 @@ class BridgeMarketsTests(SimpleTestCase):
         )]
         values = _returns(days, [25, 50, 60, 64, 75, 80, 88, 90, 95, 96, 98, 100])
         self.assertEqual(values, {
-            "day": 2.04, "five_days": 13.64, "week": 11.11, "ytd": 25, "annual": 25,
+            "day": 2.04, "five_days": 13.64, "ytd": 25, "annual": 25,
             "cagr_1": 33.33, "cagr_3": 18.56, "cagr_5": 14.87, "cagr_10": 14.87,
             "total_5": 100, "total_10": 300,
         })
+
+    def test_twenty_sessions_uses_the_close_twenty_trading_days_earlier(self):
+        # December 2026 trading sessions omit weekends and Christmas.
+        days = [date(2026, 12, d) for d in (
+            1, 2, 3, 4, 7, 8, 9, 10, 11, 14, 15, 16, 17, 18, 21, 22, 23, 24, 28, 29, 30, 31,
+        )]
+        prices = list(range(100, 122))
+        self.assertNotIn("twenty_sessions", _returns(days[:20], prices[:20]))
+        self.assertEqual(_returns(days[:21], prices[:21])["twenty_sessions"], 20)
+        # The 22nd observation moves the baseline from 100 to 101.
+        self.assertEqual(_returns(days, prices)["twenty_sessions"], 19.8)
 
     def test_intraday_bar_excluded_and_short_history_omits_long_returns(self):
         result = get_stock("SPY")
