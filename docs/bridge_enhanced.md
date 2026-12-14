@@ -1,0 +1,89 @@
+# Enhanced Bridge
+
+Open [Enhanced Bridge](http://127.0.0.1:8000/bridge/enhanced/) on the Mac running Django.
+The new routes accept loopback requests by default. Setting `BRIDGE_DISPLAY_HOST`
+to a public hostname enables the dashboard, balances, watchlist and photo previews
+there without a login. The opening screen uses the same
+template, data, refresh logic and styles as [Bridge](http://127.0.0.1:8000/bridge/).
+Only the enhanced copy permits embedding on the same origin.
+
+Tap either side of the screen to switch features. Tap near the top center for
+the previous view and the bottom center for the next. The four arrow keys do the
+same thing. The arrows fade after a few seconds and the touch areas stay active.
+The display remembers the selected view of each feature while the page is open.
+
+| Feature | Available views |
+| --- | --- |
+| [Photos](http://127.0.0.1:8000/bridge/enhanced/#photos) | One photo every three minutes, in filename order |
+| [Clock](http://127.0.0.1:8000/bridge/enhanced/#clock) | 21 faces, including analog, digital, illustrated and word clocks |
+| [Calendar](http://127.0.0.1:8000/bridge/enhanced/#calendar) | Month, today, three months, this week and next, year in dots |
+| [Weather](http://127.0.0.1:8000/bridge/enhanced/#weather) | Houston now, the next two or three days, the upcoming weekend when separate |
+| [Stocks](http://127.0.0.1:8000/bridge/enhanced/#stocks) | One ticker every three minutes, in alphabetical order |
+
+## Daily updates
+
+The open dashboard checks both the photo folder and the watchlist at midnight
+in America/Chicago, regardless of the feature on screen. The first load after
+downtime catches up. No separate scheduler is needed while the display runs.
+Manual changes restart the timer for the current photo or stock.
+
+## Photos
+
+Drop JPG, PNG, WebP or GIF files up to 50 megapixels directly into
+`bridge_photos/` at the project root. The display uses the first frame of
+animated images. Export HEIC images as JPEG first.
+The folder is excluded from Git. The display reads the folder once per
+Houston day per server process. Additions appear on the next daily scan.
+Removed files are skipped. The display respects photo orientation and fits
+the entire picture on screen. Only images from this folder appear.
+
+The server keeps at most four compressed previews per process in memory, each
+at most 1600 × 960 pixels. It strips metadata from the previews and leaves
+the originals untouched. On the Pi, `BRIDGE_PHOTO_DIR` points to
+`/mnt/data/bridge_photos` on the external disk, outside the web server's
+static and media directories. Check that `/mnt/data` is mounted before
+copying new files over SSH. The midnight check reads the Pi's folder.
+It does not transfer files from the Mac.
+
+## Weather
+
+The forecast uses [Open-Meteo](https://open-meteo.com/en/docs) for Houston
+77082 and refreshes every 15 minutes while visible. The original balance
+screen retains its OpenWeather reading, so temperatures can differ.
+The precipitation percentage is the highest forecast chance for that day.
+On Wednesday the short forecast ends on Friday. Thursday through Saturday
+the weekend is already covered by today and the short forecast. On Sunday
+the weekend view looks ahead to the following Saturday and Sunday.
+
+## Stocks
+
+Use one Yahoo Finance symbol per row in `Bridge!G2:G` in **Financial Plan 2025**.
+The dashboard uses the existing read-only Sheets connection. It skips blanks,
+duplicates, malformed entries and tickers the provider cannot find. It ignores
+the leading `^` on index symbols when sorting. Examples include `AAPL`, `SPY`
+and `^GSPC`. If the sheet read fails, the display retains the last list and
+retries in 15 minutes.
+
+[Yahoo Finance](https://finance.yahoo.com/) price histories are cached for
+an hour. Each view shows the closing price and date of the most recent
+completed session available. A same-day bar is eligible 15 minutes after
+the exchange's regular close. The chart covers up to one year. For readability
+the display rounds prices and percentage changes to whole numbers, with one
+decimal place for changes smaller than 1% in either direction. Rounding the
+displayed price has no effect on the return calculations.
+
+| Label | Comparison |
+| --- | --- |
+| Last session | Last completed close versus the previous close |
+| 5 sessions | Last close versus five trading sessions earlier |
+| 1 week | Last close versus seven calendar days earlier |
+| YTD | Last close versus the previous year-end |
+| Prior year, shown by year number | That calendar year's start-to-end return using year-end closes |
+| Annualized return | Compound annual growth over 1, 3, 5 and 10 years |
+| Total return | Cumulative change over 5 and 10 years |
+
+For non-trading dates, the calculation uses the previous available close
+within seven days. Five sessions and one week often match. Missing periods
+are hidden. Returns use [adjusted closes](https://help.yahoo.com/kb/SLN28256.html)
+when available throughout the history. Indices and incomplete adjusted
+series use price returns, with the cumulative row labeled **Price change**.

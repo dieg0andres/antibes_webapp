@@ -15,7 +15,7 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
 from main import views
 from django.conf import settings
 from django.views.static import serve
@@ -25,6 +25,7 @@ urlpatterns = [
     path('todoist/', views.todoist, name='todoist'),
     path('pay_mortgage/', views.pay_mortgage, name='pay_mortgage'),
     path('bridge/', views.bridge, name='bridge'),
+    path('bridge/enhanced/', include('main.bridge_enhanced')),
     path('giotube/', views.giotube, name='giotube'),
     path('tag2_0/', views.tag2_0, name='tag2_0'),
     path('tag2_0/leaderboard/', views.tag2_0_leaderboard, name='tag2_0_leaderboard'),

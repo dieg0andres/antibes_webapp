@@ -1,0 +1,104 @@
+.clock-bedside {
+    color: #ff3425;
+    background: radial-gradient(ellipse, #190201, #030000 70%);
+}
+.clock-bedside svg {
+    width: min(89vw, 192vh);
+    height: auto;
+    filter: drop-shadow(0 0 .36vw #fa130488) drop-shadow(0 0 1.6vw #ff200333);
+}
+.clock-bedside .clock-ghost { fill: #310906; }
+
+.clock-quartz {
+    color: #192c25;
+    background: radial-gradient(ellipse, #d5dbb9, #a7b695 78%, #93a285);
+    font: 700 1rem "Courier New", monospace;
+}
+.clock-quartz svg {
+    width: min(85vw, 164vh);
+    height: auto;
+    filter: drop-shadow(.14vw .23vw .1vw #192c2529);
+}
+.clock-quartz .clock-ghost { opacity: .055; }
+.clock-quartz [data-day] rect { opacity: 0; }
+.clock-quartz .selected rect { opacity: 1; }
+.clock-quartz .selected text { fill: #ced8b0; }
+
+.clock-offset {
+    background: #d7fb4a;
+    color: #141530;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+}
+.clock-offset svg {
+    width: min(87vw, 135vh);
+    height: auto;
+}
+
+.clock-matrix {
+    color: #9aff69;
+    background: radial-gradient(ellipse, #0f2617, #030b07 75%);
+}
+.clock-matrix svg {
+    width: min(93vw, 197vh);
+    height: auto;
+    filter: drop-shadow(0 0 .32vw #63ed5190);
+}
+
+.clock-express { background: #123880; color: #fff; }
+.clock-express svg {
+    width: min(86vw, 165vh);
+    height: auto;
+}
+
+.clock-stencil {
+    --paper: #ff895f;
+    background: var(--paper);
+}
+.clock-stencil svg {
+    width: min(87vw, 200vh);
+    height: auto;
+}
+
+.clock-dusk {
+    position: relative;
+    background: linear-gradient(#241c46, #964774 34%, #f88573 55%, #ffc182 70%);
+}
+.clock-dusk::before {
+    position: absolute;
+    bottom: 23%;
+    width: min(39vh, 52vw);
+    aspect-ratio: 1;
+    content: "";
+    border-radius: 50%;
+    background: linear-gradient(#fffcd0, #ffbd66);
+    box-shadow: 0 0 10vh #ffa26e91;
+}
+.clock-dusk svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+.clock-dusk div {
+    position: absolute;
+    top: 20.5%;
+    transform: translateY(-50%);
+    color: #fff4e2;
+    font: 400 min(25vw, 28vh)/1 "Times New Roman", serif;
+    letter-spacing: -.045em;
+    font-variant-numeric: lining-nums tabular-nums;
+}
+
+.clock-cipher {
+    background: radial-gradient(ellipse, #242335, #100f1a);
+    color: #565469;
+    font: 600 min(4.6vw, 5.3vh)/1.18 "Courier New", monospace;
+    text-transform: uppercase;
+    letter-spacing: min(.44em, 2vw);
+    text-indent: min(.44em, 2vw);
+}
+.clock-cipher b { font-weight: inherit; }
+.clock-cipher .lit {
+    color: #ffe698;
+    text-shadow: 0 0 .5em #feb63a66;
+}

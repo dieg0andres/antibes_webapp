@@ -1,0 +1,55 @@
+.clock-regent {
+    background: radial-gradient(ellipse, #13332f, #050e11 78%);
+    color: #ffdfa4;
+}
+.clock-orbit {
+    background: radial-gradient(ellipse, #28214e, #090d27 70%);
+    color: #f5f2ff;
+}
+.clock-panda {
+    background: #deefd4;
+    color: #2a2538;
+    font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+}
+.clock-bauhaus {
+    background: #f6f0dd;
+    color: #19191b;
+}
+.clock-meridian {
+    background: #14142b;
+    color: #fff3de;
+}
+.clock-mono {
+    background: #fff;
+    color: #101010;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+}
+.clock-marine {
+    position: relative;
+    overflow: hidden;
+    background: #e6f5ed;
+    color: #163b53;
+}
+.clock-marine > div {
+    position: absolute;
+    top: 26%;
+    transform: translateY(-50%);
+    font: 700 min(26vw, 39dvh)/1 Georgia, serif;
+    letter-spacing: -.055em;
+    padding-right: .055em;
+}
+.clock-marine > svg {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: 54%;
+    overflow: visible;
+}
+@media (orientation: portrait) {
+    .clock-marine > div { top: 34%; }
+    .clock-marine > svg { height: 66%; }
+}
+.clock-iris {
+    background: radial-gradient(ellipse, #411538, #1e102b 68%);
+    color: #fff6ec;
+}

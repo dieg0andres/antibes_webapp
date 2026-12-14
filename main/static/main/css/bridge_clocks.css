@@ -1,0 +1,164 @@
+.clock-face {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.clock-face svg {
+    width: min(86vw, 86vh);
+    height: min(86vw, 86vh);
+    display: block;
+}
+
+.clock-digital {
+    background: #090e13;
+    color: #65e3c3;
+}
+.clock-time {
+    display: flex;
+    align-items: center;
+    font-size: min(29vw, 47vh);
+    font-weight: 250;
+    line-height: 1;
+    letter-spacing: -.055em;
+}
+.clock-time span { padding-right: .055em; }
+.clock-time i {
+    display: flex;
+    flex-direction: column;
+    gap: .19em;
+    margin-inline: .075em;
+}
+.clock-time i::before,
+.clock-time i::after {
+    content: "";
+    width: .064em;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: currentColor;
+}
+.clock-seconds {
+    height: min(1.65vw, 2.6vh);
+    margin: min(3vw, 4vh) 3% 0;
+    background: linear-gradient(to right, currentColor var(--elapsed), #34464f var(--elapsed));
+    -webkit-mask: repeating-linear-gradient(to right, #000 0 .3%, transparent .3% calc(100% / 60));
+    mask: repeating-linear-gradient(to right, #000 0 .3%, transparent .3% calc(100% / 60));
+}
+.clock-date {
+    margin-top: min(4.5vw, 6vh);
+    font-size: min(4.5vw, 7vh);
+    color: #c5cfd6;
+    font-weight: 400;
+}
+
+.clock-swiss { background: #121a21; }
+.clock-sunny {
+    background: #163c48;
+    font-family: ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+}
+.clock-eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .clock-eyes { animation: clock-blink 7s ease-in-out infinite; }
+    @keyframes clock-blink {
+        0%, 96%, 100% { transform: scaleY(1); }
+        98% { transform: scaleY(.07); }
+    }
+}
+
+.clock-flip {
+    background: radial-gradient(ellipse at top, #b75d37, #843323);
+    color: #fff1d4;
+    font-size: min(23vw, 49vh);
+    gap: .21em;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+}
+.clock-pair {
+    display: flex;
+    gap: .045em;
+}
+.clock-tile {
+    position: relative;
+    width: .79em;
+    height: 1.23em;
+    border-radius: .065em;
+    background: #141314;
+    box-shadow: 0 .023em #151314, 0 .053em .08em #32100566;
+    perspective: 3em;
+}
+.clock-tile span {
+    display: block;
+    height: 50%;
+    overflow: hidden;
+    background: linear-gradient(#3e3b39, #262424);
+    border-radius: .065em .065em .015em .015em;
+}
+.clock-tile span + span {
+    background: linear-gradient(#312f2e, #282523);
+    border-radius: .015em .015em .065em .065em;
+    transform-origin: center top;
+}
+.clock-tile b {
+    position: relative;
+    display: block;
+    line-height: 1.23em;
+}
+.clock-tile span + span b { top: -100%; }
+.clock-tile::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: max(1px, .015em);
+    transform: translateY(-50%);
+    background: #141314;
+    box-shadow: 0 .006em #ffffff25;
+}
+@media (max-aspect-ratio: 4/5) {
+    .clock-flip {
+        flex-direction: column;
+        font-size: min(44vw, 31vh);
+        gap: .1em;
+    }
+}
+
+.clock-words {
+    background: #f3e8d4;
+    color: #40291e;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: min(9.5vw, 16vh);
+    line-height: 1;
+    letter-spacing: -.035em;
+}
+.clock-words div::first-letter { text-transform: uppercase; }
+.clock-words em {
+    display: block;
+    font-size: 1.98em;
+    line-height: 1.08;
+    letter-spacing: -.045em;
+    color: #a13c28;
+}
+.clock-words small {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: .95em;
+    margin-top: 2em;
+    font: 550 .24em/1.2 system-ui, sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .21em;
+    color: #755842;
+}
+.clock-words small::before,
+.clock-words small::after {
+    content: "";
+    width: 2.2em;
+    height: 1px;
+    background: currentColor;
+}

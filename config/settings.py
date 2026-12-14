@@ -35,6 +35,10 @@ CACHES = {
 env = environ.Env()
 environ.Env.read_env(os.path.join(BASE_DIR, '.env'))
 
+# The display server can keep the private album on a separately mounted disk.
+BRIDGE_PHOTO_DIR = env('BRIDGE_PHOTO_DIR', default='')
+BRIDGE_DISPLAY_HOST = env('BRIDGE_DISPLAY_HOST', default='').strip().lower()
+
 SQLITE_PATH = env('SQLITE_PATH')
 if not SQLITE_PATH:
     raise ValueError("SQLITE_PATH is not set")
