@@ -28,7 +28,7 @@ def _dashboard_assets():
     """Use one content version for the styles, entry script and all imports."""
     # Preserve the stylesheet cascade. Discover nested JS dependencies as well.
     styles = [ASSET_ROOT / "css" / f"bridge_{name}.css"
-              for name in ("enhanced", "clocks", "clock_dials", "clock_type", "weather")]
+              for name in ("enhanced", "clocks", "clock_dials", "clock_type", "world", "weather")]
     scripts = sorted((ASSET_ROOT / "js").glob("bridge_*.js"))
     digest = sha256()
     for asset in [*styles, *scripts]:

@@ -1,4 +1,5 @@
 import {clockFaces, renderClock} from "./bridge_clocks.js";
+import {worldViews, renderWorld} from "./bridge_world.js";
 import {calendarViews, houstonDate, renderCalendar} from "./bridge_calendar.js";
 import {renderWeather} from "./bridge_weather.js";
 import {renderStock} from "./bridge_stocks.js";
@@ -8,11 +9,12 @@ const balance = document.querySelector("#balance");
 const nav = document.querySelector("nav");
 const status = document.querySelector("#announcement");
 const urls = screen.dataset;
-const features = ["bridge", "photos", "clock", "calendar", "weather", "stocks"];
+const features = ["bridge", "photos", "clock", "world", "calendar", "weather", "stocks"];
 const resumeKey = "bridge:midnight";
 const resume = takeSelections();
 const positions = Object.fromEntries(features.map(name => [name, 0]));
 positions.clock = Math.max(0, clockFaces.indexOf(resume.clock));
+positions.world = Math.max(0, worldViews.indexOf(resume.world));
 positions.calendar = Math.max(0, calendarViews.indexOf(resume.calendar));
 positions.weather = resume.weather ?? 0;
 const minute = 60_000;
@@ -54,7 +56,8 @@ async function reloadDashboard() {
     // when the new day's photos and symbols arrive in a different order.
     try {
         sessionStorage.setItem(resumeKey, JSON.stringify({
-            clock: clockFaces[positions.clock], calendar: calendarViews[positions.calendar],
+            clock: clockFaces[positions.clock], world: worldViews[positions.world],
+            calendar: calendarViews[positions.calendar],
             weather: positions.weather, photos: photos?.[positions.photos],
             stocks: watchlist?.symbols[positions.stocks],
         }));
@@ -80,6 +83,7 @@ function message(title, detail = "") {
 function choices() {
     switch (active) {
         case "clock": return clockFaces;
+        case "world": return worldViews;
         case "calendar": return calendarViews;
         case "photos": return photos || [];
         case "stocks": return watchlist?.symbols || [];
@@ -97,7 +101,8 @@ function announce(pendingQuote = false) {
     if (pendingQuote && options.length) return;
     const n = positions[active];
     const label = active === "photos" ? "Photo" : options[n];
-    status.textContent = options.length ? `${active}, ${label}, ${n + 1} of ${options.length}` : active;
+    const feature = active === "world" ? "World clocks" : active;
+    status.textContent = options.length ? `${feature}, ${label}, ${n + 1} of ${options.length}` : feature;
 }
 
 function preserveSelection(name, before, after) {
@@ -245,6 +250,9 @@ function draw(direction = 1) {
         case "clock":
             renderClock(screen, index, new Date());
             break;
+        case "world":
+            renderWorld(screen, index, new Date());
+            break;
         case "calendar":
             calendarDay = houstonDate(new Date());
             renderCalendar(screen, index, calendarDay);
@@ -310,6 +318,7 @@ window.addEventListener("resize", () => {
 function tick() {
     const now = new Date();
     if (active === "clock") renderClock(screen, positions.clock, now);
+    if (active === "world") renderWorld(screen, positions.world, now);
     const today = +houstonDate(now);
     if (today > openedDay && now >= nextReloadAttempt) reloadDashboard();
     if (nextReloadAttempt === Infinity) return;

@@ -16,6 +16,7 @@ The display remembers the selected view of each feature while the page is open.
 | --- | --- |
 | [Photos](http://127.0.0.1:8000/bridge/enhanced/#photos) | One photo every three minutes, in filename order |
 | [Clock](http://127.0.0.1:8000/bridge/enhanced/#clock) | 21 faces, including analog, digital, illustrated and word clocks |
+| [World Clocks](http://127.0.0.1:8000/bridge/enhanced/#world) | Digital with landmarks, analog dials, time differences from Houston |
 | [Calendar](http://127.0.0.1:8000/bridge/enhanced/#calendar) | Month, today, three months, this week and next, year in dots |
 | [Weather](http://127.0.0.1:8000/bridge/enhanced/#weather) | Houston now, the next two or three days, the upcoming weekend when separate |
 | [Stocks](http://127.0.0.1:8000/bridge/enhanced/#stocks) | One ticker every three minutes, in alphabetical order |
@@ -33,6 +34,18 @@ restore its views, including the current photo and ticker if still available.
 The three-minute rotation starts again after a reload or a manual change.
 Updated scripts and styles get new URLs automatically on the next page load.
 An older tab that predates automatic refresh needs one manual reload to start.
+
+## World Clocks
+
+Tap right from Clock to compare Houston, Brussels, Bengaluru and Singapore.
+The digital view uses 24-hour time. The analog view and the comparison list
+use AM and PM. In the list, Home means Houston and the offsets show how far
+each city is ahead. The browser applies each city's time zone rules, including
+the weeks when US and European daylight saving dates differ.
+
+The sun and light dials indicate 6 AM to 6 PM in each city. The moon and dark
+dials cover the other hours. These are fixed local times, independent of sunrise
+and sunset.
 
 ## Photos
 
