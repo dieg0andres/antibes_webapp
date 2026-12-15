@@ -6,12 +6,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
     <title>Bridge Enhanced</title>
-    <link rel="stylesheet" href="{% static 'main/css/bridge_enhanced.css' %}">
-    <link rel="stylesheet" href="{% static 'main/css/bridge_clocks.css' %}">
-    <link rel="stylesheet" href="{% static 'main/css/bridge_clock_dials.css' %}">
-    <link rel="stylesheet" href="{% static 'main/css/bridge_clock_type.css' %}">
-    <link rel="stylesheet" href="{% static 'main/css/bridge_weather.css' %}">
-    <script type="module" src="{% static 'main/js/bridge_enhanced.js' %}?v=2"></script>
+    {% for style in styles %}
+    <link rel="stylesheet" href="{{ style }}?v={{ version }}">
+    {% endfor %}
+    <script type="importmap">{{ import_map|safe }}</script>
+    <script type="module" src="{% static 'main/js/bridge_enhanced.js' %}?v={{ version }}"></script>
 </head>
 <body>
     <main>

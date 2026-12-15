@@ -1,11 +1,15 @@
 """Touchscreen routes. The original /bridge/ endpoint stays independent."""
 
+import json
 from functools import wraps
+from hashlib import sha256
+from pathlib import Path
 
 from django.conf import settings
 from django.http import HttpResponseForbidden, JsonResponse
 from django.http.request import split_domain_port
 from django.shortcuts import render
+from django.templatetags.static import static
 from django.urls import path
 from django.views.decorators.cache import never_cache
 from django.views.decorators.clickjacking import xframe_options_sameorigin
@@ -15,6 +19,34 @@ from main import views
 from main.integrations.bridge_markets import get_stock, get_watchlist
 from main.integrations.bridge_weather import get_weather
 from main.views_helpers import bridge_photos
+
+
+ASSET_ROOT = Path(__file__).with_name("static") / "main"
+
+
+def _dashboard_assets():
+    """Use one content version for the styles, entry script and all imports."""
+    # Preserve the stylesheet cascade. Discover nested JS dependencies as well.
+    styles = [ASSET_ROOT / "css" / f"bridge_{name}.css"
+              for name in ("enhanced", "clocks", "clock_dials", "clock_type", "weather")]
+    scripts = sorted((ASSET_ROOT / "js").glob("bridge_*.js"))
+    digest = sha256()
+    for asset in [*styles, *scripts]:
+        digest.update(asset.name.encode())
+        digest.update(asset.read_bytes())
+    version = digest.hexdigest()[:16]
+
+    # A module's query string isn't inherited by its relative imports.
+    imports = {}
+    for script in scripts:
+        if script.name != "bridge_enhanced.js":
+            url = static(f"main/js/{script.name}")
+            imports[url] = f"{url}?v={version}"
+    return {
+        "styles": [static(f"main/css/{style.name}") for style in styles],
+        "version": version,
+        "import_map": json.dumps({"imports": imports}).replace("<", "\\u003c"),
+    }
 
 
 def display_host(view):
@@ -34,7 +66,7 @@ def display_host(view):
 @never_cache
 @require_safe
 def dashboard(request):
-    return render(request, "main/bridge_enhanced.html")
+    return render(request, "main/bridge_enhanced.html", _dashboard_assets())
 
 
 @never_cache

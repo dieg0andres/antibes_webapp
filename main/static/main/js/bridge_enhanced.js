@@ -1,7 +1,7 @@
 import {clockFaces, renderClock} from "./bridge_clocks.js";
 import {calendarViews, houstonDate, renderCalendar} from "./bridge_calendar.js";
 import {renderWeather} from "./bridge_weather.js";
-import {renderStock} from "./bridge_stocks.js?v=2";
+import {renderStock} from "./bridge_stocks.js";
 
 const screen = document.querySelector("#screen");
 const balance = document.querySelector("#balance");
@@ -9,13 +9,60 @@ const nav = document.querySelector("nav");
 const status = document.querySelector("#announcement");
 const urls = screen.dataset;
 const features = ["bridge", "photos", "clock", "calendar", "weather", "stocks"];
+const resumeKey = "bridge:midnight";
+const resume = takeSelections();
 const positions = Object.fromEntries(features.map(name => [name, 0]));
+positions.clock = Math.max(0, clockFaces.indexOf(resume.clock));
+positions.calendar = Math.max(0, calendarViews.indexOf(resume.calendar));
+positions.weather = resume.weather ?? 0;
 const minute = 60_000;
 const slideInterval = 3 * minute;
 const quotes = new Map();
+const openedDay = +houstonDate(new Date());
+let nextReloadAttempt = 0;
 let active, watchlist, weather, photos, calendarDay;
 let nextPhotoScan = 0, nextWatchlist = 0, nextForecast = 0, nextSlide = 0;
 let hintTimer, revision = 0;
+
+function takeSelections() {
+    try {
+        const saved = sessionStorage.getItem(resumeKey);
+        sessionStorage.removeItem(resumeKey);
+        return JSON.parse(saved) || {};
+    } catch {
+        return {};
+    }
+}
+
+async function reloadDashboard() {
+    nextReloadAttempt = Infinity;
+    // Keep the running display if the server is restarting or the network is down.
+    try {
+        const response = await fetch(location.href, {
+            cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
+        });
+        if (!response.ok) throw new Error("Dashboard unavailable");
+        const page = new DOMParser().parseFromString(await response.text(), "text/html");
+        if (!page.querySelector("#screen[data-photos][data-stocks]") ||
+            !page.querySelector('script[type="module"][src]')) throw new Error("Unexpected page");
+    } catch {
+        nextReloadAttempt = Date.now() + minute;
+        return;
+    }
+
+    // The URL fragment keeps the active feature. Match selections by identity
+    // when the new day's photos and symbols arrive in a different order.
+    try {
+        sessionStorage.setItem(resumeKey, JSON.stringify({
+            clock: clockFaces[positions.clock], calendar: calendarViews[positions.calendar],
+            weather: positions.weather, photos: photos?.[positions.photos],
+            stocks: watchlist?.symbols[positions.stocks],
+        }));
+    } catch {
+        // Storage may be disabled. The URL still restores the feature.
+    }
+    location.reload();
+}
 
 async function read(url, missing) {
     const response = await fetch(url, {cache: "no-store", signal: AbortSignal.timeout(30_000)});
@@ -54,7 +101,8 @@ function announce(pendingQuote = false) {
 }
 
 function preserveSelection(name, before, after) {
-    const selected = before?.[positions[name]];
+    const selected = before?.[positions[name]] ?? resume[name];
+    delete resume[name];
     positions[name] = Math.max(0, after.indexOf(selected));
 }
 
@@ -185,7 +233,8 @@ function checkWeather(now) {
 
 function draw(direction = 1) {
     revision++;
-    if (positions[active] >= choices().length) positions[active] = 0;
+    const count = choices().length;
+    if (count && positions[active] >= count) positions[active] = 0;
     const index = positions[active];
     announce(active === "stocks");
     nextSlide = Date.now() + slideInterval;
@@ -261,7 +310,10 @@ window.addEventListener("resize", () => {
 function tick() {
     const now = new Date();
     if (active === "clock") renderClock(screen, positions.clock, now);
-    if (active === "calendar" && +calendarDay !== +houstonDate(now)) draw();
+    const today = +houstonDate(now);
+    if (today > openedDay && now >= nextReloadAttempt) reloadDashboard();
+    if (nextReloadAttempt === Infinity) return;
+    if (active === "calendar" && +calendarDay !== today) draw();
     // The server supplies Houston midnight timestamps even on 23/25-hour days.
     if (now >= nextPhotoScan) scanPhotos();
     if (now >= nextWatchlist) refreshWatchlist();

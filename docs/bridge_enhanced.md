@@ -22,10 +22,17 @@ The display remembers the selected view of each feature while the page is open.
 
 ## Daily updates
 
-The open dashboard checks both the photo folder and the watchlist at midnight
-in America/Chicago, regardless of the feature on screen. The first load after
-downtime catches up. No separate scheduler is needed while the display runs.
-Manual changes restart the timer for the current photo or stock.
+At midnight Houston time (`America/Chicago`), the enhanced tab reloads the
+whole page and checks the photo folder and watchlist, whichever feature is on
+screen. If the display sleeps through midnight, it catches up when it wakes.
+If the dashboard is unreachable, the tab keeps running and retries every minute.
+The browser does this on its own while the tab is open.
+
+The URL keeps the current feature. The tab uses temporary session storage to
+restore its views, including the current photo and ticker if still available.
+The three-minute rotation starts again after a reload or a manual change.
+Updated scripts and styles get new URLs automatically on the next page load.
+An older tab that predates automatic refresh needs one manual reload to start.
 
 ## Photos
 

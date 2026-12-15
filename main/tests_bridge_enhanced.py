@@ -1,13 +1,58 @@
+import json
+import re
+from pathlib import Path
+from shutil import copy
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, override_settings
 from django.urls import reverse
+
+from main.bridge_enhanced import ASSET_ROOT
 
 
 @override_settings(BRIDGE_DISPLAY_HOST="")
 class EnhancedBridgeTests(SimpleTestCase):
     def setUp(self):
         self.client.defaults["HTTP_HOST"] = "127.0.0.1:8000"
+
+    def test_versioned_styles_and_import_map_cover_nested_modules(self):
+        response = self.client.get(reverse("bridge_enhanced"))
+        html = response.content.decode()
+        version = response.context["version"]
+        self.assertRegex(version, r"^[0-9a-f]{16}$")
+        entry = f'<script type="module" src="/static/main/js/bridge_enhanced.js?v={version}">'
+        self.assertLess(html.index('<script type="importmap">'), html.index(entry))
+        mapping = re.search(r'<script type="importmap">(.*?)</script>', html, re.S)
+        imports = json.loads(mapping.group(1))["imports"]
+        for module in ("clocks", "calendar", "weather", "stocks", "clock_dials", "clock_type"):
+            url = f"/static/main/js/bridge_{module}.js"
+            self.assertEqual(imports[url], f"{url}?v={version}")
+        styles = re.findall(r'<link rel="stylesheet" href="([^"]+)">', html)
+        self.assertEqual(styles, [
+            f"/static/main/css/bridge_{name}.css?v={version}"
+            for name in ("enhanced", "clocks", "clock_dials", "clock_type", "weather")
+        ])
+
+    def test_only_content_changes_rotate_the_asset_version_on_reload(self):
+        def version():
+            return self.client.get(reverse("bridge_enhanced")).context["version"]
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for kind in ("css", "js"):
+                (root / kind).mkdir()
+                for asset in (ASSET_ROOT / kind).glob(f"bridge_*.{kind}"):
+                    copy(asset, root / kind)
+            original = version()
+            with patch("main.bridge_enhanced.ASSET_ROOT", root):
+                self.assertEqual(version(), original)
+                for path in ("js/bridge_clock_dials.js", "css/bridge_weather.css", "js/bridge_enhanced.js"):
+                    with self.subTest(path=path):
+                        asset = root / path
+                        before = version()
+                        asset.write_bytes(asset.read_bytes() + b"/* updated */")
+                        self.assertNotEqual(version(), before)
 
     @patch("main.views.build_bridge_dashboard", return_value={"refresh_at": 123})
     def test_only_enhanced_copy_allows_same_origin_framing(self, build):
