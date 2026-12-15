@@ -13,9 +13,9 @@ from django.templatetags.static import static
 from django.urls import path
 from django.views.decorators.cache import never_cache
 from django.views.decorators.clickjacking import xframe_options_sameorigin
-from django.views.decorators.http import require_safe
+from django.views.decorators.http import require_POST, require_safe
 
-from main import views
+from main import bridge_remote, views
 from main.integrations.bridge_markets import get_stock, get_watchlist
 from main.integrations.bridge_weather import get_weather
 from main.views_helpers import bridge_photos
@@ -28,7 +28,7 @@ def _dashboard_assets():
     """Use one content version for the styles, entry script and all imports."""
     # Preserve the stylesheet cascade. Discover nested JS dependencies as well.
     styles = [ASSET_ROOT / "css" / f"bridge_{name}.css"
-              for name in ("enhanced", "clocks", "clock_dials", "clock_type", "world", "weather")]
+              for name in ("enhanced", "clocks", "clock_dials", "clock_type", "world", "weather", "remote")]
     scripts = sorted((ASSET_ROOT / "js").glob("bridge_*.js"))
     digest = sha256()
     for asset in [*styles, *scripts]:
@@ -66,7 +66,15 @@ def display_host(view):
 @never_cache
 @require_safe
 def dashboard(request):
-    return render(request, "main/bridge_enhanced.html", _dashboard_assets())
+    context = _dashboard_assets()
+    context["has_display"] = bridge_remote.DISPLAY in request.COOKIES
+    return render(request, "main/bridge_enhanced.html", context)
+
+
+@never_cache
+@require_safe
+def remote_control(request):
+    return render(request, "main/bridge_remote.html", _dashboard_assets())
 
 
 @never_cache
@@ -95,4 +103,10 @@ urlpatterns = [
     path("photos/<str:photo_id>/", display_host(bridge_photos.photo_image), name="bridge_photo"),
     path("weather/", display_host(weather), name="bridge_weather"),
     path("stocks/", display_host(stocks), name="bridge_stocks"),
+    path("remote/control/", display_host(remote_control), name="bridge_remote_control"),
+    path("remote/status/", display_host(never_cache(require_safe(bridge_remote.status))), name="bridge_remote_status"),
 ]
+
+for action in ("start", "pair", "command", "poll", "disconnect"):
+    endpoint = display_host(never_cache(require_POST(getattr(bridge_remote, action))))
+    urlpatterns.append(path(f"remote/{action}/", endpoint, name=f"bridge_remote_{action}"))

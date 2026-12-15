@@ -1,0 +1,184 @@
+/* The center strip is deliberately quiet until a hold begins. */
+#remote-hold {
+    position: absolute;
+    left: 34%;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 32%;
+    height: max(44px, 8%);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+#remote-hold.holding::after {
+    content: "";
+    display: block;
+    margin: auto;
+    width: 24px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 3px solid var(--accent);
+    background: #090e13bb;
+    animation: pairing-hold 2.7s .3s both;
+}
+@keyframes pairing-hold {
+    from { opacity: 0; transform: scale(.5); }
+    to { opacity: 1; transform: scale(1.3); }
+}
+#pairing {
+    margin: auto;
+    border: 0;
+    width: 100%;
+    max-width: 100%;
+    padding: 5vmin 0;
+    color: inherit;
+    background: #090e13;
+    text-align: center;
+    font-size: clamp(16px, 2.7 * var(--u), 34px);
+}
+#pairing::backdrop { background: #090e13; }
+#pairing h2 { font-size: 1.45em; font-weight: 500; letter-spacing: -.03em; }
+#pair-code {
+    font-size: min(15vw, 26dvh);
+    letter-spacing: .035em;
+    color: var(--accent);
+    font-weight: 350;
+    line-height: 1.4;
+}
+#pair-status { margin: .6em 1em 1.45em; color: var(--muted); }
+.pair-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75em; }
+.pair-actions button, .remote-action {
+    font: inherit;
+    font-weight: 500;
+    border: 0;
+    border-radius: .78em;
+    min-height: 48px;
+    padding: .7em 1.1em;
+    background: #1c2933;
+    color: #eff6f8;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+#disconnect-remote { color: #ffafa3; }
+#renew-code, .remote-action { background: #65e3c3; color: #06201c; }
+
+/* Phone */
+#remote-control {
+    color-scheme: dark;
+    background: #090e13;
+    color: #f3f6f8;
+    margin: 0;
+    font: 400 17px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    text-align: center;
+    overscroll-behavior: none;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+}
+#remote-control * { margin: 0; box-sizing: border-box; }
+#remote-control [hidden] { display: none; }
+#remote-control main {
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: max(18px, env(safe-area-inset-top)) 20px max(18px, env(safe-area-inset-bottom));
+    display: grid;
+    place-items: center;
+}
+#remote-control h1 { font-size: 32px; font-weight: 550; letter-spacing: -.04em; }
+#pair-form { width: min(100%, 330px); }
+#pair-form .remote-mark { color: #65e3c3; width: 64px; margin-bottom: 18px; }
+#pair-form #pair-help { color: #abb9c6; margin: 9px auto 30px; max-width: 308px; }
+#pair-form input {
+    color: #f3f6f8;
+    background: #101a22;
+    border: 1px solid #33414c;
+    border-radius: 16px;
+    font: 400 32px/1.1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .23em;
+    padding: 14px 0 14px .23em;
+    width: 100%;
+    text-align: center;
+    caret-color: #65e3c3;
+}
+#pair-form input::placeholder { color: #607080; }
+#pair-form input:focus { outline: 2px solid #65e3c3; outline-offset: 2px; }
+#pair-form .remote-action { margin-top: 16px; width: 100%; min-height: 54px; font-size: 18px; }
+#pair-form .remote-action:disabled { opacity: .5; cursor: default; }
+#remote-control #pair-error, #remote-control #remote-error {
+    color: #ffafa3;
+    margin-top: 16px;
+    font-size: 15px;
+    min-height: 2.8em;
+}
+#controller { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#controller h1 {
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -.02em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 11px;
+    margin-bottom: clamp(32px, 10dvh, 96px);
+}
+#controller h1 span { width: 9px; height: 9px; border-radius: 50%; background: #65e3c3; }
+#controller.offline h1 span { background: #ffafa3; }
+#remote-pad {
+    display: grid;
+    grid-template: ". up ." 1fr "left center right" 1fr ". down ." 1fr / 1fr 1fr 1fr;
+    gap: 2.8%;
+    width: min(89vw, 50dvh, 390px);
+    min-width: 180px;
+    aspect-ratio: 1;
+}
+#remote-pad::after {
+    content: "";
+    grid-area: center;
+    place-self: center;
+    width: 9%;
+    aspect-ratio: 1;
+    background: #3d515e;
+    border-radius: 50%;
+}
+#remote-pad button {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    background: #142029;
+    color: #f0f6f8;
+    border: 1px solid #263641;
+    border-radius: 50%;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+#remote-pad button::after {
+    content: "";
+    width: 21%;
+    aspect-ratio: 1;
+    border: solid currentColor;
+    border-width: 3px 3px 0 0;
+    border-radius: 2px;
+    transform: rotate(var(--turn)) translate(-15%, 15%);
+}
+#remote-pad [data-direction="up"] { grid-area: up; --turn: -45deg; }
+#remote-pad [data-direction="right"] { grid-area: right; --turn: 45deg; }
+#remote-pad [data-direction="down"] { grid-area: down; --turn: 135deg; }
+#remote-pad [data-direction="left"] { grid-area: left; --turn: 225deg; }
+#remote-pad button:focus-visible { outline: 2px solid #65e3c3; outline-offset: 3px; }
+@media (hover: hover) {
+    #remote-pad button:hover { background: #20313b; color: #65e3c3; }
+}
+#remote-pad button:active { background: #65e3c3; color: #071915; }
+@media (max-height: 520px) {
+    #pair-form .remote-mark { display: none; }
+    #pair-form #pair-help { margin: 4px auto 14px; }
+    #controller h1 { margin-bottom: 14px; }
+    #remote-control #remote-error { margin-top: 5px; min-height: 1.4em; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #remote-hold.holding::after { animation: none; }
+}

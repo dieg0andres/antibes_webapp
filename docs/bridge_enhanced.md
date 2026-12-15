@@ -12,6 +12,30 @@ the previous view and the bottom center for the next. The four arrow keys do the
 same thing. The arrows fade after a few seconds and the touch areas stay active.
 The display remembers the selected view of each feature while the page is open.
 
+## Pair a remote
+
+Open the [display](http://127.0.0.1:8000/bridge/enhanced/#clock) and the
+[remote](http://localhost:8000/bridge/enhanced/remote/control/) in separate
+windows on the Mac. These local links use different hostnames so each window
+has its own cookies. Both addresses point to the Mac itself.
+
+1. Press and hold the center of the display for three seconds with a finger
+   or the mouse. A six-digit code appears for two minutes.
+2. Enter the code on the remote and tap **Pair**. The code works once.
+3. Use left and right to change features and up and down to change views.
+   The display's own touch controls still work.
+
+To unpair, hold the center again and choose **Disconnect remote**.
+Use one dashboard tab per paired browser. Pairing lasts up to a year in the
+same browser profile and survives midnight reloads and Django restarts.
+Clearing cookies or closing a private browsing session can require pairing again.
+
+The display checks for taps once a second, then every 250 ms for 15 seconds
+after receiving a tap. Commands expire after five seconds. The green dot on
+the remote indicates a paired connection to the server. The phone does not
+receive a copy of the display. Django keeps pairing records in the private,
+Git-ignored `data_store/bridge_remote/` directory. No database setup is needed.
+
 | Feature | Available views |
 | --- | --- |
 | [Photos](http://127.0.0.1:8000/bridge/enhanced/#photos) | One photo every three minutes, with hourly memories on matching dates |

@@ -3,11 +3,13 @@ import {worldViews, renderWorld} from "./bridge_world.js";
 import {calendarViews, houstonDate, renderCalendar} from "./bridge_calendar.js";
 import {renderWeather} from "./bridge_weather.js";
 import {renderStock} from "./bridge_stocks.js";
+import {setupReceiver} from "./bridge_remote.js";
 
 const screen = document.querySelector("#screen");
 const balance = document.querySelector("#balance");
 const nav = document.querySelector("nav");
 const status = document.querySelector("#announcement");
+const pairing = document.querySelector("#pairing");
 const urls = screen.dataset;
 const features = ["bridge", "photos", "clock", "world", "calendar", "weather", "stocks"];
 const resumeKey = "bridge:midnight";
@@ -335,11 +337,12 @@ function move(key) {
     }
 }
 
+const updatePairing = setupReceiver(move);
 nav.addEventListener("click", event => {
     if (event.target.matches("button")) move(event.target.id);
 });
 document.addEventListener("keydown", event => {
-    if (event.altKey || event.ctrlKey || event.metaKey || !event.key.startsWith("Arrow")) return;
+    if (pairing.open || event.altKey || event.ctrlKey || event.metaKey || !event.key.startsWith("Arrow")) return;
     event.preventDefault();
     if (!event.repeat) move(event.key.slice(5).toLowerCase());
 });
@@ -351,6 +354,7 @@ window.addEventListener("resize", () => {
 // A single heartbeat drives the visible face. Compare wall times to catch up after sleep.
 function tick() {
     const now = new Date();
+    if (pairing.open) updatePairing();
     if (active === "clock") renderClock(screen, positions.clock, now);
     if (active === "world") renderWorld(screen, positions.world, now);
     const today = +houstonDate(now);

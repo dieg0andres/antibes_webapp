@@ -25,13 +25,13 @@ class EnhancedBridgeTests(SimpleTestCase):
         self.assertLess(html.index('<script type="importmap">'), html.index(entry))
         mapping = re.search(r'<script type="importmap">(.*?)</script>', html, re.S)
         imports = json.loads(mapping.group(1))["imports"]
-        for module in ("clocks", "world", "calendar", "weather", "stocks", "clock_dials", "clock_type"):
+        for module in ("clocks", "world", "calendar", "weather", "stocks", "clock_dials", "clock_type", "remote"):
             url = f"/static/main/js/bridge_{module}.js"
             self.assertEqual(imports[url], f"{url}?v={version}")
         styles = re.findall(r'<link rel="stylesheet" href="([^"]+)">', html)
         self.assertEqual(styles, [
             f"/static/main/css/bridge_{name}.css?v={version}"
-            for name in ("enhanced", "clocks", "clock_dials", "clock_type", "world", "weather")
+            for name in ("enhanced", "clocks", "clock_dials", "clock_type", "world", "weather", "remote")
         ])
 
     def test_only_content_changes_rotate_the_asset_version_on_reload(self):

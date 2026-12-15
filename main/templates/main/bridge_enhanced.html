@@ -27,6 +27,19 @@
         <button id="up" aria-label="Previous view" aria-keyshortcuts="ArrowUp" hidden></button>
         <button id="down" aria-label="Next view" aria-keyshortcuts="ArrowDown" hidden></button>
     </nav>
+    <button id="remote-hold" type="button" aria-label="Hold for 3 seconds to manage remote"
+            data-start="{% url 'bridge_remote_start' %}"{% if has_display %} data-receiver{% endif %}></button>
+    <dialog id="pairing" aria-labelledby="pair-title">
+        {% csrf_token %}
+        <h2 id="pair-title">Pair remote</h2>
+        <div id="pair-code"></div>
+        <p id="pair-status" role="status"></p>
+        <div class="pair-actions">
+            <button type="button" id="close-pairing" autofocus>Close</button>
+            <button type="button" id="renew-code" hidden>New code</button>
+            <button type="button" id="disconnect-remote" hidden>Disconnect remote</button>
+        </div>
+    </dialog>
     <span id="announcement" role="status"></span>
 </body>
 </html>
