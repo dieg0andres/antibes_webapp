@@ -14,7 +14,7 @@ The display remembers the selected view of each feature while the page is open.
 
 | Feature | Available views |
 | --- | --- |
-| [Photos](http://127.0.0.1:8000/bridge/enhanced/#photos) | One photo every three minutes, in filename order |
+| [Photos](http://127.0.0.1:8000/bridge/enhanced/#photos) | One photo every three minutes, with hourly memories on matching dates |
 | [Clock](http://127.0.0.1:8000/bridge/enhanced/#clock) | 21 faces, including analog, digital, illustrated and word clocks |
 | [World Clocks](http://127.0.0.1:8000/bridge/enhanced/#world) | Digital with landmarks, analog dials, time differences from Houston |
 | [Calendar](http://127.0.0.1:8000/bridge/enhanced/#calendar) | Month, today, three months, this week and next, year in dots |
@@ -56,6 +56,18 @@ The folder is excluded from Git. The display reads the folder once per
 Houston day per server process. Additions appear on the next daily scan.
 Removed files are skipped. The display respects photo orientation and fits
 the entire picture on screen. Only images from this folder appear.
+
+The daily scan compares the original camera date (EXIF `DateTimeOriginal`)
+with Houston's month and day. Photos from earlier years on that date appear
+oldest first when you open Photos, with a small caption such as “7 years ago
+today”. Photos with missing or invalid dates stay in the regular rotation.
+If there are no matches, the slideshow continues in filename order as usual.
+
+The group repeats at the first slide change after an hour, then the regular
+slideshow picks up where it left off. Tapping up or down still lets you browse
+all photos and restarts the three-minute timer. Other features stay on screen
+until you switch back to Photos. A group that fills an hour finishes before
+the next group starts, with a regular slide in between if available.
 
 The server keeps at most four compressed previews per process in memory, each
 at most 1600 × 960 pixels. It strips metadata from the previews and leaves

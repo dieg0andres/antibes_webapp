@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
-from PIL import Image, ImageOps
+from PIL import ExifTags, Image, ImageOps
 
 
 SCREEN = (1600, 960)
@@ -40,6 +40,37 @@ def _photo_id(name, info):
     return sha256(os.fsencode(name) + b"\0" + version.encode()).hexdigest()[:32]
 
 
+@contextmanager
+def _open_image(folder, name, photo_id):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+    with os.fdopen(fd, "rb") as source:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or _photo_id(name, info) != photo_id:
+            raise ValueError("Photo changed during sync")
+        with Image.open(source, formats=("JPEG", "PNG", "WEBP", "GIF")) as image:
+            if image.width * image.height > 50_000_000:
+                raise ValueError("Photo exceeds 50 MP")
+            yield image
+
+
+def _years_ago(folder, name, photo_id, today):
+    """Use the camera's calendar date, regardless of when the file was copied."""
+    try:
+        with _open_image(folder, name, photo_id) as image:
+            exif = image.getexif()
+            tag = ExifTags.Base.DateTimeOriginal
+            value = exif.get_ifd(ExifTags.IFD.Exif).get(tag) or exif.get(tag)
+            if not isinstance(value, str):
+                return None
+            taken = datetime.strptime(value.strip(" \0"), "%Y:%m:%d %H:%M:%S").date()
+    except (OSError, ValueError, SyntaxError, TypeError, IndexError, KeyError, Image.DecompressionBombError):
+        # Bad metadata must never hide a photo or prevent the rest of the scan.
+        return None
+    if taken.year < today.year and (taken.month, taken.day) == (today.month, today.day):
+        return today.year - taken.year
+    return None
+
+
 @lru_cache(maxsize=1)
 def _photos(today):
     """Index once per Houston day. Individual slides never rescan the album."""
@@ -54,7 +85,8 @@ def _photos(today):
                 except OSError:
                     continue
                 if stat.S_ISREG(info.st_mode) and info.st_size:
-                    photos[_photo_id(entry.name, info)] = entry.name
+                    key = _photo_id(entry.name, info)
+                    photos[key] = (entry.name, _years_ago(folder, entry.name, key, today))
     except OSError:
         # A disconnected external drive must not cache an empty album all day.
         if settings.BRIDGE_PHOTO_DIR:
@@ -66,24 +98,15 @@ def _photos(today):
 @lru_cache(maxsize=4)
 def _jpeg(name, photo_id):
     # Only cache compressed previews in memory. No second photo library on the Pi.
-    with _album() as folder:
-        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
-    with os.fdopen(fd, "rb") as source:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or _photo_id(name, info) != photo_id:
-            raise ValueError("Photo changed during sync")
-        # The slideshow uses the opening frame of animated images.
-        with Image.open(source, formats=("JPEG", "PNG", "WEBP", "GIF")) as image:
-            if image.width * image.height > 50_000_000:
-                raise ValueError("Photo exceeds 50 MP")
-            # Resize before rotating to let Pillow downsample large JPEGs on decode.
-            rotated = image.getexif().get(274) in (5, 6, 7, 8)
-            image.thumbnail(SCREEN[::-1] if rotated else SCREEN, Image.Resampling.LANCZOS)
-            ImageOps.exif_transpose(image, in_place=True)
-            image.info.clear()
-            output = BytesIO()
-            image.convert("RGB").save(output, "JPEG", quality=85)
-            return output.getvalue()
+    with _album() as folder, _open_image(folder, name, photo_id) as image:
+        # Resize before rotating to let Pillow downsample large JPEGs on decode.
+        rotated = image.getexif().get(274) in (5, 6, 7, 8)
+        image.thumbnail(SCREEN[::-1] if rotated else SCREEN, Image.Resampling.LANCZOS)
+        ImageOps.exif_transpose(image, in_place=True)
+        image.info.clear()
+        output = BytesIO()
+        image.convert("RGB").save(output, "JPEG", quality=85)
+        return output.getvalue()
 
 
 @never_cache
@@ -95,8 +118,16 @@ def photo_list(request):
         photos = _photos(today)
     except OSError:
         return JsonResponse({"error": "Photo folder unavailable"}, status=503)
+    urls, memories = [], []
+    for key, (_, years) in photos.items():
+        url = reverse("bridge_photo", args=[key])
+        urls.append(url)
+        if years:
+            memories.append({"url": url, "years": years})
+    memories.sort(key=lambda item: item["years"], reverse=True)
     return JsonResponse({
-        "photos": [reverse("bridge_photo", args=[key]) for key in photos],
+        "photos": urls,
+        "memories": memories,
         "refresh_at": int(midnight.timestamp()),
     })
 
@@ -106,9 +137,10 @@ def photo_list(request):
 def photo_image(request, photo_id):
     # Resolve only IDs in the current album. Never treat a URL as a filesystem path.
     try:
-        name = _photos(timezone.localdate(timezone=HOUSTON)).get(photo_id)
-        if name is None:
+        photo = _photos(timezone.localdate(timezone=HOUSTON)).get(photo_id)
+        if photo is None:
             return HttpResponseNotFound()
+        name, _ = photo
         # Even an in-memory preview must disappear when its original is removed.
         with _album() as folder:
             info = os.stat(name, dir_fd=folder, follow_symlinks=False)

@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -28,6 +29,62 @@ class BridgePhotoTests(SimpleTestCase):
         response = self.client.get(self.url)
         self.assertIn("no-store", response.headers["Cache-Control"])
         return response.json()["photos"]
+
+    def save_photo(self, name, tags, width=7):
+        exif = Image.Exif()
+        exif.update(tags)
+        path = self.album / name
+        Image.new("RGB", (width, 5)).save(path, exif=exif)
+        return path
+
+    def test_memories_use_original_dates_and_reuse_opaque_slideshow_urls(self):
+        # DateTimeOriginal can be in the EXIF subdirectory or at the top level.
+        self.save_photo("a.jpg", {36867: "2019:03:07 12:34:56"}, width=8)
+        self.save_photo("B.jpg", {34665: {36867: "2012:03:07 23:59:59"}, 315: "Private"}, width=9)
+        self.save_photo("c.jpg", {36867: "2012:03:07 01:00:00"}, width=10)
+        response = self.client.get(self.url)
+        data = response.json()
+        a, b, c = data["photos"]
+        self.assertEqual(data["memories"], [
+            {"url": b, "years": 14}, {"url": c, "years": 14}, {"url": a, "years": 7},
+        ])
+        self.assertNotIn(b".jpg", response.content)
+        self.assertNotIn(b"2012:03:07", response.content)
+        self.assertNotIn(b"Private", response.content)
+        for url, width in zip(data["photos"], (8, 9, 10)):
+            with Image.open(BytesIO(self.client.get(url).content)) as preview:
+                self.assertEqual(preview.width, width)
+                self.assertFalse(preview.getexif())
+
+    def test_memories_ignore_other_dates_and_metadata_without_losing_slides(self):
+        missing = self.save_photo("missing.jpg", {})
+        stamp = datetime(2019, 3, 7, 12, tzinfo=HOUSTON).timestamp()
+        os.utime(missing, (stamp, stamp))
+        # DateTime and DateTimeDigitized do not establish when a photo was taken.
+        self.save_photo("edited.jpg", {
+            306: "2019:03:07 12:00:00", 34665: {36868: "2019:03:07 12:00:00"},
+        })
+        self.save_photo("malformed.jpg", {36867: "2019:03:07 27:00:00"})
+        self.save_photo("today.jpg", {36867: "2026:03:07 04:00:00"})
+        self.save_photo("future.jpg", {36867: "2027:03:07 04:00:00"})
+        self.save_photo("other-month.jpg", {36867: "2019:04:07 04:00:00"})
+        hidden = self.save_photo(".hidden.jpg", {36867: "2019:03:07 04:00:00"})
+        (self.album / "link.jpg").symlink_to(hidden)
+        data = self.client.get(self.url).json()
+        self.assertEqual(len(data["photos"]), 6)
+        self.assertEqual(data["memories"], [])
+
+    def test_memories_change_at_houston_midnight_without_reordering_the_album(self):
+        self.save_photo("a.jpg", {36867: "2019:03:07 08:00:00"})
+        self.save_photo("b.jpg", {36867: "2015:03:08 08:00:00"})
+        before = self.client.get(self.url).json()
+        a, b = before["photos"]
+        self.assertEqual(before["memories"], [{"url": a, "years": 7}])
+        self.clock.return_value += timedelta(minutes=1)
+        after = self.client.get(self.url).json()
+        self.assertEqual(after["photos"], before["photos"])
+        self.assertEqual(after["memories"], [{"url": b, "years": 11}])
+        self.assertEqual(after["refresh_at"], before["refresh_at"] + 23 * 3600)
 
     def test_discovery_at_houston_midnight_and_daylight_saving(self):
         self.assertEqual(self.photos(), [])

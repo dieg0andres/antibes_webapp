@@ -23,6 +23,7 @@ const quotes = new Map();
 const openedDay = +houstonDate(new Date());
 let nextReloadAttempt = 0;
 let active, watchlist, weather, photos, calendarDay;
+let memoryYears = new Map(), nextMemories = 0;
 let nextPhotoScan = 0, nextWatchlist = 0, nextForecast = 0, nextSlide = 0;
 let hintTimer, revision = 0;
 
@@ -173,16 +174,32 @@ async function showStock(version, direction) {
     else message("No valid tickers", "Check Bridge column G.");
 }
 
+function startMemories() {
+    const count = memoryYears.size;
+    if (!count || count === photos.length || Date.now() < nextMemories) return;
+    // Rotate the ordinary part, keeping the next slide immediately after the
+    // memories. Both tap directions can still traverse the entire album.
+    const start = Math.max(positions.photos, count);
+    photos = [...memoryYears.keys(), ...photos.slice(start), ...photos.slice(count, start)];
+    positions.photos = 0;
+    // Finish even an unusually large set and allow a regular slide in between.
+    nextMemories = Date.now() + Math.max(60 * minute, (count + 1) * slideInterval);
+}
+
 async function scanPhotos() {
     nextPhotoScan = Infinity;
     try {
-        const {photos: updated, refresh_at} = await read(urls.photos);
+        const {photos: updated, memories = [], refresh_at} = await read(urls.photos);
         nextPhotoScan = refresh_at * 1000;
         const previous = photos?.[positions.photos];
-        preserveSelection("photos", photos, updated);
-        photos = updated;
+        memoryYears = new Map(memories.map(({url, years}) => [url, years]));
+        nextMemories = 0;
+        const ordered = [...memoryYears.keys(), ...updated.filter(url => !memoryYears.has(url))];
+        preserveSelection("photos", photos, ordered);
+        photos = ordered;
+        if (memoryYears.size === photos.length) positions.photos = 0;
         if (active === "photos") {
-            if (previous !== photos[positions.photos] || !screen.querySelector("img")) draw();
+            if (memoryYears.size || previous !== photos[positions.photos] || !screen.querySelector("img")) draw();
             else announce();
         }
     } catch {
@@ -191,24 +208,41 @@ async function scanPhotos() {
     }
 }
 
-async function showPhoto(version, direction) {
+async function showPhoto(version, direction, automatic) {
     if (!photos) return message("Loading photos…");
     if (!photos.length) return message("No photos yet", "Add photos to the bridge_photos folder.");
+    startMemories();
+    // On automatic advances, exhaust the ordinary slides before falling back
+    // to memories. Taps can always move through the whole album.
+    const first = automatic && positions.photos >= memoryYears.size ? memoryYears.size : 0;
+    const count = photos.length - first;
     // Decode off-screen so a slow image never blanks a good frame.
     for (let i = 0; i < photos.length; i++) {
-        const url = photos[positions.photos];
+        const index = i < count
+            ? first + (positions.photos - first + i * direction + count) % count
+            : i - count;
+        const url = photos[index];
         const img = new Image();
-        img.alt = `Photo ${positions.photos + 1} of ${photos.length}`;
+        img.alt = `Photo ${index + 1} of ${photos.length}`;
         img.src = url;
         try {
             await img.decode();
         } catch {
             if (version !== revision) return;
-            positions.photos = (positions.photos + direction + photos.length) % photos.length;
             continue;
         }
         if (version !== revision) return;
-        screen.replaceChildren(img);
+        positions.photos = index;
+        const years = memoryYears.get(url);
+        if (years) {
+            const frame = document.createElement("figure");
+            frame.style.setProperty("--ratio", img.naturalWidth / img.naturalHeight);
+            const caption = document.createElement("figcaption");
+            caption.className = "photo-memory";
+            caption.textContent = `${years} ${years === 1 ? "year" : "years"} ago today`;
+            frame.append(img, caption);
+            screen.replaceChildren(frame);
+        } else screen.replaceChildren(img);
         announce();
         return;
     }
@@ -236,7 +270,7 @@ function checkWeather(now) {
     if (now >= nextForecast) refreshWeather();
 }
 
-function draw(direction = 1) {
+function draw(direction = 1, automatic = false) {
     revision++;
     const count = choices().length;
     if (count && positions[active] >= count) positions[active] = 0;
@@ -245,7 +279,7 @@ function draw(direction = 1) {
     nextSlide = Date.now() + slideInterval;
     switch (active) {
         case "photos":
-            showPhoto(revision, direction);
+            showPhoto(revision, direction, automatic);
             break;
         case "clock":
             renderClock(screen, index, new Date());
@@ -320,6 +354,14 @@ function tick() {
     if (active === "clock") renderClock(screen, positions.clock, now);
     if (active === "world") renderWorld(screen, positions.world, now);
     const today = +houstonDate(now);
+    if (memoryYears.size && now >= nextPhotoScan) {
+        // Even if the network is down at midnight, yesterday's label expires.
+        if (positions.photos < memoryYears.size && memoryYears.size < photos.length) {
+            positions.photos = memoryYears.size;
+        }
+        memoryYears.clear();
+        screen.querySelector(".photo-memory")?.remove();
+    }
     if (today > openedDay && now >= nextReloadAttempt) reloadDashboard();
     if (nextReloadAttempt === Infinity) return;
     if (active === "calendar" && +calendarDay !== today) draw();
@@ -330,8 +372,11 @@ function tick() {
     if ((active === "photos" || active === "stocks") && now >= nextSlide) {
         if (choices().length > 1) {
             positions[active] = (positions[active] + 1) % choices().length;
+            if (active === "photos" && positions.photos === 0 && memoryYears.size < photos.length) {
+                positions.photos = memoryYears.size;
+            }
         }
-        draw();
+        draw(1, true);
     }
 }
 select(location.hash.slice(1));
