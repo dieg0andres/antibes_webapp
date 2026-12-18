@@ -1,0 +1,21 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Fleet · Antibes</title>
+  <link rel="icon" href="{% static 'main/antibes.svg' %}">
+  <link rel="stylesheet" href="{% static 'fleet/dashboard.css' %}?v=1">
+  <script type="module" src="{% static 'fleet/dashboard.js' %}?v=1"></script>
+</head>
+<body>
+  <main id="fleet-machine-profile" data-url="{% url 'fleet_data' %}" data-home="{% url 'index' %}"{% if local %} data-local{% endif %}>
+    <div role="status" id="fleet-message">Loading Fleet…</div>
+    <div class="af-app" data-layout="fleet" hidden></div>
+    <noscript>Enable JavaScript to view Fleet.</noscript>
+  </main>
+</body>
+</html>

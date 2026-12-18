@@ -17,7 +17,7 @@ from django.views.decorators.debug import sensitive_post_parameters, sensitive_v
 COOKIE = "__Host-antibes_access"
 LOCAL_COOKIE = "antibes_local_access"
 MAX_AGE = 400 * 24 * 60 * 60
-PAGES = {"index", "mytodoist_dashboard", "personal_finance_dashboard_ui"}
+PAGES = {"index", "mytodoist_dashboard", "personal_finance_dashboard_ui", "fleet"}
 MAX_FAILURES = 6
 WINDOW = 60
 

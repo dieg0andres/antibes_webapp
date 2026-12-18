@@ -22,6 +22,7 @@ from django.views.static import serve
 
 urlpatterns = [
     path('', views.index, name='index'),
+    path('fleet/', include('fleet.urls')),
     path('mytodoist/dashboard/', views.mytodoist_dashboard, name='mytodoist_dashboard'),
     path('bridge/enhanced/', include('main.bridge_enhanced')),
     path('giotube/', views.giotube, name='giotube'),
