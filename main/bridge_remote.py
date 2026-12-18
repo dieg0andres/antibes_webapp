@@ -1,4 +1,4 @@
-"""A short-lived command queue shared by the Bridge display and its remote."""
+"""Named displays paired to one phone, with a separate queue for each display."""
 
 import fcntl
 import json
@@ -20,6 +20,7 @@ PHONE = "bridge_remote"
 PAIR_SECONDS = 120
 LINK_SECONDS = 365 * 86400
 TAP_SECONDS = 5
+NAME_LIMIT = 32
 DIRECTIONS = ("up", "down", "left", "right")
 
 
@@ -55,7 +56,11 @@ def _store():
         for key, link in list(links.items()):
             if link["expires"] <= now:
                 del links[key]
-            elif "commands" in link:
+            elif "phone" in link:
+                # Upgrade the original single-display format in place, under
+                # the lock. Both cookies and the existing expiry remain valid.
+                if "id" not in link:
+                    link.update(id=secrets.token_urlsafe(16), name="Nightstand")
                 link["commands"] = [tap for tap in link["commands"] if now - tap[0] < TAP_SECONDS]
         data["failures"] = [stamp for stamp in data["failures"] if now - stamp < 60]
         yield links, data["failures"], now
@@ -66,17 +71,38 @@ def _store():
             os.replace(tmp.name, path)
 
 
-def _phone_link(request, links):
-    key = _credential(request, PHONE)
-    return next((link for link in links.values() if link.get("phone") == key), None)
+def _phone_links(request, links):
+    if not request.COOKIES.get(PHONE):
+        return {}
+    phone = _credential(request, PHONE)
+    return {key: link for key, link in links.items() if link.get("phone") == phone}
+
+
+def _target(owned, display_id):
+    # The public ID selects a display only within the authenticated phone's links.
+    return next((key for key, link in owned.items() if link["id"] == display_id), None)
+
+
+def _state(owned, **extra):
+    displays = [{"id": link["id"], "name": link["name"]} for link in owned.values()]
+    return JsonResponse({"status": "paired" if displays else "unpaired", "displays": displays, **extra})
+
+
+def _name_error(name, owned, exclude=None):
+    if not name or len(name) > NAME_LIMIT or not name.isprintable():
+        message = f"Use 1 to {NAME_LIMIT} printable characters."
+        return JsonResponse({"status": "invalid", "error": message}, status=400)
+    if any(link["name"].casefold() == name.casefold() for key, link in owned.items() if key != exclude):
+        message = "You already have a display with this name."
+        return JsonResponse({"status": "invalid", "error": message}, status=400)
 
 
 def start(request):
-    """Only the browser presenting a code can manage its display."""
+    """Only the display browser can request a pairing code."""
     with _store() as (links, _, now):
         current = _credential(request, DISPLAY)
         if "phone" in links.get(current, {}):
-            return JsonResponse({"status": "paired"})
+            return JsonResponse({"status": "paired", "name": links[current]["name"]})
         used = {link.get("code") for link in links.values()}
         links.pop(current, None)
         if len(links) >= 64:
@@ -99,21 +125,58 @@ def pair(request):
         if len(failures) >= 10:
             return JsonResponse({"status": "busy"}, status=429)
         digest = _digest(code) if re.fullmatch(r"[0-9]{6}", code) else ""
-        link = next((item for item in links.values() if item.get("code") == digest), None)
-        if link is None:
+        key = next((key for key, link in links.items() if link.get("code") == digest), None)
+        if key is None:
             failures.append(now)
             return JsonResponse({"status": "invalid"}, status=400)
-        token = secrets.token_urlsafe(32)
-        link.clear()  # Consume the code under the same lock as the lookup.
-        link.update(phone=_digest(token), commands=[], expires=now + LINK_SECONDS)
-    return _remember(request, JsonResponse({"status": "paired"}), PHONE, token)
+        owned = _phone_links(request, links)
+        # A phone running the original script sends just the code.
+        default_name = f"Display {len(owned) + 1}" if owned else "Nightstand"
+        name = request.POST.get("name", default_name).strip()
+        if error := _name_error(name, owned):
+            return error
+        # Only reuse a token that already authenticates a live pairing.
+        token = request.COOKIES[PHONE] if owned else secrets.token_urlsafe(32)
+        display_id = secrets.token_urlsafe(16)
+        # Consume the code under the lock and keep displays in pairing order.
+        del links[key]
+        links[key] = {
+            "phone": _digest(token), "id": display_id, "name": name,
+            "commands": [], "expires": now + LINK_SECONDS,
+        }
+        owned[key] = links[key]
+        response = _state(owned, display_id=display_id)
+    return _remember(request, response, PHONE, token)
 
 
 def status(request):
     if PHONE not in request.COOKIES:
-        return JsonResponse({"status": "unpaired"})
+        return _state({})
     with _store() as (links, _, _now):
-        return JsonResponse({"status": "paired" if _phone_link(request, links) else "unpaired"})
+        return _state(_phone_links(request, links))
+
+
+def rename(request):
+    with _store() as (links, _, _now):
+        owned = _phone_links(request, links)
+        key = _target(owned, request.POST.get("display_id"))
+        if key is None:
+            return JsonResponse({"status": "unpaired"}, status=403)
+        name = request.POST.get("name", "").strip()
+        if error := _name_error(name, owned, exclude=key):
+            return error
+        links[key]["name"] = name
+        return _state(owned)
+
+
+def remove(request):
+    with _store() as (links, _, _now):
+        owned = _phone_links(request, links)
+        key = _target(owned, request.POST.get("display_id"))
+        if key is None:
+            return JsonResponse({"status": "unpaired"}, status=403)
+        del links[key], owned[key]
+        return _state(owned)
 
 
 def command(request):
@@ -121,9 +184,16 @@ def command(request):
     if direction not in DIRECTIONS:
         return JsonResponse({"status": "invalid"}, status=400)
     with _store() as (links, _, now):
-        link = _phone_link(request, links)
-        if not link:
+        owned = _phone_links(request, links)
+        # A remote tab opened before the upgrade has no target selector.
+        # Never treat a missing, stale or foreign ID as the first of many.
+        if "display_id" not in request.POST and len(owned) == 1:
+            key = next(iter(owned))
+        else:
+            key = _target(owned, request.POST.get("display_id"))
+        if key is None:
             return JsonResponse({"status": "unpaired"}, status=403)
+        link = owned[key]
         if len(link["commands"]) >= 32:
             return JsonResponse({"status": "busy"}, status=429)
         link["commands"].append([now, direction])
@@ -135,6 +205,9 @@ def poll(request):
         link = links.get(_credential(request, DISPLAY))
         if not link or "code" in link:
             return JsonResponse({"status": "pending" if link else "unpaired", "commands": []})
+        # Keep the open connection dialog current without draining the pad queue.
+        if request.POST.get("status_only") == "1":
+            return JsonResponse({"status": "paired", "name": link["name"], "commands": []})
         commands = [direction for _, direction in link["commands"]]
         link["commands"].clear()
     return JsonResponse({"status": "paired", "commands": commands})

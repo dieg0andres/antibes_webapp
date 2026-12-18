@@ -19,24 +19,75 @@ async function request(action, fields = {}) {
 
 function controller() {
     const code = form.elements.code;
-    const submit = form.querySelector("button");
+    const name = form.elements.display_name;
+    const submit = form.querySelector("[type=submit]");
+    const remove = document.querySelector("#remove-display");
+    const cancel = document.querySelector("#cancel-edit");
     const error = document.querySelector("#pair-error");
     const pad = document.querySelector("#controller");
+    const buttons = document.querySelector("#display-switch");
+    const list = document.querySelector("#display-list");
     const notice = document.querySelector("#remote-error");
     const connecting = document.querySelector("#connecting");
-    let timer, sending = Promise.resolve();
+    const storageKey = "bridge:remote:display";
+    let displays = [], selected, action, timer, revision = 0;
+    let sending = Promise.resolve();
 
-    function show(paired, problem = "") {
+    // This is a preference only. Authorization always comes from the HttpOnly cookie.
+    try { selected = localStorage.getItem(storageKey); } catch { /* Storage disabled. */ }
+
+    function select(id) {
+        selected = id;
+        for (const button of buttons.children) {
+            button.setAttribute("aria-pressed", String(button.dataset.id === id));
+        }
+        if (!list.hidden) list.value = id;
+        if (!pad.classList.contains("offline")) notice.textContent = "";
+        try { localStorage.setItem(storageKey, id); } catch { /* Keep the in-page selection. */ }
+    }
+
+    function renderSelector() {
+        // Keep two displays one tap apart. Use the native picker for a longer list.
+        buttons.hidden = displays.length > 2;
+        list.hidden = !buttons.hidden;
+        buttons.replaceChildren();
+        list.replaceChildren();
+        for (const display of displays) {
+            if (!list.hidden) {
+                list.add(new Option(display.name, display.id));
+            } else {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.textContent = display.name;
+                button.dataset.id = display.id;
+                button.addEventListener("click", () => select(display.id));
+                buttons.append(button);
+            }
+        }
+    }
+
+    function pause() {
+        clearTimeout(timer);
+        revision++; // Ignore a status request that predates a form or a newer check.
+    }
+
+    function show(next, preferred = selected) {
+        pause();
         connecting.hidden = true;
-        form.hidden = paired;
-        pad.hidden = !paired;
+        const changed = displays.length !== next.length ||
+            next.some(({id, name}, i) => displays[i].id !== id || displays[i].name !== name);
+        displays = next;
+        if (!displays.length) return edit("pair");
+        code.value = "";
+        form.hidden = true;
+        pad.hidden = false;
         notice.textContent = "";
         pad.classList.remove("offline");
-        error.textContent = problem;
-        code.value = "";
-        submit.disabled = true;
-        clearTimeout(timer);
-        if (paired) timer = setTimeout(check, 5000);
+        if (changed) renderSelector();
+        if (changed || selected !== preferred) {
+            select(displays.some(d => d.id === preferred) ? preferred : displays[0].id);
+        }
+        if (!document.hidden) timer = setTimeout(check, 5000);
     }
 
     function offline() {
@@ -47,51 +98,114 @@ function controller() {
     }
 
     async function check() {
+        pause();
+        const current = revision;
         try {
             const data = await request("status");
-            show(data.status === "paired");
+            if (current === revision) show(data.displays);
         } catch {
+            if (current !== revision) return;
             offline();
             timer = setTimeout(check, 3000);
         }
     }
 
-    code.addEventListener("input", () => {
-        code.value = code.value.replace(/[^0-9]/g, "").slice(0, 6);
-        submit.disabled = code.value.length !== 6;
+    function validate() {
+        const incomplete = !name.value.trim() || (action === "pair" && code.value.length !== 6);
+        submit.disabled = action !== "remove" && incomplete;
+    }
+
+    function edit(mode) {
+        pause();
+        action = mode;
+        const pairing = mode === "pair";
+        const removing = mode === "remove";
+        const current = displays.find(d => d.id === selected);
+        pad.hidden = true;
+        form.hidden = false;
+        const titles = {pair: current ? "Add display" : "Pair remote", rename: "Edit display", remove: "Remove display?"};
+        document.querySelector("#form-title").textContent = titles[mode];
+        document.querySelector("#pair-help").hidden = !pairing;
+        document.querySelector("#name-field").hidden = name.disabled = removing;
+        document.querySelector("#code-field").hidden = code.disabled = !pairing;
+        const help = document.querySelector("#remove-help");
+        help.hidden = !removing;
+        help.textContent = removing ? `To control “${current.name}” again, you’ll need a new pairing code.` : "";
+        name.value = pairing ? "" : current.name;
+        if (!current) name.value = "Nightstand";
+        code.value = "";
+        submit.textContent = {pair: "Pair", rename: "Save name", remove: "Confirm removal"}[mode];
+        submit.classList.toggle("danger", removing);
+        remove.hidden = mode !== "rename";
+        cancel.hidden = !current;
         error.textContent = "";
+        validate();
+        if (current) (removing ? cancel : name).focus();
+    }
+
+    list.addEventListener("change", () => select(list.value));
+    document.querySelector("#add-display").addEventListener("click", () => edit("pair"));
+    document.querySelector("#edit-display").addEventListener("click", () => edit("rename"));
+    remove.addEventListener("click", () => edit("remove"));
+    cancel.addEventListener("click", () => {
+        show(displays);
+        check();
+    });
+    form.addEventListener("input", event => {
+        if (event.target === code) code.value = code.value.replace(/[^0-9]/g, "").slice(0, 6);
+        error.textContent = "";
+        validate();
     });
     form.addEventListener("submit", async event => {
         event.preventDefault();
         if (submit.disabled) return;
-        submit.disabled = true;
+        submit.disabled = remove.disabled = cancel.disabled = true;
+        name.readOnly = code.readOnly = true;
         error.textContent = "";
+        const fields = action === "pair" ? {code: code.value} : {display_id: selected};
+        if (action !== "remove") fields.name = name.value.trim();
         try {
-            const data = await request("pair", {code: code.value});
-            if (data.status === "paired") return show(true);
-            error.textContent = data.status === "busy" ? "Try again in a minute." : "Incorrect or expired code. Try again.";
-            code.select();
+            const data = await request(action, fields);
+            if (data.displays) return show(data.displays, data.display_id);
+            if (data.status === "unpaired") {
+                show(displays);
+                return check();
+            }
+            if (data.error) {
+                error.textContent = data.error;
+                name.select();
+            } else {
+                error.textContent = data.status === "busy" ? "Try again in a minute." : "Incorrect or expired code. Try again.";
+                code.select();
+            }
         } catch {
             error.textContent = "Couldn’t connect. Please try again.";
+        } finally {
+            remove.disabled = cancel.disabled = false;
+            name.readOnly = code.readOnly = false;
+            validate();
         }
-        submit.disabled = code.value.length !== 6;
     });
 
-    // Serialize short bursts instead of allowing requests to arrive out of order.
-    for (const button of pad.querySelectorAll("button")) {
+    // Capture the destination at tap time, before waiting on earlier requests.
+    for (const button of pad.querySelectorAll("[data-direction]")) {
         button.addEventListener("click", () => {
             const sent = Date.now();
+            const target = selected;
             sending = sending.then(async () => {
-                if (pad.hidden || Date.now() - sent >= 5000) return;
-                const data = await request("command", {direction: button.dataset.direction});
-                if (data.status === "unpaired") return show(false, "Remote disconnected.");
+                if (Date.now() - sent >= 5000 || !displays.some(d => d.id === target)) return;
+                const data = await request("command", {direction: button.dataset.direction, display_id: target});
+                if (pad.hidden || selected !== target) return;
+                if (data.status === "unpaired") return check();
                 pad.classList.remove("offline");
                 notice.textContent = data.status === "busy" ? "Display busy. Try again." : "";
-            }).catch(offline);
+            }).catch(() => {
+                if (!pad.hidden && selected === target) offline();
+            });
         });
     }
     document.addEventListener("visibilitychange", () => {
-        clearTimeout(timer);
+        pause();
         if (!document.hidden && form.hidden) check();
     });
     check();
@@ -159,18 +273,25 @@ export function setupReceiver(move) {
 
     async function poll() {
         const current = generation;
+        const managing = dialog.open && !disconnect.hidden;
         try {
-            const data = await request("poll");
+            const data = await request("poll", managing ? {status_only: "1"} : {});
             if (current !== generation) return;
             if (data.status === "unpaired") {
                 receiving = false;
-                if (dialog.open) expired();
+                if (managing) {
+                    title.textContent = "Remote disconnected";
+                    status.textContent = "";
+                    disconnect.hidden = true;
+                    renew.hidden = false;
+                } else if (dialog.open) expired();
                 return;
             }
             if (data.status === "paired") {
                 receiving = true;
                 // The last poll can arrive just after the countdown reaches zero.
-                if (dialog.open && disconnect.hidden) dialog.close();
+                if (managing) status.textContent = data.name;
+                else if (dialog.open) dialog.close();
                 expires = 0;
                 if (data.commands.length) fastUntil = Date.now() + 15000;
                 if (!dialog.open) data.commands.forEach(move);
@@ -201,8 +322,9 @@ export function setupReceiver(move) {
             if (data.status === "paired") {
                 receiving = true;
                 title.textContent = "Remote connected";
-                status.textContent = "Nightstand";
+                status.textContent = data.name;
                 disconnect.hidden = false;
+                timer = setTimeout(poll, 1000);
             } else if (data.status === "pending") {
                 receiving = false;
                 code.textContent = data.code.slice(0, 3) + " " + data.code.slice(3);

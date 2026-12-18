@@ -21,21 +21,43 @@
                       fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
                 <circle cx="32" cy="32" r="3" fill="currentColor"/>
             </svg>
-            <h1>Pair remote</h1>
+            <h1 id="form-title">Pair remote</h1>
             <p id="pair-help">Hold the center of the Bridge display for 3 seconds, then enter its code.</p>
-            <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code"
-                   placeholder="000000" aria-label="Six-digit pairing code" aria-describedby="pair-help pair-error"
-                   required pattern="[0-9]{6}" enterkeyhint="go">
-            <button type="submit" class="remote-action" disabled>Pair</button>
+            <label id="name-field">Display name
+                <input type="text" name="display_name" maxlength="{{ name_limit }}" placeholder="Master Room TV"
+                       autocomplete="off" aria-describedby="pair-error" required>
+            </label>
+            <label id="code-field">Six-digit pairing code
+                <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code"
+                       placeholder="000000" aria-describedby="pair-help pair-error"
+                       required pattern="[0-9]{6}" enterkeyhint="go">
+            </label>
+            <p id="remove-help" hidden></p>
             <p id="pair-error" role="alert"></p>
+            <button type="submit" class="remote-action" disabled>Pair</button>
+            <button type="button" id="remove-display" class="remote-link" hidden>Remove display</button>
+            <button type="button" id="cancel-edit" class="remote-link" hidden>Cancel</button>
         </form>
-        <section id="controller" aria-label="Nightstand remote" hidden>
-            <h1><span aria-hidden="true"></span>Nightstand</h1>
+        <section id="controller" aria-label="Bridge remote" hidden>
+            <div id="display-switch" role="group" aria-label="Control a display"></div>
+            <select id="display-list" aria-label="Control a display" hidden></select>
             <div id="remote-pad">
                 <button type="button" data-direction="up" aria-label="Previous view"></button>
                 <button type="button" data-direction="left" aria-label="Previous feature"></button>
                 <button type="button" data-direction="right" aria-label="Next feature"></button>
                 <button type="button" data-direction="down" aria-label="Next view"></button>
+            </div>
+            <div class="display-actions">
+                <button type="button" id="add-display" class="remote-link">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                    Add display
+                </button>
+                <button type="button" id="edit-display" class="remote-link">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/>
+                    </svg>
+                    Edit display
+                </button>
             </div>
             <p id="remote-error" role="status"></p>
         </section>

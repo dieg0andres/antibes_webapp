@@ -82,7 +82,9 @@ def balance(request):
 @never_cache
 @require_safe
 def remote_control(request):
-    return render(request, "main/bridge_remote.html", _dashboard_assets())
+    return render(request, "main/bridge_remote.html", {
+        **_dashboard_assets(), "name_limit": bridge_remote.NAME_LIMIT,
+    })
 
 
 @never_cache
@@ -114,6 +116,6 @@ urlpatterns = [
     path("remote/status/", display_host(never_cache(require_safe(bridge_remote.status))), name="bridge_remote_status"),
 ]
 
-for action in ("start", "pair", "command", "poll", "disconnect"):
+for action in ("start", "pair", "rename", "remove", "command", "poll", "disconnect"):
     endpoint = display_host(never_cache(require_POST(getattr(bridge_remote, action))))
     urlpatterns.append(path(f"remote/{action}/", endpoint, name=f"bridge_remote_{action}"))

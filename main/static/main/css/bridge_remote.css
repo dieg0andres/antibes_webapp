@@ -48,7 +48,7 @@
     font-weight: 350;
     line-height: 1.4;
 }
-#pair-status { margin: .6em 1em 1.45em; color: var(--muted); }
+#pair-status { margin: .6em 1em 1.45em; color: var(--muted); overflow-wrap: anywhere; }
 .pair-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75em; }
 .pair-actions button, .remote-action {
     font: inherit;
@@ -84,53 +84,136 @@
     min-height: 100dvh;
     padding: max(18px, env(safe-area-inset-top)) 20px max(18px, env(safe-area-inset-bottom));
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
 }
 #remote-control h1 { font-size: 32px; font-weight: 550; letter-spacing: -.04em; }
 #pair-form { width: min(100%, 330px); }
-#pair-form .remote-mark { color: #65e3c3; width: 64px; margin-bottom: 18px; }
-#pair-form #pair-help { color: #abb9c6; margin: 9px auto 30px; max-width: 308px; }
+#pair-form .remote-mark { color: #65e3c3; width: 56px; margin-bottom: 16px; }
+#pair-form #pair-help, #pair-form #remove-help {
+    color: #b6c4d0;
+    margin: 9px auto 22px;
+    max-width: 308px;
+    overflow-wrap: anywhere;
+}
+#pair-form label {
+    display: block;
+    color: #c5cfd6;
+    text-align: left;
+    font-size: 15px;
+    margin-top: 18px;
+}
 #pair-form input {
     color: #f3f6f8;
     background: #101a22;
     border: 1px solid #33414c;
-    border-radius: 16px;
-    font: 400 32px/1.1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: .23em;
-    padding: 14px 0 14px .23em;
+    border-radius: 14px;
+    font: 400 18px/1.25 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    padding: 14px;
     width: 100%;
-    text-align: center;
+    margin-top: 7px;
     caret-color: #65e3c3;
 }
-#pair-form input::placeholder { color: #607080; }
-#pair-form input:focus { outline: 2px solid #65e3c3; outline-offset: 2px; }
-#pair-form .remote-action { margin-top: 16px; width: 100%; min-height: 54px; font-size: 18px; }
+#code-field input {
+    font-variant-numeric: tabular-nums;
+    font-size: 28px;
+    letter-spacing: .23em;
+    padding: 11px 0 11px .23em;
+    text-align: center;
+}
+#pair-form input::placeholder { color: #7e909f; }
+#pair-form .remote-action { width: 100%; min-height: 54px; font-size: 18px; margin-top: 20px; }
 #pair-form .remote-action:disabled { opacity: .5; cursor: default; }
+#pair-form .remote-action.danger { color: #2c0e0a; background: #ffafa3; }
+#pair-form .remote-link { margin-top: 10px; }
+#pair-form #remove-display { color: #ffafa3; }
 #remote-control #pair-error, #remote-control #remote-error {
     color: #ffafa3;
-    margin-top: 16px;
+    margin-top: 12px;
     font-size: 15px;
-    min-height: 2.8em;
 }
-#controller { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#controller h1 {
-    font-size: 22px;
-    font-weight: 500;
-    letter-spacing: -.02em;
+#pair-error:empty { display: none; }
+#controller {
+    width: min(100%, 390px);
+    min-width: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+#display-switch, #display-list {
+    width: 100%;
+    border: 1px solid #263641;
+    border-radius: 17px;
+    background: #142029;
+    padding: 4px;
+    color: #f3f6f8;
+    font: 600 clamp(15px, 4.4vw, 17px)/1.25 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+#display-switch { display: flex; gap: 4px; }
+#display-list { min-height: 54px; padding: 0 16px; color: #65e3c3; }
+#display-switch button {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: 10px 7px;
+    min-height: 46px;
+    border: none;
+    background: transparent;
+    border-radius: 13px;
+    color: #c1ced7;
+    font: inherit;
+    letter-spacing: -.015em;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+#display-switch [aria-pressed="true"] {
+    color: #06201c;
+    background: #65e3c3;
+}
+/* Reserve the dot's space so tapping a label never shifts either target. */
+#display-switch button::before {
+    content: "";
+    display: inline-block;
+    vertical-align: .14em;
+    width: .43em;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: transparent;
+    margin-right: .42em;
+}
+#display-switch [aria-pressed="true"]::before { background: currentColor; }
+#controller.offline [aria-pressed="true"] { background: #ffafa3; }
+#controller.offline #display-list { color: #ffafa3; }
+#controller .display-actions {
+    margin-top: clamp(16px, 5dvh, 54px);
     display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 11px;
-    margin-bottom: clamp(32px, 10dvh, 96px);
+    justify-content: space-evenly;
+    flex-wrap: wrap;
 }
-#controller h1 span { width: 9px; height: 9px; border-radius: 50%; background: #65e3c3; }
-#controller.offline h1 span { background: #ffafa3; }
+.remote-link {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    border: none;
+    background: transparent;
+    color: #b6c4d0;
+    font: inherit;
+    font-size: 15px;
+    padding: 6px 10px;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.remote-link svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#add-display { color: #65e3c3; }
+#remote-error { min-height: 1.4em; }
+#controller #remote-pad { margin: clamp(20px, 7dvh, 72px) auto 0; }
 #remote-pad {
     display: grid;
     grid-template: ". up ." 1fr "left center right" 1fr ". down ." 1fr / 1fr 1fr 1fr;
     gap: 2.8%;
-    width: min(89vw, 50dvh, 390px);
+    width: min(100%, 50dvh, 390px);
     min-width: 180px;
     aspect-ratio: 1;
 }
@@ -168,16 +251,20 @@
 #remote-pad [data-direction="right"] { grid-area: right; --turn: 45deg; }
 #remote-pad [data-direction="down"] { grid-area: down; --turn: 135deg; }
 #remote-pad [data-direction="left"] { grid-area: left; --turn: 225deg; }
-#remote-pad button:focus-visible { outline: 2px solid #65e3c3; outline-offset: 3px; }
+#remote-control :focus-visible { outline: 2px solid #65e3c3; outline-offset: 3px; }
 @media (hover: hover) {
     #remote-pad button:hover { background: #20313b; color: #65e3c3; }
+    #display-switch [aria-pressed="false"]:hover { background: #20313b; }
+    .remote-link:hover { text-decoration: underline; }
 }
 #remote-pad button:active { background: #65e3c3; color: #071915; }
 @media (max-height: 520px) {
     #pair-form .remote-mark { display: none; }
     #pair-form #pair-help { margin: 4px auto 14px; }
-    #controller h1 { margin-bottom: 14px; }
+    #controller #remote-pad, #controller .display-actions { margin-top: 10px; }
     #remote-control #remote-error { margin-top: 5px; min-height: 1.4em; }
+    #remote-control #remote-error:empty { display: none; }
+    #remote-control main { padding-block: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
     #remote-hold.holding::after { animation: none; }

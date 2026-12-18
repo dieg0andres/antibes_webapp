@@ -19,29 +19,50 @@ the previous view and the bottom center for the next. The four arrow keys do the
 same thing. The arrows fade after a few seconds and the touch areas stay active.
 The display remembers the selected view of each feature while the page is open.
 
-## Pair a remote
+## Control several displays from one phone
 
-Open the [display](http://127.0.0.1:8000/bridge/enhanced/#clock) and the
-[remote](http://localhost:8000/bridge/enhanced/remote/control/) in separate
-windows on the Mac. These local links use different hostnames so each window
-has its own cookies. Both addresses point to the Mac itself.
+Use the same Bridge Enhanced server for the phone and every display. Open
+`/bridge/enhanced/remote/control/` in the same phone browser each time.
+An existing pairing appears as **Nightstand** after a refresh. Leave it paired.
 
-1. Press and hold the center of the display for three seconds with a finger
-   or the mouse. A six-digit code appears for two minutes.
-2. Enter the code on the remote and tap **Pair**. The code works once.
-3. Use left and right to change features and up and down to change views.
-   The display's own touch controls still work.
+1. On the phone, tap **Add display**. An unpaired phone opens the pairing form
+   automatically. Give the display a unique name of up to 32 characters.
+2. On the new display, hold the center of the dashboard for three seconds
+   with a finger or the mouse. Enter its six-digit code on the phone and tap
+   **Pair**. The code works once and expires after two minutes.
+3. Tap **Nightstand** or **Master Room TV** above the arrows. With three or
+   more displays, choose one from the list. The phone remembers the selection
+   when browser storage is available.
+4. Left and right switch features. Up and down switch views. Each tap goes
+   to the display selected at that instant. Each display keeps its own view
+   and local controls.
 
-To unpair, hold the center again and choose **Disconnect remote**.
-Use one dashboard tab per paired browser. Pairing lasts up to a year in the
-same browser profile and survives midnight reloads and Django restarts.
-Clearing cookies or closing a private browsing session can require pairing again.
+To rename a display, select it, tap **Edit display**, enter the new name and
+tap **Save name**. To unpair it, use **Edit display** → **Remove display** →
+**Confirm removal**, or hold the display center and choose **Disconnect remote**.
+Only that pairing ends. Pairing it again requires a new code.
 
-The display checks for taps once a second, then every 250 ms for 15 seconds
-after receiving a tap. Commands expire after five seconds. The green dot on
-the remote indicates a paired connection to the server. The phone does not
-receive a copy of the display. Django keeps pairing records in the private,
-Git-ignored `data_store/bridge_remote/` directory. No database setup is needed.
+Use one dashboard tab per paired browser profile. Each pairing lasts up to a
+year and survives midnight reloads and Django restarts. Clearing cookies or
+closing a private session can require pairing again. The server keeps the
+original credentials and expiry when it adds a name and ID to an older record.
+Keep the existing Django secret key and private `data_store/bridge_remote/`
+directory across releases. No database migration is needed.
+
+Each display checks for taps once a second, then every 250 ms for 15 seconds
+after receiving a tap. Commands expire after five seconds. The highlight
+identifies the selected display. It does not confirm that the screen is awake.
+The phone receives no copy of the screen.
+
+For a local test on the Mac, open [Nightstand](http://localhost:8000/bridge/enhanced/#clock),
+[Master Room TV](http://127.0.0.1:8000/bridge/enhanced/#calendar) and the
+[remote](http://127.0.0.1:8000/bridge/enhanced/remote/control/) in separate
+tabs, using the development server's port. The two hostnames give the dashboards
+separate display cookies. The remote uses its own phone cookie. Pair both
+screens, switch between them, reload the remote and confirm that removing the
+TV leaves Nightstand working.
+
+## Features
 
 | Feature | Available views |
 | --- | --- |
