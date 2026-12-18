@@ -338,5 +338,8 @@ data_store/
 # Private photos for the enhanced Bridge display
 /bridge_photos/
 
+# Independent local task worktrees
+/.worktrees/
+
 
 # End of https://www.toptal.com/developers/gitignore/api/python,django,macos

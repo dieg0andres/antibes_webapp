@@ -6,6 +6,42 @@
 - From the repository root, run `source .venv/bin/activate` before running Django commands.
 - Run the tests relevant to your changes locally before deployment.
 
+## Parallel development
+
+Each agent edits in its own Git worktree. Handle the Git steps for the user.
+Keep the main Mac checkout on `master` for reviews, integration and releases.
+
+1. **Start.** Run `./tools/task` in the main checkout to see current work.
+   Choose a unique name for a new task. For example, `./tools/task bridge-weather`
+   creates `codex/bridge-weather` in `.worktrees/bridge-weather` from committed
+   local `master`. Resume your own task in its existing folder.
+2. **Work.** Enter the task folder (e.g. `cd .worktrees/bridge-weather`) and check
+   `git status --short --branch`. Edit, test and commit only there. Use an unused
+   loopback port for previews and leave other agents' servers alone. Each task has
+   a blank SQLite database. Clear any inherited `SQLITE_PATH` before running Django
+   so it uses the task's `.env`. Use fixtures for private data. Treat the shared
+   `.venv` as read-only and use a separate environment for dependency changes.
+3. **Hand off.** Test the change, commit only the task's files locally, and report
+   the branch, commit, tests and any remaining work. Leave the worktree available
+   for review. Never reuse another agent's worktree or make a separate release clone.
+
+## Integration
+
+One agent at a time handles approved merges and releases from the main Mac
+checkout. Leave all other tasks in their own worktrees.
+
+- Check the main and selected task folders for uncommitted work. Run
+  `git fetch github master` and compare `master` with `github/master`.
+  Fast-forward if behind. Report divergence before resolving it.
+- Review the approved branch and check for conflicts before merging. For example,
+  `git merge-tree --write-tree master codex/bridge-weather` checks the merge
+  without changing the checkout. Show conflicting edits before resolving them.
+- Merge only the approved task. Run `python manage.py test` and, for slideshow changes,
+  `node --experimental-default-type=module --test tests/bridge_slideshow.test.mjs`.
+- After verifying the merge, remove the finished worktree with `git worktree remove`
+  and its merged branch with `git branch -d`. Preserve any needed local data first.
+  Never force cleanup or force-push. Publish only on the user's explicit request.
+
 ## Production
 
 Raspberry Pi 5 (P1) serves [app.antibesln.com](https://app.antibesln.com/).
