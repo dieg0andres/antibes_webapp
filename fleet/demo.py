@@ -8,13 +8,13 @@ from django.utils import timezone
 from .history import BINS, dates, timestamp
 
 EXAMPLES = (
-    ("Home Pi", "server", "Debian 12", "Arm Cortex-A76", 4, 16, 512),
-    ("Work laptop", "laptop", "macOS 15", "Intel Core i9", 8, 32, 1000),
-    ("Office mini", "mini", "macOS 15", "Apple M4", 10, 16, 512),
+    ("Antibes Pi 5", "server", "Debian 12", "Arm Cortex-A76", 4, 16, 512),
+    ("MacBook Pro", "laptop", "macOS 15", "Intel Core i9", 8, 32, 1000),
+    ("Mac Mini", "mini", "macOS 15", "Intel Core i7", 6, 64, 512),
     ("Home Assistant", "home", "Home Assistant OS", "Arm Cortex-A76", 4, 4, 64),
-    ("Wall display", "screen", "Linux", "Arm Cortex-A72", 4, 4, 32),
+    ("Pi Display", "screen", "Linux", "Arm Cortex-A72", 4, 4, 32),
     ("Pi 500", "keyboard", "Linux", "Arm Cortex-A76", 4, 8, 64),
-    ("Hosted VPS", "cloud", "Ubuntu 24.04", "Virtual CPU", 4, 16, 200),
+    ("Hostinger VPS", "cloud", "Ubuntu 24.04", "Virtual CPU", 4, 16, 200),
 )
 
 

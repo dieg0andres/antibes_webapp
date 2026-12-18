@@ -3,11 +3,9 @@
 import ctypes
 import os
 import platform
-import re
 import time
-from pathlib import Path
 
-from .system import command, inventory
+from .system import command, default_interface, inventory
 
 
 def active_minute():
@@ -34,20 +32,6 @@ def active_minute():
     ms = command("xprintidle")
     if ms.isdecimal():
         return int(ms) < 300000
-    return None
-
-
-def default_interface():
-    if platform.system() == "Darwin":
-        match = re.search(r"interface:\s+(\S+)", command("/sbin/route", "-n", "get", "default"))
-        return match[1] if match else None
-    try:
-        for row in Path("/proc/net/route").read_text().splitlines():
-            name, destination, *_ = row.split()
-            if destination == "00000000":
-                return name
-    except (OSError, ValueError):
-        pass
     return None
 
 

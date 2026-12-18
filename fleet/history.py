@@ -136,7 +136,7 @@ def snapshot(roster, now=None):
         # Only a provider measurement for this billing month is a quota reading.
         quota = config.get("quota", {})
         if quota.get("month") == timezone.localdate(now).strftime("%Y-%m") and quota.get("limit_gb"):
-            machine["quota"] = {k: quota.get(k) for k in ("used_gb", "limit_gb", "month")}
+            machine["quota"] = {k: quota.get(k) for k in ("used_gb", "limit_gb", "month", "as_of")}
         machines.append(machine)
     return {"machines": machines, "days": days, "as_of": timestamp(now),
             "timezone": timezone.get_current_timezone_name(), "demo": False}

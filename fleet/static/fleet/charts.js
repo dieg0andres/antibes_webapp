@@ -41,8 +41,13 @@ export function trendPanel(d, key, hour) {
   const legend = traffic ? '<span class="af-keys"><i></i>Download</span><span class="af-keys"><i></i>Upload</span>' :
     "15-minute averages";
   const name = traffic ? "Traffic · Mbps" : labels[key] + " usage";
-  const quota = traffic && d.quota && d.quota.used_gb != null ?
-    little(`Monthly allowance · ${html(d.quota.used_gb)} / ${html(d.quota.limit_gb)} GB (${Number(100 * d.quota.used_gb / d.quota.limit_gb).toFixed(2)}%)`) : "";
+  let quota = "";
+  if (traffic && d.quota?.used_gb != null) {
+    const {used_gb: used, limit_gb: total, as_of: recorded} = d.quota;
+    const label = recorded ? " · Saved " + dateLabel(recorded, {month:"short",day:"numeric"}) : "";
+    quota = little("Monthly allowance · " + html(used) + " / " + html(total) + " GB (" +
+      Number(100 * used / total).toFixed(2) + "%)" + label);
+  }
   const duration = hour ? "hour" : "24 hours";
   const buttons = `<div class="af-period" role="group" aria-label="Chart period">
     <button type="button" data-period="hour" aria-pressed="${hour}">1h</button>

@@ -90,7 +90,10 @@ class FleetTests(TestCase):
     def test_development_examples_never_mix_with_real_devices(self):
         data = self.client.get("/fleet/data/?demo=1").json()
         self.assertTrue(data["demo"])
-        self.assertEqual(len(data["machines"]), 7)
+        self.assertEqual([m["name"] for m in data["machines"]], [
+            "Antibes Pi 5", "MacBook Pro", "Mac Mini", "Home Assistant",
+            "Pi Display", "Pi 500", "Hostinger VPS",
+        ])
         self.assertEqual(len(data["days"]), 7)
         self.assertNotIn("Example", [m["name"] for m in data["machines"]])
         self.assertFalse(Sample.objects.exists())
@@ -297,18 +300,21 @@ class AgentTests(SimpleTestCase):
         self.assertEqual(result["clock"], "2.40 GHz max")
         self.assertEqual(result["os"], "Debian 12")
 
-    @patch("fleet.sources.requests.get")
-    def test_only_mapped_and_fresh_home_assistant_sensors(self, get):
+    @patch("fleet.sources.requests.post")
+    def test_only_mapped_and_fresh_home_assistant_sensors(self, post):
         source = HomeAssistant({"url":"https://example.ts.net","token":"test",
-            "entities":{"cpu":"sensor.cpu","memory_used":"sensor.used","memory_free":"sensor.free"}})
-        def result(unit, state, stamp=NOW):
-            return Mock(status_code=200, json=lambda: {"attributes":{"unit_of_measurement":unit},
-                        "state":state,"last_reported":stamp.isoformat()})
-        get.side_effect = [result("%",12),result("MiB",123),result("MiB",77),
-                           result("%",12,NOW-timedelta(hours=1)),result("MiB","unknown"),result("MiB",77)]
+            "entities":{"cpu":"sensor.cpu","memory_used":"sensor.used","memory_free":"sensor.free",
+                        "other":"sensor.unrelated","sent":"invalid"}})
+        rows = {"cpu": [12, "%", NOW.isoformat()], "memory_used": [123, "MiB", NOW.isoformat()],
+                "memory_free": [77, "MiB", NOW.isoformat()]}
+        post.return_value = Mock(status_code=200, json=lambda: rows)
         sample = source.sample(NOW)
         self.assertEqual(sample["metrics"]["memory_total"], 200*1024**2)
         self.assertEqual(sample["metrics"]["cpu"], 12)
+        rows["cpu"][2] = (NOW - timedelta(hours=1)).isoformat()
+        rows["memory_used"][0] = "unknown"
         self.assertIsNone(source.sample(NOW))
-        self.assertEqual(get.call_count, 6)
-        self.assertTrue(all(not call.kwargs["allow_redirects"] for call in get.call_args_list))
+        self.assertEqual(post.call_count, 2)
+        self.assertTrue(all(not call.kwargs["allow_redirects"] for call in post.call_args_list))
+        self.assertEqual(set(post.call_args.kwargs["json"]["variables"]["sensors"]),
+                         {"cpu", "memory_used", "memory_free"})

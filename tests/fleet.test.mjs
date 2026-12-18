@@ -88,4 +88,6 @@ test("device names and untrusted device inventory are escaped", () => {
 test("monthly provider quota only appears with explicit quota data", () => {
   assert.doesNotMatch(trendPanel(d,"net",true),/Monthly allowance/);
   assert.match(trendPanel({...d,quota:{limit_gb:100,used_gb:5}},"net",true),/5.00%/);
+  assert.match(trendPanel({...d,quota:{limit_gb:100,used_gb:5,as_of:"2026-12-18"}},"net",true),/Saved Dec 18/);
+  assert.doesNotMatch(trendPanel({...d,quota:{limit_gb:100,used_gb:5}},"cpu",true),/Monthly allowance/);
 });

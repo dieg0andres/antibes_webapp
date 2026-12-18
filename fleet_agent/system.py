@@ -22,6 +22,20 @@ def read(path):
         return ""
 
 
+def default_interface():
+    if platform.system() == "Darwin":
+        match = re.search(r"interface:\s+(\S+)", command("/sbin/route", "-n", "get", "default"))
+        return match[1] if match else None
+    try:
+        for row in Path("/proc/net/route").read_text().splitlines():
+            name, destination, *_ = row.split()
+            if destination == "00000000":
+                return name
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def mac_inventory():
     def sysctl(key):
         return command("/usr/sbin/sysctl", "-n", key)
@@ -52,7 +66,7 @@ def mac_inventory():
 def linux_inventory():
     try:
         release = platform.freedesktop_os_release()
-    except OSError:
+    except (AttributeError, OSError):
         release = {}
     model = read("/proc/device-tree/model") or read("/sys/class/dmi/id/product_name")
     result = {"model": model, "os": release.get("PRETTY_NAME", "Linux"),
@@ -63,7 +77,7 @@ def linux_inventory():
     freq = read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq")
     if freq.isdecimal():
         result["clock"] = f"{int(freq)/1e6:.2f} GHz max"
-    if model.startswith("Raspberry Pi 5"):
+    if model.startswith(("Raspberry Pi 5 ", "Raspberry Pi 500")):
         result.update(processor="Arm Cortex-A76", graphics="VideoCore VII")
     elif model.startswith("Raspberry Pi 4"):
         result.update(processor="Arm Cortex-A72", graphics="VideoCore VI")
@@ -80,15 +94,20 @@ def linux_inventory():
     return result
 
 
-def inventory(psutil, interface):
+def system_specs(interface, memory, physical, logical):
     result = mac_inventory() if platform.system() == "Darwin" else linux_inventory()
     result.update(architecture=platform.machine(), kernel=platform.release(),
-                  ram=f"{round(psutil.virtual_memory().total / 2**30)} GB",
+                  ram=f"{round(memory / 2**30)} GB",
                   interface=interface, source="Machine report")
-    for label, logical in [("cores", False), ("threads", True)]:
-        if not result.get(label) and (count := psutil.cpu_count(logical=logical)):
+    for label, count in [("cores", physical), ("threads", logical)]:
+        if not result.get(label) and count:
             result[label] = str(count)
     version = command("tailscale", "version").splitlines()
     if version:
         result["tailscale"] = version[0]
     return {k: v[:160] for k, v in result.items() if v}
+
+
+def inventory(psutil, interface):
+    return system_specs(interface, psutil.virtual_memory().total,
+                        psutil.cpu_count(logical=False), psutil.cpu_count())

@@ -3,6 +3,8 @@
 import fcntl
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from datetime import timedelta
 
 from django.conf import settings
@@ -15,6 +17,7 @@ from fleet.configuration import configuration
 from fleet.models import Sample
 from fleet.recording import HISTORY_DAYS, record
 from fleet.sources import HomeAssistant, status, sync
+from fleet.ssh import SSHSource, online_addresses
 from fleet_agent.sampling import Sampler
 
 
@@ -31,19 +34,24 @@ class Command(BaseCommand):
         ha = config.get("home_assistant")
         if not machines or (key and key not in machines) or (ha and ha["machine"] not in machines):
             raise CommandError("Set up secret_store/fleet.json first. See docs/fleet.md.")
-        with (settings.CACHE_DIR / "fleet.lock").open("a") as lock:
+        with (settings.CACHE_DIR / "fleet.lock").open("a") as lock, ExitStack() as stack:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise CommandError("A Fleet collector is already running here.") from None
             sampler = Sampler(**config.get("sampling", {})) if key else None
             home = HomeAssistant(ha) if ha else None
+            remotes = {k: SSHSource(m["ssh"]) for k, m in machines.items() if m.get("ssh")}
+            for remote in remotes.values():
+                stack.callback(remote.close)
+            pool = stack.enter_context(ThreadPoolExecutor(max_workers=8))
             last_cleanup = None
             while True:
                 start = time.monotonic()
                 close_old_connections()
                 now = timezone.now()
                 errors = []
+                addresses = {}
                 if last_cleanup != now.date():
                     Sample.objects.filter(minute__lt=now - timedelta(days=HISTORY_DAYS)).delete()
                     last_cleanup = now.date()
@@ -53,22 +61,31 @@ class Command(BaseCommand):
                         sync(machines, state, now)
                         if key and machines[key].get("node") and machines[key]["node"] != state["Self"]["ID"]:
                             raise CommandError("Local machine does not match this Tailscale device.")
+                        addresses = online_addresses(state)
                     except (OSError, KeyError, ValueError, subprocess.SubprocessError, OperationalError) as exc:
                         errors.append(f"Tailscale ({type(exc).__name__})")
+                # Workers read the network concurrently. Keep all SQLite writes on this thread.
+                pending = {k: pool.submit(remote.sample, addresses.get(machines[k]["node"]))
+                           for k, remote in remotes.items()}
+                if home:
+                    pending[ha["machine"]] = pool.submit(home.sample, now)
                 if sampler:
                     try:
                         record(key, sampler.sample())
                     except (OSError, ValueError, OperationalError) as exc:
                         errors.append(f"Local sample ({type(exc).__name__})")
-                if home:
+                for machine, future in pending.items():
                     try:
-                        report = home.sample(timezone.now())
+                        report = future.result()
                         if report:
-                            record(ha["machine"], report)
-                        else:
+                            record(machine, report)
+                        elif machine not in remotes:
                             errors.append("No recent Home Assistant sensors")
-                    except (RequestException, ValueError, OperationalError) as exc:
-                        errors.append(f"Home Assistant ({type(exc).__name__})")
+                        elif not options["loop"]:
+                            errors.append(f"{machine} offline")
+                    except (RequestException, ValueError, OSError, OperationalError, KeyError,
+                            RecursionError, TypeError, subprocess.SubprocessError) as exc:
+                        errors.append(f"{machine} ({type(exc).__name__})")
                 if errors:
                     self.stderr.write(", ".join(errors))
                 if not options["loop"]:
