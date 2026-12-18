@@ -12,7 +12,9 @@ HOST = "127.0.0.1:8000"
 class BridgeRemoteTests(SimpleTestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
-        self.enterContext(override_settings(BASE_DIR=self.root, BRIDGE_DISPLAY_HOST=""))
+        self.enterContext(override_settings(
+            BASE_DIR=self.root, BRIDGE_DISPLAY_HOST="", ALLOWED_HOSTS=["127.0.0.1", "other.example.org"],
+        ))
         self.display = Client(HTTP_HOST=HOST)
         self.phone = Client(HTTP_HOST=HOST)
 

@@ -1,9 +1,17 @@
 # Enhanced Bridge
 
 Open [Enhanced Bridge](http://127.0.0.1:8000/bridge/enhanced/) on the Mac running Django.
-The routes accept loopback requests by default. Setting `BRIDGE_DISPLAY_HOST`
-to a public hostname enables the dashboard, balances, watchlist and photo previews
-there without a login. The dashboard opens on the balance and annual plan.
+New Mac worktrees created with `./tools/task` set `DJANGO_DEBUG=True` in their
+ignored `.env`. Use the same setting in existing Mac checkouts for local previews
+on `127.0.0.1`, `localhost` or `[::1]`. Bind the development server to loopback.
+
+On the Pi, leave `DJANGO_DEBUG` unset or set it to `False`. Django accepts
+`app.antibesln.com` and any exact hostname configured in `BRIDGE_DISPLAY_HOST`.
+Use a bare hostname without a scheme, port or wildcard. The Pi uses
+`BRIDGE_DISPLAY_HOST=app.antibesln.com`, which enables the dashboard, balances,
+watchlist and photo previews there without a login.
+
+The dashboard opens on the balance and annual plan.
 It embeds that screen from `/bridge/enhanced/balance/` on the same origin.
 
 Tap either side of the screen to switch features. Tap near the top center for

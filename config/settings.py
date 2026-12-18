@@ -10,9 +10,11 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 import os
-import environ
-
 from pathlib import Path
+
+import environ
+from django.core.exceptions import ImproperlyConfigured
+from django.http.request import split_domain_port
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -52,20 +54,27 @@ WEATHER_CACHE_KEY = env('WEATHER_CACHE_KEY')
 WEATHER_CACHE_TTL = env('WEATHER_CACHE_TTL')
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
-
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = env('DJANGO_SECRET_KEY')
 if not SECRET_KEY:
     raise ValueError("DJANGO_SECRET_KEY is not set")
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Only local development environments opt in to technical error pages.
+DEBUG = env.bool("DJANGO_DEBUG", default=False)
 APP_DIRECTORY_HOST = "app.antibesln.com"
 LOCAL_APP_DIRECTORY = env.bool("LOCAL_APP_DIRECTORY", default=False)
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = [APP_DIRECTORY_HOST]
+if DEBUG:
+    ALLOWED_HOSTS.extend(["localhost", "127.0.0.1", "[::1]"])
+if BRIDGE_DISPLAY_HOST and BRIDGE_DISPLAY_HOST not in ALLOWED_HOSTS:
+    # Reject wildcard patterns, URLs and ports before Django uses this as a host.
+    host, _ = split_domain_port(BRIDGE_DISPLAY_HOST)
+    if host != BRIDGE_DISPLAY_HOST or host.startswith("."):
+        raise ImproperlyConfigured(
+            "BRIDGE_DISPLAY_HOST must be a single exact hostname without a port."
+        )
+    ALLOWED_HOSTS.append(BRIDGE_DISPLAY_HOST)
 
 CSRF_TRUSTED_ORIGINS = [
     "https://app.antibesln.com",

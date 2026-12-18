@@ -19,7 +19,10 @@ urlpatterns = [
 ]
 
 
-@override_settings(DEBUG=True, LOCAL_APP_DIRECTORY=True)
+@override_settings(
+    DEBUG=True, LOCAL_APP_DIRECTORY=True,
+    ALLOWED_HOSTS=["127.0.0.1", "localhost", "[::1]", "app.antibesln.com"],
+)
 class DirectoryTests(SimpleTestCase):
     def setUp(self):
         self.client.defaults["HTTP_HOST"] = "127.0.0.1:8000"
@@ -72,7 +75,11 @@ class DirectoryTests(SimpleTestCase):
                 self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
                 self.assertIn("no-store", response["Cache-Control"])
 
-    @override_settings(BRIDGE_DISPLAY_HOST="display.example.org")
+    # Even an additional trusted host must not serve the app directory.
+    @override_settings(
+        BRIDGE_DISPLAY_HOST="display.example.org",
+        ALLOWED_HOSTS=["127.0.0.1", "display.example.org", "app.antibesln.com.example.org"],
+    )
     def test_other_environments_keep_the_original_homepage(self):
         for settings, request in [
             ({"DEBUG": False}, {}),

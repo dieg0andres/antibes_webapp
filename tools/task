@@ -34,6 +34,7 @@ set -C
 : > db.sqlite3
 cat > .env <<EOF
 SQLITE_PATH=$PWD/db.sqlite3
+DJANGO_DEBUG=True
 DJANGO_SECRET_KEY=$(.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')
 LOCAL_APP_DIRECTORY=True
 TODOIST_TOKEN=

@@ -21,7 +21,7 @@ def gps(ns, lat, ew, lon):
 class BridgePhotoTests(SimpleTestCase):
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory()))
-        self.enterContext(self.settings(BASE_DIR=root, BRIDGE_PHOTO_DIR=""))
+        self.enterContext(self.settings(BASE_DIR=root, BRIDGE_PHOTO_DIR="", ALLOWED_HOSTS=["127.0.0.1"]))
         self.addCleanup(_jpeg.cache_clear)
         self.addCleanup(_photos.cache_clear)
         self.clock = self.enterContext(patch("django.utils.timezone.now"))

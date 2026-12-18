@@ -22,6 +22,7 @@ class BridgeBalanceTests(SimpleTestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.enterContext(self.settings(
+            ALLOWED_HOSTS=["127.0.0.1"],
             CACHE_DIR=Path(directory.name),
             CACHES={"default": {
                 "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",

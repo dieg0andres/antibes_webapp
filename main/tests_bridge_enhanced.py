@@ -11,7 +11,11 @@ from django.urls import NoReverseMatch, reverse
 from main.bridge_enhanced import ASSET_ROOT
 
 
-@override_settings(BRIDGE_DISPLAY_HOST="")
+# Let the test hosts reach Bridge's own display checks after Django validates Host.
+@override_settings(
+    BRIDGE_DISPLAY_HOST="",
+    ALLOWED_HOSTS=["127.0.0.1", "localhost", "display.example.org", "other.example.org"],
+)
 class EnhancedBridgeTests(SimpleTestCase):
     def setUp(self):
         self.client.defaults["HTTP_HOST"] = "127.0.0.1:8000"
