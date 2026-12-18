@@ -19,48 +19,70 @@ the previous view and the bottom center for the next. The four arrow keys do the
 same thing. The arrows fade after a few seconds and the touch areas stay active.
 The display remembers the selected view of each feature while the page is open.
 
-## Control several displays from one phone
+## Share Bridge displays with multiple remotes
 
-Use the same Bridge Enhanced server for the phone and every display. Open
-`/bridge/enhanced/remote/control/` in the same phone browser each time.
-An existing pairing appears as **Nightstand** after a refresh. Leave it paired.
+Use the same Bridge Enhanced server for every display and phone. Keep using
+the same browser profile on each device. Refresh the phone and display pages
+after the upgrade. Existing pairings retain their credentials, display names,
+IDs and expiry dates. Leave them paired.
 
-1. On the phone, tap **Add display**. An unpaired phone opens the pairing form
-   automatically. Give the display a unique name of up to 32 characters.
-2. On the new display, hold the center of the dashboard for three seconds
-   with a finger or the mouse. Enter its six-digit code on the phone and tap
-   **Pair**. The code works once and expires after two minutes.
-3. Tap **Nightstand** or **Master Room TV** above the arrows. With three or
-   more displays, choose one from the list. The phone remembers the selection
-   when browser storage is available.
-4. Left and right switch features. Up and down switch views. Each tap goes
-   to the display selected at that instant. Each display keeps its own view
-   and local controls.
+### Add a phone or display
 
-To rename a display, select it, tap **Edit display**, enter the new name and
-tap **Save name**. To unpair it, use **Edit display** → **Remove display** →
-**Confirm removal**, or hold the display center and choose **Disconnect remote**.
-Only that pairing ends. Pairing it again requires a new code.
+1. On the display, hold the center for three seconds with a finger or mouse.
+   If **Manage remotes** opens, choose **Pair another remote**. A new display
+   shows a code immediately.
+2. On the phone, open [Bridge Remote](https://app.antibesln.com/bridge/enhanced/remote/control/).
+   Tap **Add display** if already paired. On a new phone, enter an identifying
+   name such as *Diego’s phone*.
+3. Enter the six-digit code and tap **Pair**. A code works once for two minutes.
+   You can name a new display here. An existing display keeps its shared name.
+   Closing the invitation or letting it expire leaves existing remotes connected.
+4. Repeat for each phone and display that should be connected. Pairing with one
+   display grants no access to other displays.
 
-Use one dashboard tab per paired browser profile. Each pairing lasts up to a
+Tap **Nightstand** or **Master Room TV** above the arrows. Three or more displays
+use a picker. Each phone remembers its own selection when browser storage is
+available. Left and right switch features. Up and down switch views. Taps go to
+the display selected when you pressed the arrow. Two phones can use the same
+display, which processes their commands in the order the server accepts them.
+
+### Names and access
+
+- Tap **This remote** below the arrows to rename your phone on all its displays.
+  Existing phones get a starting name such as *Remote 1*.
+- Select a display and tap **Edit display** → **Save name** to rename that
+  display for everyone. Names can have up to 32 characters. Use distinct
+  names for remotes on the same display and displays on the same phone.
+- To remove a display from this phone, use **Edit display** → **Remove display**
+  → **Confirm removal**. Other phones stay connected.
+- To revoke a phone from a display, hold the display center, choose **Disconnect**
+  next to that phone, then **Confirm disconnect**. For a lost phone, repeat
+  on each display it could control. Reconnecting requires a new code.
+
+Use one dashboard tab per paired display browser. Each pairing lasts up to a
 year and survives midnight reloads and Django restarts. Clearing cookies or
-closing a private session can require pairing again. The server keeps the
-original credentials and expiry when it adds a name and ID to an older record.
-Keep the existing Django secret key and private `data_store/bridge_remote/`
-directory across releases. No database migration is needed.
+closing a private browser session can require pairing again. Keep the existing
+Django secret key and private `data_store/bridge_remote/` directory on releases.
+The first pairing or polling request upgrades older records in the locked JSON
+file. A rollback to the previous release would also require the previous file
+format, so retain a private copy for rollback. No database migration is needed.
 
 Each display checks for taps once a second, then every 250 ms for 15 seconds
 after receiving a tap. Commands expire after five seconds. The highlight
 identifies the selected display. It does not confirm that the screen is awake.
 The phone receives no copy of the screen.
 
-For a local test on the Mac, open [Nightstand](http://localhost:8000/bridge/enhanced/#clock),
-[Master Room TV](http://127.0.0.1:8000/bridge/enhanced/#calendar) and the
-[remote](http://127.0.0.1:8000/bridge/enhanced/remote/control/) in separate
-tabs, using the development server's port. The two hostnames give the dashboards
-separate display cookies. The remote uses its own phone cookie. Pair both
-screens, switch between them, reload the remote and confirm that removing the
-TV leaves Nightstand working.
+### Test two phones and two displays locally
+
+Open [Nightstand](http://localhost:8000/bridge/enhanced/#clock),
+[Master Room TV](http://127.0.0.1:8000/bridge/enhanced/#calendar),
+[phone A](http://127.0.0.1:8000/bridge/enhanced/remote/control/) and
+[phone B](http://localhost:8000/bridge/enhanced/remote/control/) in separate
+Mac tabs using the development server’s port. The two hostnames isolate the
+two sets of cookies. Each hostname uses separate cookies for the display and
+the remote. Pair each phone with both displays, switch their targets, try
+both phones on one display and reload. Disconnect phone B from the TV and
+confirm the other three connections still work.
 
 ## Features
 

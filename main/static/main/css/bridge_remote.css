@@ -40,7 +40,7 @@
     font-size: clamp(16px, 2.7 * var(--u), 34px);
 }
 #pairing::backdrop { background: #090e13; }
-#pairing h2 { font-size: 1.45em; font-weight: 500; letter-spacing: -.03em; }
+#pairing h2 { font-size: 1.45em; font-weight: 500; letter-spacing: -.03em; overflow-wrap: anywhere; padding-inline: 4vw; }
 #pair-code {
     font-size: min(15vw, 26dvh);
     letter-spacing: .035em;
@@ -62,7 +62,38 @@
     cursor: pointer;
     touch-action: manipulation;
 }
-#disconnect-remote { color: #ffafa3; }
+#paired-remotes {
+    list-style: none;
+    margin: 0 auto 1.4em;
+    width: min(92%, 27em);
+    max-height: 40dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+#paired-remotes li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1em;
+    padding: .4em 0;
+    border-bottom: 1px solid #263641;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+#paired-remotes li:first-child { border-top: 1px solid #263641; }
+#paired-remotes button {
+    font: inherit;
+    font-size: .9em;
+    min-height: 44px;
+    padding: .6em .9em;
+    border: 0;
+    border-radius: .7em;
+    background: #291d22;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+#paired-remotes button, #disconnect-remote, #panel-error { color: #ffafa3; }
+#panel-error:not(:empty) { margin: 0 1em 1em; }
 #renew-code, .remote-action { background: #65e3c3; color: #06201c; }
 
 /* Phone */
@@ -103,6 +134,7 @@
     font-size: 15px;
     margin-top: 18px;
 }
+#pair-form #name-help { color: #aab9c5; font-size: 14px; margin-top: 8px; }
 #pair-form input {
     color: #f3f6f8;
     background: #101a22;
@@ -207,13 +239,21 @@
 }
 .remote-link svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #add-display { color: #65e3c3; }
+#edit-remote {
+    max-width: 100%;
+    flex-wrap: wrap;
+    font-size: 14px;
+    color: #aab9c5;
+}
+#edit-remote strong { overflow-wrap: anywhere; font-weight: 500; color: #e1eaf0; }
+#edit-remote svg { width: 15px; }
 #remote-error { min-height: 1.4em; }
-#controller #remote-pad { margin: clamp(20px, 7dvh, 72px) auto 0; }
+#controller #remote-pad { margin: clamp(16px, 6dvh, 72px) auto 0; }
 #remote-pad {
     display: grid;
     grid-template: ". up ." 1fr "left center right" 1fr ". down ." 1fr / 1fr 1fr 1fr;
     gap: 2.8%;
-    width: min(100%, 50dvh, 390px);
+    width: min(100%, 48dvh, 390px);
     min-width: 180px;
     aspect-ratio: 1;
 }
@@ -258,13 +298,26 @@
     .remote-link:hover { text-decoration: underline; }
 }
 #remote-pad button:active { background: #65e3c3; color: #071915; }
-@media (max-height: 520px) {
+@media (max-height: 680px) {
     #pair-form .remote-mark { display: none; }
     #pair-form #pair-help { margin: 4px auto 14px; }
+    #pair-form label { margin-top: 10px; }
     #controller #remote-pad, #controller .display-actions { margin-top: 10px; }
     #remote-control #remote-error { margin-top: 5px; min-height: 1.4em; }
     #remote-control #remote-error:empty { display: none; }
     #remote-control main { padding-block: 10px; }
+}
+@media (max-height: 400px) and (min-width: 540px) {
+    #controller {
+        width: min(100%, 690px);
+        display: grid;
+        grid-template-columns: 1fr 42%;
+        align-items: center;
+        column-gap: 16px;
+    }
+    #controller #remote-pad { grid-area: 1 / 2 / 5 / 3; margin: auto; width: min(100%, 84dvh); }
+    #controller .display-actions { margin: 0; }
+    #controller #edit-remote { justify-self: center; }
 }
 @media (prefers-reduced-motion: reduce) {
     #remote-hold.holding::after { animation: none; }

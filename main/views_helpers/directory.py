@@ -38,8 +38,10 @@ DATA = {
 }
 ACTION_LABELS = {
     "bridge_remote_start": "Start pairing",
+    "bridge_remote_cancel": "Cancel pairing code",
     "bridge_remote_pair": "Pair remote",
     "bridge_remote_rename": "Rename display",
+    "bridge_remote_rename_remote": "Rename this remote",
     "bridge_remote_remove": "Remove display",
     "bridge_remote_command": "Send command",
     "bridge_remote_poll": "Poll for commands",

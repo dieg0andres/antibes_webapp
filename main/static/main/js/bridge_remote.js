@@ -20,6 +20,8 @@ async function request(action, fields = {}) {
 function controller() {
     const code = form.elements.code;
     const name = form.elements.display_name;
+    const remote = form.elements.remote_name;
+    const remoteLabel = document.querySelector("#remote-name");
     const submit = form.querySelector("[type=submit]");
     const remove = document.querySelector("#remove-display");
     const cancel = document.querySelector("#cancel-edit");
@@ -71,12 +73,13 @@ function controller() {
         revision++; // Ignore a status request that predates a form or a newer check.
     }
 
-    function show(next, preferred = selected) {
+    function show({displays: next, display_id: preferred = selected, remote_name: label = ""}) {
         pause();
         connecting.hidden = true;
         const changed = displays.length !== next.length ||
             next.some(({id, name}, i) => displays[i].id !== id || displays[i].name !== name);
         displays = next;
+        if (remoteLabel.textContent !== label) remoteLabel.textContent = label;
         if (!displays.length) return edit("pair");
         code.value = "";
         form.hidden = true;
@@ -102,7 +105,7 @@ function controller() {
         const current = revision;
         try {
             const data = await request("status");
-            if (current === revision) show(data.displays);
+            if (current === revision) show(data);
         } catch {
             if (current !== revision) return;
             offline();
@@ -111,8 +114,8 @@ function controller() {
     }
 
     function validate() {
-        const incomplete = !name.value.trim() || (action === "pair" && code.value.length !== 6);
-        submit.disabled = action !== "remove" && incomplete;
+        submit.disabled = (!remote.disabled && !remote.value.trim()) ||
+            (action === "rename" && !name.value.trim()) || (action === "pair" && code.value.length !== 6);
     }
 
     function edit(mode) {
@@ -121,34 +124,48 @@ function controller() {
         const pairing = mode === "pair";
         const removing = mode === "remove";
         const current = displays.find(d => d.id === selected);
+        const namingRemote = mode === "rename_remote" || (pairing && !current);
         pad.hidden = true;
         form.hidden = false;
-        const titles = {pair: current ? "Add display" : "Pair remote", rename: "Edit display", remove: "Remove display?"};
+        const titles = {
+            pair: current ? "Add display" : "Pair remote", rename: "Edit display",
+            rename_remote: "Name this remote", remove: "Remove display?",
+        };
         document.querySelector("#form-title").textContent = titles[mode];
         document.querySelector("#pair-help").hidden = !pairing;
-        document.querySelector("#name-field").hidden = name.disabled = removing;
+        document.querySelector("#remote-field").hidden = remote.disabled = !namingRemote;
+        document.querySelector("#name-field").hidden = name.disabled = removing || mode === "rename_remote";
+        document.querySelector("#name-label").textContent = pairing ? "New display name (optional)" : "Display name";
         document.querySelector("#code-field").hidden = code.disabled = !pairing;
+        const hint = document.querySelector("#name-help");
+        hint.hidden = removing;
+        hint.textContent = {
+            pair: "Already paired displays keep their name.",
+            rename: "This name changes on every paired remote.",
+            rename_remote: "This name identifies your remote on all its displays.",
+        }[mode] || "";
         const help = document.querySelector("#remove-help");
         help.hidden = !removing;
-        help.textContent = removing ? `To control “${current.name}” again, you’ll need a new pairing code.` : "";
-        name.value = pairing ? "" : current.name;
-        if (!current) name.value = "Nightstand";
+        help.textContent = removing ? `Remove “${current.name}” from this remote? Other remotes stay connected.` : "";
+        name.value = mode === "rename" ? current.name : "";
+        remote.value = remoteLabel.textContent;
         code.value = "";
-        submit.textContent = {pair: "Pair", rename: "Save name", remove: "Confirm removal"}[mode];
+        submit.textContent = pairing ? "Pair" : removing ? "Confirm removal" : "Save name";
         submit.classList.toggle("danger", removing);
         remove.hidden = mode !== "rename";
         cancel.hidden = !current;
         error.textContent = "";
         validate();
-        if (current) (removing ? cancel : name).focus();
+        if (current) form.querySelector("input:not([disabled]):not([type=hidden]), #cancel-edit").focus();
     }
 
     list.addEventListener("change", () => select(list.value));
     document.querySelector("#add-display").addEventListener("click", () => edit("pair"));
     document.querySelector("#edit-display").addEventListener("click", () => edit("rename"));
+    document.querySelector("#edit-remote").addEventListener("click", () => edit("rename_remote"));
     remove.addEventListener("click", () => edit("remove"));
     cancel.addEventListener("click", () => {
-        show(displays);
+        show({displays, remote_name: remoteLabel.textContent});
         check();
     });
     form.addEventListener("input", event => {
@@ -160,20 +177,22 @@ function controller() {
         event.preventDefault();
         if (submit.disabled) return;
         submit.disabled = remove.disabled = cancel.disabled = true;
-        name.readOnly = code.readOnly = true;
+        remote.readOnly = name.readOnly = code.readOnly = true;
         error.textContent = "";
-        const fields = action === "pair" ? {code: code.value} : {display_id: selected};
-        if (action !== "remove") fields.name = name.value.trim();
+        const fields = {};
+        if (action === "pair") fields.code = code.value;
+        if (action === "rename" || action === "remove") fields.display_id = selected;
+        if (!remote.disabled) fields.remote_name = remote.value.trim();
+        if (!name.disabled && name.value.trim()) fields.name = name.value.trim();
         try {
             const data = await request(action, fields);
-            if (data.displays) return show(data.displays, data.display_id);
+            if (data.displays) return show(data);
             if (data.status === "unpaired") {
-                show(displays);
+                show({displays, remote_name: remoteLabel.textContent});
                 return check();
             }
             if (data.error) {
                 error.textContent = data.error;
-                name.select();
             } else {
                 error.textContent = data.status === "busy" ? "Try again in a minute." : "Incorrect or expired code. Try again.";
                 code.select();
@@ -182,7 +201,7 @@ function controller() {
             error.textContent = "Couldn’t connect. Please try again.";
         } finally {
             remove.disabled = cancel.disabled = false;
-            name.readOnly = code.readOnly = false;
+            remote.readOnly = name.readOnly = code.readOnly = false;
             validate();
         }
     });
@@ -253,49 +272,88 @@ export function setupReceiver(move) {
     const title = document.querySelector("#pair-title");
     const code = document.querySelector("#pair-code");
     const status = document.querySelector("#pair-status");
+    const roster = document.querySelector("#paired-remotes");
+    const error = document.querySelector("#panel-error");
     const close = document.querySelector("#close-pairing");
     const renew = document.querySelector("#renew-code");
     const disconnect = document.querySelector("#disconnect-remote");
-    let timer, expires = 0, fastUntil = 0, generation = 0;
+    let timer, fastUntil = 0, generation = 0;
     let receiving = hold.hasAttribute("data-receiver");
+    let invitation, expires = 0, confirming, remotes = [], displayName = "";
 
     function stop() {
         clearTimeout(timer);
         generation++;
     }
 
-    function expired() {
+    function panel(mode, heading, message) {
+        title.textContent = heading;
+        status.textContent = message;
         code.textContent = "";
-        status.textContent = "Code expired";
-        renew.hidden = false;
-        expires = 0;
+        error.textContent = "";
+        roster.hidden = mode !== "manage";
+        renew.hidden = !["manage", "expired"].includes(mode);
+        renew.textContent = mode === "manage" ? "Pair another remote" : "New code";
+        disconnect.hidden = mode !== "confirm";
+        close.textContent = mode === "confirm" ? "Cancel" : "Close";
+    }
+
+    function manage() {
+        panel("manage", "Manage remotes", displayName);
+        const rows = remotes.map(remote => {
+            const row = document.createElement("li");
+            const label = document.createElement("span");
+            label.textContent = remote.name;
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "Disconnect";
+            button.setAttribute("aria-label", `Disconnect ${remote.name}`);
+            button.addEventListener("click", () => {
+                confirming = remote.id;
+                panel("confirm", "Disconnect remote?", `Remove “${remote.name}” from “${displayName}” only?`);
+                close.focus();
+            });
+            row.append(label, button);
+            return row;
+        });
+        roster.replaceChildren(...rows);
+    }
+
+    function updatePanel(data) {
+        if (invitation && data.invite_id === invitation) return;
+        if (invitation) {
+            // A consumed or canceled invitation must never disconnect another phone.
+            invitation = null;
+            if (data.status === "paired" && expires) dialog.close();
+            expires = 0;
+            if (!dialog.open) return;
+        }
+        if (data.status !== "paired") {
+            confirming = null;
+            panel("expired", receiving ? "Remote disconnected" : "Code expired", "");
+            return;
+        }
+        if (!roster.hidden || confirming) {
+            if (displayName === data.name && remotes.length === data.remotes.length &&
+                data.remotes.every((r, i) => remotes[i].id === r.id && remotes[i].name === r.name)) return;
+        }
+        confirming = null;
+        remotes = data.remotes;
+        displayName = data.name;
+        manage();
     }
 
     async function poll() {
         const current = generation;
-        const managing = dialog.open && !disconnect.hidden;
         try {
-            const data = await request("poll", managing ? {status_only: "1"} : {});
+            const data = await request("poll", dialog.open ? {manage: "1"} : {});
             if (current !== generation) return;
-            if (data.status === "unpaired") {
-                receiving = false;
-                if (managing) {
-                    title.textContent = "Remote disconnected";
-                    status.textContent = "";
-                    disconnect.hidden = true;
-                    renew.hidden = false;
-                } else if (dialog.open) expired();
-                return;
-            }
-            if (data.status === "paired") {
-                receiving = true;
-                // The last poll can arrive just after the countdown reaches zero.
-                if (managing) status.textContent = data.name;
-                else if (dialog.open) dialog.close();
-                expires = 0;
-                if (data.commands.length) fastUntil = Date.now() + 15000;
-                if (!dialog.open) data.commands.forEach(move);
-            }
+            if (dialog.open) updatePanel(data);
+            receiving = data.status === "paired";
+            if (data.status === "unpaired") return;
+            // Other phones keep working while this display is inviting another.
+            if (data.commands.length) fastUntil = Date.now() + 15000;
+            data.commands.forEach(move);
         } catch {
             // Keep the display usable during a service restart.
         }
@@ -305,33 +363,37 @@ export function setupReceiver(move) {
     function countdown() {
         if (!expires) return;
         const left = Math.ceil((expires - Date.now()) / 1000);
-        if (left <= 0) return expired();
+        if (left <= 0) {
+            expires = 0;
+            panel("expired", "Code expired", "");
+            return;
+        }
         status.textContent = `Code expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
     }
 
-    async function open() {
+    async function open(invite = false) {
         stop();
-        title.textContent = "Pair remote";
-        code.textContent = "";
-        status.textContent = "Connecting…";
-        disconnect.hidden = renew.hidden = true;
+        confirming = invitation = null;
+        expires = 0;
+        panel("loading", "Pair remote", "Connecting…");
         close.disabled = true;
         if (!dialog.open) dialog.showModal();
         try {
-            const data = await request("start");
+            const data = await request("start", {manage: "1", invite: invite ? "1" : "0"});
             if (data.status === "paired") {
                 receiving = true;
-                title.textContent = "Remote connected";
-                status.textContent = data.name;
-                disconnect.hidden = false;
-                timer = setTimeout(poll, 1000);
+                updatePanel(data);
             } else if (data.status === "pending") {
-                receiving = false;
+                invitation = data.invite_id;
+                panel("code", data.name ? `Pair with ${data.name}` : "Pair remote", "");
                 code.textContent = data.code.slice(0, 3) + " " + data.code.slice(3);
                 expires = Date.now() + data.expires_in * 1000;
                 countdown();
-                poll();
-            } else status.textContent = "Try again in a minute.";
+            } else {
+                status.textContent = "Try again in a minute.";
+                return;
+            }
+            poll();
         } catch {
             status.textContent = "Couldn’t connect. Hold again to retry.";
         } finally {
@@ -341,25 +403,43 @@ export function setupReceiver(move) {
     }
 
     async function unlink() {
+        if (!confirming || disconnect.disabled) return;
         stop();
         close.disabled = disconnect.disabled = true;
         try {
-            await request("disconnect");
-            receiving = false;
-            expires = 0;
-            dialog.close();
+            await request("disconnect", {remote_id: confirming});
+            confirming = null;
         } catch {
-            status.textContent = "Couldn’t disconnect. Please try again.";
-            poll();
+            error.textContent = "Couldn’t disconnect. Please try again.";
         } finally {
             close.disabled = disconnect.disabled = false;
+            poll();
         }
     }
 
-    function dismiss() {
+    async function dismiss() {
         if (close.disabled) return;
-        if (expires) return unlink();
+        if (confirming) {
+            confirming = null;
+            manage();
+            return;
+        }
         stop();
+        if (invitation) {
+            close.disabled = renew.disabled = true;
+            try {
+                const data = await request("cancel", {invite_id: invitation});
+                receiving = data.status === "paired";
+                invitation = null;
+                expires = 0;
+            } catch {
+                error.textContent = "Couldn’t cancel the code. Try again or wait for it to expire.";
+                poll();
+                return;
+            } finally {
+                close.disabled = renew.disabled = false;
+            }
+        }
         dialog.close();
         if (receiving) poll();
     }
@@ -369,7 +449,7 @@ export function setupReceiver(move) {
         dismiss();
     });
     disconnect.addEventListener("click", unlink);
-    renew.addEventListener("click", open);
+    renew.addEventListener("click", () => open(true));
     onHold(open);
     if (receiving) poll();
     return countdown;

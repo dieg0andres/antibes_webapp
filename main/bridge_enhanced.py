@@ -116,6 +116,6 @@ urlpatterns = [
     path("remote/status/", display_host(never_cache(require_safe(bridge_remote.status))), name="bridge_remote_status"),
 ]
 
-for action in ("start", "pair", "rename", "remove", "command", "poll", "disconnect"):
+for action in ("start", "cancel", "pair", "rename", "rename_remote", "remove", "command", "poll", "disconnect"):
     endpoint = display_host(never_cache(require_POST(getattr(bridge_remote, action))))
     urlpatterns.append(path(f"remote/{action}/", endpoint, name=f"bridge_remote_{action}"))

@@ -22,9 +22,9 @@
                 <circle cx="32" cy="32" r="3" fill="currentColor"/>
             </svg>
             <h1 id="form-title">Pair remote</h1>
-            <p id="pair-help">Hold the center of the Bridge display for 3 seconds, then enter its code.</p>
-            <label id="name-field">Display name
-                <input type="text" name="display_name" maxlength="{{ name_limit }}" placeholder="Master Room TV"
+            <p id="pair-help">Hold the center of the display for 3 seconds. If already paired, tap <strong>Pair another remote</strong>.</p>
+            <label id="remote-field">Remote name
+                <input type="text" name="remote_name" maxlength="{{ name_limit }}" placeholder="e.g. Diego’s phone"
                        autocomplete="off" aria-describedby="pair-error" required>
             </label>
             <label id="code-field">Six-digit pairing code
@@ -32,6 +32,11 @@
                        placeholder="000000" aria-describedby="pair-help pair-error"
                        required pattern="[0-9]{6}" enterkeyhint="go">
             </label>
+            <label id="name-field"><span id="name-label">Display name</span>
+                <input type="text" name="display_name" maxlength="{{ name_limit }}" placeholder="e.g. Master Room TV"
+                       autocomplete="off" aria-describedby="pair-error name-help">
+            </label>
+            <p id="name-help"></p>
             <p id="remove-help" hidden></p>
             <p id="pair-error" role="alert"></p>
             <button type="submit" class="remote-action" disabled>Pair</button>
@@ -59,6 +64,13 @@
                     Edit display
                 </button>
             </div>
+            <button type="button" id="edit-remote" class="remote-link">
+                <span>This remote</span>
+                <strong id="remote-name"></strong>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/>
+                </svg>
+            </button>
             <p id="remote-error" role="status"></p>
         </section>
         <p id="connecting" role="status">Connecting…</p>

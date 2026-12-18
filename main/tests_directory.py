@@ -123,7 +123,7 @@ class DirectoryTests(SimpleTestCase):
 
     def test_actions_and_required_inputs_are_reference_only(self):
         response = self.client.get("/")
-        for action in ("start", "pair", "rename", "remove", "command", "poll", "disconnect"):
+        for action in ("start", "cancel", "pair", "rename", "rename_remote", "remove", "command", "poll", "disconnect"):
             url = reverse(f"bridge_remote_{action}")
             self.assertContains(response, f"<code>{url}</code>")
             self.assertNotContains(response, f'href="{url}"')
