@@ -4,6 +4,7 @@ import {calendarViews, houstonDate, renderCalendar} from "./bridge_calendar.js";
 import {renderWeather} from "./bridge_weather.js";
 import {renderStock} from "./bridge_stocks.js";
 import {setupReceiver} from "./bridge_remote.js";
+import {album, createRotation, photoInterval, saveShuffle, skipPhoto, stepPhoto} from "./bridge_slideshow.js";
 
 const screen = document.querySelector("#screen");
 const balance = document.querySelector("#balance");
@@ -20,12 +21,11 @@ positions.world = Math.max(0, worldViews.indexOf(resume.world));
 positions.calendar = Math.max(0, calendarViews.indexOf(resume.calendar));
 positions.weather = resume.weather ?? 0;
 const minute = 60_000;
-const slideInterval = 3 * minute;
+const stockInterval = 3 * minute;
 const quotes = new Map();
 const openedDay = +houstonDate(new Date());
 let nextReloadAttempt = 0;
-let active, watchlist, weather, photos, calendarDay;
-let memoryYears = new Map(), nextMemories = 0;
+let active, watchlist, weather, rotation, calendarDay;
 let nextPhotoScan = 0, nextWatchlist = 0, nextForecast = 0, nextSlide = 0;
 let hintTimer, revision = 0;
 
@@ -55,13 +55,13 @@ async function reloadDashboard() {
         return;
     }
 
-    // The URL fragment keeps the active feature. Match selections by identity
-    // when the new day's photos and symbols arrive in a different order.
+    // The URL fragment keeps the active feature. The photo shuffle persists
+    // independently, including across browser restarts.
     try {
         sessionStorage.setItem(resumeKey, JSON.stringify({
             clock: clockFaces[positions.clock], world: worldViews[positions.world],
             calendar: calendarViews[positions.calendar],
-            weather: positions.weather, photos: photos?.[positions.photos],
+            weather: positions.weather,
             stocks: watchlist?.symbols[positions.stocks],
         }));
     } catch {
@@ -88,7 +88,7 @@ function choices() {
         case "clock": return clockFaces;
         case "world": return worldViews;
         case "calendar": return calendarViews;
-        case "photos": return photos || [];
+        case "photos": return rotation ? album(rotation) : [];
         case "stocks": return watchlist?.symbols || [];
         case "weather":
             if (!weather?.current) return [];
@@ -163,7 +163,7 @@ async function showStock(version, direction) {
         if (stock && !stock.invalid) {
             renderStock(screen, stock, index, watchlist);
             announce();
-            nextSlide = Date.now() + slideInterval;
+            nextSlide = Date.now() + stockInterval;
             return;
         }
         if (stock?.invalid) symbols.splice(index, 1);
@@ -176,72 +176,55 @@ async function showStock(version, direction) {
     else message("No valid tickers", "Check Bridge column G.");
 }
 
-function startMemories() {
-    const count = memoryYears.size;
-    if (!count || count === photos.length || Date.now() < nextMemories) return;
-    // Rotate the ordinary part, keeping the next slide immediately after the
-    // memories. Both tap directions can still traverse the entire album.
-    const start = Math.max(positions.photos, count);
-    photos = [...memoryYears.keys(), ...photos.slice(start), ...photos.slice(count, start)];
-    positions.photos = 0;
-    // Finish even an unusually large set and allow a regular slide in between.
-    nextMemories = Date.now() + Math.max(60 * minute, (count + 1) * slideInterval);
-}
-
 async function scanPhotos() {
     nextPhotoScan = Infinity;
     try {
-        const {photos: updated, memories = [], refresh_at} = await read(urls.photos);
-        nextPhotoScan = refresh_at * 1000;
-        const previous = photos?.[positions.photos];
-        memoryYears = new Map(memories.map(({url, years}) => [url, years]));
-        nextMemories = 0;
-        const ordered = [...memoryYears.keys(), ...updated.filter(url => !memoryYears.has(url))];
-        preserveSelection("photos", photos, ordered);
-        photos = ordered;
-        if (memoryYears.size === photos.length) positions.photos = 0;
-        if (active === "photos") {
-            if (memoryYears.size || previous !== photos[positions.photos] || !screen.querySelector("img")) draw();
-            else announce();
-        }
+        const data = await read(urls.photos);
+        rotation = createRotation(data, rotation);
+        nextPhotoScan = data.refresh_at * 1000;
+        positions.photos = 0;
+        if (active === "photos") draw();
     } catch {
-        if (active === "photos" && !photos) message("Photos unavailable", "Retrying automatically.");
+        if (active === "photos" && !rotation) message("Photos unavailable", "Retrying automatically.");
         nextPhotoScan = Date.now() + minute;
     }
 }
 
-async function showPhoto(version, direction, automatic) {
-    if (!photos) return message("Loading photos…");
-    if (!photos.length) return message("No photos yet", "Add photos to the bridge_photos folder.");
-    startMemories();
-    // On automatic advances, exhaust the ordinary slides before falling back
-    // to memories. Taps can always move through the whole album.
-    const first = automatic && positions.photos >= memoryYears.size ? memoryYears.size : 0;
-    const count = photos.length - first;
+async function showPhoto(version, direction) {
+    if (!rotation) return message("Loading photos…");
+    if (!album(rotation).length) return message("No photos yet", "Add photos to the bridge_photos folder.");
+    let available = rotation;
     // Decode off-screen so a slow image never blanks a good frame.
-    for (let i = 0; i < photos.length; i++) {
-        const index = i < count
-            ? first + (positions.photos - first + i * direction + count) % count
-            : i - count;
-        const url = photos[index];
+    while (available.order.length || available.priority.size) {
+        const candidate = stepPhoto(available, direction, Date.now());
+        const url = candidate.current;
         const img = new Image();
-        img.alt = `Photo ${index + 1} of ${photos.length}`;
         img.src = url;
         try {
             await img.decode();
         } catch {
             if (version !== revision) return;
+            available = skipPhoto(available, url);
             continue;
         }
         if (version !== revision) return;
-        positions.photos = index;
-        const years = memoryYears.get(url);
+        rotation = candidate;
+        saveShuffle(rotation);
+        const photos = album(rotation);
+        positions.photos = photos.indexOf(url);
+        img.alt = `Photo ${positions.photos + 1} of ${photos.length}`;
+        const {years, place} = rotation.priority.get(url) || {};
         if (years) {
             const frame = document.createElement("figure");
             frame.style.setProperty("--ratio", img.naturalWidth / img.naturalHeight);
             const caption = document.createElement("figcaption");
             caption.className = "photo-memory";
             caption.textContent = `${years} ${years === 1 ? "year" : "years"} ago today`;
+            if (place) {
+                const label = document.createElement("span");
+                label.textContent = place;
+                caption.append(label);
+            }
             frame.append(img, caption);
             screen.replaceChildren(frame);
         } else screen.replaceChildren(img);
@@ -272,16 +255,16 @@ function checkWeather(now) {
     if (now >= nextForecast) refreshWeather();
 }
 
-function draw(direction = 1, automatic = false) {
+function draw(direction = 0) {
     revision++;
     const count = choices().length;
     if (count && positions[active] >= count) positions[active] = 0;
     const index = positions[active];
     announce(active === "stocks");
-    nextSlide = Date.now() + slideInterval;
+    nextSlide = Date.now() + (active === "photos" ? photoInterval : stockInterval);
     switch (active) {
         case "photos":
-            showPhoto(revision, direction, automatic);
+            showPhoto(revision, direction);
             break;
         case "clock":
             renderClock(screen, index, new Date());
@@ -299,7 +282,7 @@ function draw(direction = 1, automatic = false) {
             else message("Weather unavailable", "Retrying automatically.");
             break;
         case "stocks":
-            showStock(revision, direction);
+            showStock(revision, direction || 1);
             break;
     }
 }
@@ -330,7 +313,7 @@ function move(key) {
     } else {
         const count = choices().length;
         if (count < 2) return;
-        positions[active] = (positions[active] + direction + count) % count;
+        if (active !== "photos") positions[active] = (positions[active] + direction + count) % count;
         if (active === "clock") screen.replaceChildren();
         draw(direction);
         showHints();
@@ -358,12 +341,10 @@ function tick() {
     if (active === "clock") renderClock(screen, positions.clock, now);
     if (active === "world") renderWorld(screen, positions.world, now);
     const today = +houstonDate(now);
-    if (memoryYears.size && now >= nextPhotoScan) {
+    if (rotation?.priority.size && now >= nextPhotoScan) {
         // Even if the network is down at midnight, yesterday's label expires.
-        if (positions.photos < memoryYears.size && memoryYears.size < photos.length) {
-            positions.photos = memoryYears.size;
-        }
-        memoryYears.clear();
+        if (active === "photos") revision++;
+        rotation = createRotation({photos: album(rotation)}, rotation);
         screen.querySelector(".photo-memory")?.remove();
     }
     if (today > openedDay && now >= nextReloadAttempt) reloadDashboard();
@@ -374,13 +355,10 @@ function tick() {
     if (now >= nextWatchlist) refreshWatchlist();
     if (active === "weather") checkWeather(now);
     if ((active === "photos" || active === "stocks") && now >= nextSlide) {
-        if (choices().length > 1) {
-            positions[active] = (positions[active] + 1) % choices().length;
-            if (active === "photos" && positions.photos === 0 && memoryYears.size < photos.length) {
-                positions.photos = memoryYears.size;
-            }
+        if (active === "stocks" && choices().length > 1) {
+            positions.stocks = (positions.stocks + 1) % choices().length;
         }
-        draw(1, true);
+        draw(1);
     }
 }
 select(location.hash.slice(1));

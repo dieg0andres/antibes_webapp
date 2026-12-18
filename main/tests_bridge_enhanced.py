@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, override_settings
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 
 from main.bridge_enhanced import ASSET_ROOT
 
@@ -54,20 +54,29 @@ class EnhancedBridgeTests(SimpleTestCase):
                         asset.write_bytes(asset.read_bytes() + b"/* updated */")
                         self.assertNotEqual(version(), before)
 
-    @patch("main.views.build_bridge_dashboard", return_value={"refresh_at": 123})
-    def test_only_enhanced_copy_allows_same_origin_framing(self, build):
+    def test_retired_dashboards_are_unavailable(self):
+        for name in ("pay_mortgage", "bridge"):
+            with self.subTest(name=name):
+                self.assertEqual(self.client.get(f"/{name}/").status_code, 404)
+                with self.assertRaises(NoReverseMatch):
+                    reverse(name)
+
+    @patch("main.bridge_enhanced.build_balance_context", return_value={"refresh_at": 123})
+    def test_dashboard_embeds_balance_from_same_origin(self, build):
         url = reverse("bridge_enhanced")
+        balance_url = reverse("bridge_balance")
         self.assertEqual(url, "/bridge/enhanced/")
+        self.assertEqual(balance_url, "/bridge/enhanced/balance/")
         display = self.client.get(url)
-        self.assertContains(display, reverse("bridge_balance"))
+        self.assertContains(display, f'src="{balance_url}"')
+        self.assertEqual(display["X-Frame-Options"], "DENY")
         self.assertIn("no-store", display["Cache-Control"])
         build.assert_not_called()
-        original = self.client.get("/bridge/")
-        copy = self.client.get(reverse("bridge_balance"))
-        self.assertEqual(original.content, copy.content)
-        self.assertEqual(original["X-Frame-Options"], "DENY")
-        self.assertEqual(copy["X-Frame-Options"], "SAMEORIGIN")
-        self.assertNotContains(original, "bridge_enhanced")
+        balance = self.client.get(balance_url)
+        self.assertContains(balance, 'data-refresh-at="123"')
+        self.assertEqual(balance["X-Frame-Options"], "SAMEORIGIN")
+        self.assertIn("no-store", balance["Cache-Control"])
+        build.assert_called_once_with()
 
     def test_local_only_by_default_and_read_only(self):
         for route in ("bridge_enhanced", "bridge_balance", "bridge_photos", "bridge_stocks", "bridge_weather"):

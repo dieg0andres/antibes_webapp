@@ -89,11 +89,26 @@ main:has(.cal-today, .cal-fortnight, .clock-words, .clock-panda, .clock-bauhaus,
     width: min(100vw, 100dvh * var(--ratio));
     aspect-ratio: var(--ratio);
 }
+#screen[data-feature="photos"] figure:has(.photo-memory)::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: min(50%, clamp(105px, 16 * var(--u), 190px));
+    background: linear-gradient(transparent, #0009);
+    pointer-events: none;
+}
 .photo-memory {
     position: absolute;
+    z-index: 1;
     left: min(6%, 3 * var(--u));
     bottom: min(7%, 2.6 * var(--u));
     right: 4%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .12em 1em;
+    overflow: clip;
+    overflow-clip-margin: .2em;
+    padding-block: .15em;
     color: white;
     font-size: clamp(16px, 2.7 * var(--u), 32px);
     font-weight: 350;
@@ -101,6 +116,21 @@ main:has(.cal-today, .cal-fortnight, .clock-words, .clock-panda, .clock-bauhaus,
     letter-spacing: -.015em;
     text-shadow: 0 1px 3px #000d, 0 1px 9px #0009;
     pointer-events: none;
+}
+.photo-memory span {
+    position: relative;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    font-weight: 500;
+}
+/* On narrow photos the place wraps as a unit and the separator falls
+   outside the caption, leaving a clean second line. */
+.photo-memory span::before {
+    content: "·";
+    position: absolute;
+    right: 100%;
+    width: 1em;
+    text-align: center;
 }
 
 /* Calendar */

@@ -1,11 +1,10 @@
 # Enhanced Bridge
 
 Open [Enhanced Bridge](http://127.0.0.1:8000/bridge/enhanced/) on the Mac running Django.
-The new routes accept loopback requests by default. Setting `BRIDGE_DISPLAY_HOST`
+The routes accept loopback requests by default. Setting `BRIDGE_DISPLAY_HOST`
 to a public hostname enables the dashboard, balances, watchlist and photo previews
-there without a login. The opening screen uses the same
-template, data, refresh logic and styles as [Bridge](http://127.0.0.1:8000/bridge/).
-Only the enhanced copy permits embedding on the same origin.
+there without a login. The dashboard opens on the balance and annual plan.
+It embeds that screen from `/bridge/enhanced/balance/` on the same origin.
 
 Tap either side of the screen to switch features. Tap near the top center for
 the previous view and the bottom center for the next. The four arrow keys do the
@@ -38,7 +37,8 @@ Git-ignored `data_store/bridge_remote/` directory. No database setup is needed.
 
 | Feature | Available views |
 | --- | --- |
-| [Photos](http://127.0.0.1:8000/bridge/enhanced/#photos) | One photo every three minutes, with hourly memories on matching dates |
+| [Bridge](http://127.0.0.1:8000/bridge/enhanced/#bridge) | Current balance, annual plan and progress, Houston time and temperature |
+| [Photos](http://127.0.0.1:8000/bridge/enhanced/#photos) | One shuffled photo per minute, with hourly memories on matching dates |
 | [Clock](http://127.0.0.1:8000/bridge/enhanced/#clock) | 21 faces, including analog, digital, illustrated and word clocks |
 | [World Clocks](http://127.0.0.1:8000/bridge/enhanced/#world) | Digital with landmarks, analog dials, time differences from Houston |
 | [Calendar](http://127.0.0.1:8000/bridge/enhanced/#calendar) | Month, today, three months, this week and next, year in dots |
@@ -54,10 +54,32 @@ If the dashboard is unreachable, the tab keeps running and retries every minute.
 The browser does this on its own while the tab is open.
 
 The URL keeps the current feature. The tab uses temporary session storage to
-restore its views, including the current photo and ticker if still available.
-The three-minute rotation starts again after a reload or a manual change.
+restore its views, including the current ticker if still available. Photos
+resume from the saved shuffle after any new anniversary group. A reload or
+manual change restarts the one-minute photo timer or three-minute stock timer.
 Updated scripts and styles get new URLs automatically on the next page load.
 An older tab that predates automatic refresh needs one manual reload to start.
+
+## Balance and plan
+
+The balance screen uses the personal finance spreadsheet and read-only service
+account. It finds the current Houston month in Bridge column A and divides the
+balance in column B by 1,000. It finds the current year in Retirement column A
+and reads the plan from column I, which is already in thousands. It calculates
+progress before rounding the amounts for display.
+
+The first request each Houston day refreshes the shared file cache. If Sheets
+is unavailable, the screen retries after 15 minutes. It dates any retained
+reading and never shows a previous month's balance as current. The header
+shows 24-hour Houston time and checks the OpenWeather cache every 30 minutes.
+It fetches the temperature directly if the cache is empty.
+
+To refresh the same cache even when the display is off, the optional
+`update_bridge` command can run at midnight on a host set to Chicago time.
+
+```cron
+0 0 * * * cd "$HOME/my_stuff/01_Projects/antibes_webapp" && .venv/bin/python manage.py update_bridge >> logs/update_bridge.log 2>&1
+```
 
 ## World Clocks
 
@@ -81,17 +103,26 @@ Houston day per server process. Additions appear on the next daily scan.
 Removed files are skipped. The display respects photo orientation and fits
 the entire picture on screen. Only images from this folder appear.
 
-The daily scan compares the original camera date (EXIF `DateTimeOriginal`)
-with Houston's month and day. Photos from earlier years on that date appear
-oldest first when you open Photos, with a small caption such as “7 years ago
-today”. Photos with missing or invalid dates stay in the regular rotation.
-If there are no matches, the slideshow continues in filename order as usual.
+Each photo stays on screen for one minute. The daily scan compares the
+original camera date (EXIF `DateTimeOriginal`) with Houston's month and day.
+Photos from earlier years on that date appear oldest first when you open
+Photos, with [anniversary and location captions](bridge_photo_places.md).
+The group repeats at the first slide change after an hour. A group that
+fills an hour finishes before the next group starts, with a regular slide
+in between if available.
 
-The group repeats at the first slide change after an hour, then the regular
-slideshow picks up where it left off. Tapping up or down still lets you browse
-all photos and restarts the three-minute timer. Other features stay on screen
-until you switch back to Photos. A group that fills an hour finishes before
-the next group starts, with a regular slide in between if available.
+The regular rotation shuffles every other photo, including undated ones.
+It shows each once before reshuffling and avoids an immediate repeat when
+there are at least two regular photos. The hourly group pauses this order.
+Up revisits earlier slides and Down moves forward again. Both restart the
+one-minute timer. Other features stay on screen until you return to Photos.
+
+Each display browser saves its shuffled photo URLs and next position locally.
+After a midnight refresh or browser restart, the regular rotation continues
+with the next unseen photo. The scan drops removed files and mixes new photos
+into the unplayed part of the order. Clearing site data or changing browser
+profiles starts a new shuffle. If local storage is disabled, the shuffle
+still works while the page is open.
 
 The server keeps at most four compressed previews per process in memory, each
 at most 1600 × 960 pixels. It strips metadata from the previews and leaves
@@ -104,8 +135,8 @@ It does not transfer files from the Mac.
 ## Weather
 
 The forecast uses [Open-Meteo](https://open-meteo.com/en/docs) for Houston
-77082 and refreshes every 15 minutes while visible. The original balance
-screen retains its OpenWeather reading, so temperatures can differ.
+77082 and refreshes every 15 minutes while visible. The balance screen
+uses OpenWeather, so temperatures can differ.
 The precipitation percentage is the highest forecast chance for that day.
 On Wednesday the short forecast ends on Friday. Thursday through Saturday
 the weekend is already covered by today and the short forecast. On Sunday

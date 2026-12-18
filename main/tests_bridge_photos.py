@@ -8,8 +8,14 @@ from unittest.mock import patch
 from django.test import SimpleTestCase
 from django.urls import reverse
 from PIL import Image
+from PIL.TiffImagePlugin import IFDRational
 
 from main.views_helpers.bridge_photos import HOUSTON, _jpeg, _photos
+from main.views_helpers.bridge_places import _place
+
+
+def gps(ns, lat, ew, lon):
+    return {1: ns, 2: tuple(map(IFDRational, lat)), 3: ew, 4: tuple(map(IFDRational, lon))}
 
 
 class BridgePhotoTests(SimpleTestCase):
@@ -55,6 +61,78 @@ class BridgePhotoTests(SimpleTestCase):
             with Image.open(BytesIO(self.client.get(url).content)) as preview:
                 self.assertEqual(preview.width, width)
                 self.assertFalse(preview.getexif())
+
+    def test_only_anniversaries_outside_houston_add_a_place(self):
+        paris = gps("N", (48, 51, 24), "E", (2, 21, 8))
+        houston = gps("N", (29, 45, 37), "W", (95, 22, 12))
+        sydney = gps("S", (33, 52, 8), "E", (151, 12, 33))
+        original = self.save_photo("a.jpg", {36867: "2019:03:07 07:00:00", 34853: paris})
+        source = original.read_bytes()
+        self.save_photo("b.jpg", {36867: "2025:03:07 08:00:00", 34853: houston})
+        self.save_photo("c.jpg", {36867: "2021:03:08 08:00:00", 34853: sydney})
+        self.save_photo("d.jpg", {34853: sydney})
+        with patch("main.views_helpers.bridge_places._place", wraps=_place) as lookup:
+            data = self.client.get(self.url).json()
+            a, b, c, _ = data["photos"]
+            self.assertEqual(data["memories"], [
+                {"url": a, "years": 7, "place": "Paris, France"},
+                {"url": b, "years": 1},
+            ])
+            self.assertEqual(lookup.call_count, 2)
+            # Cached labels (including the empty Houston label) survive a rescan.
+            _photos.cache_clear()
+            self.assertEqual(self.client.get(self.url).json(), data)
+            self.assertEqual(lookup.call_count, 2)
+            self.clock.return_value += timedelta(minutes=1)
+            self.assertEqual(self.client.get(self.url).json()["memories"], [
+                {"url": c, "years": 5, "place": "Sydney, Australia"},
+            ])
+        with Image.open(BytesIO(self.client.get(a).content)) as preview:
+            self.assertFalse(preview.getexif())
+        self.assertEqual(original.read_bytes(), source)
+
+    def test_bad_coordinates_keep_the_date_and_never_trigger_a_lookup(self):
+        valid = gps("N", (40, 42, 46), "W", (74, 0, 22))
+        for i, tags in enumerate((
+            {0: b"\x02\x03\x00\x00"}, {1: "N", 2: valid[2]}, {**valid, 3: "N"},
+            {**valid, 9: "V"}, gps("N", (0, 0, 0), "E", (0, 0, 0)),
+            gps("N", (90, 1, 0), "W", (74, 0, 0)), gps("N", (40, 0, 0), "W", (74, 60, 0)),
+        )):
+            self.save_photo(f"bad{i}.jpg", {36867: "2023:03:07 10:15:00", 34853: tags})
+        with patch("main.views_helpers.bridge_places._place") as lookup:
+            data = self.client.get(self.url).json()
+            lookup.assert_not_called()
+        self.assertEqual(len(data["photos"]), 7)
+        self.assertEqual(data["memories"], [{"url": url, "years": 3} for url in data["photos"]])
+
+    def test_unavailable_map_keeps_the_date_and_replaced_photo_gets_a_new_label(self):
+        date = {36867: "2023:03:07 11:00:00"}
+        self.save_photo("trip.jpg", {**date, 34853: gps("N", (40, 42, 46), "W", (74, 0, 22))})
+        with (patch("main.views_helpers.bridge_places._index", side_effect=OSError("private")),
+              self.assertLogs("main.views_helpers.bridge_places", level="WARNING") as logs):
+            first, = self.client.get(self.url).json()["memories"]
+            self.assertEqual(first, {"url": first["url"], "years": 3})
+        self.assertNotIn("private", logs.output[0])
+        _photos.cache_clear()
+        self.assertEqual(self.client.get(self.url).json()["memories"][0]["place"], "New York, USA")
+        self.save_photo("trip.jpg", {**date, 34853: gps("N", (1, 17, 0), "E", (103, 51, 0))}, width=50)
+        _photos.cache_clear()
+        new, = self.client.get(self.url).json()["memories"]
+        self.assertNotEqual(new["url"], first["url"])
+        self.assertEqual(new["place"], "Singapore")
+
+    def test_offline_city_country_and_houston_boundaries(self):
+        for lat, lon, label in (
+            (29.9902, -95.3368, ""),  # Houston airport, closer to several suburbs
+            (29.705, -95.46, "USA"),  # Bellaire, surrounded by Houston
+            (29.7858, -95.8245, "Katy, USA"),
+            (48.8584, 2.2945, "Paris, France"),
+            (10.391, -75.479, "Cartagena, Colombia"),
+            (-13.163, -72.545, "Peru"),  # no nearby city in the index
+            (0, -140, ""),  # open ocean
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(_place(lat, lon), label)
 
     def test_memories_ignore_other_dates_and_metadata_without_losing_slides(self):
         missing = self.save_photo("missing.jpg", {})

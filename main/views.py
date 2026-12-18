@@ -2,13 +2,12 @@ import json
 from django.conf import settings
 from django.shortcuts import render
 from django.http import JsonResponse
-from django.views.decorators.cache import never_cache
+from django.http.request import split_domain_port
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_http_methods, require_safe
+from django.views.decorators.http import require_http_methods
 
+from main.views_helpers.directory import build_directory
 from main.views_helpers.todoist_helpers import build_dashboard, pull_old_tasks_to_today
-from main.views_helpers.pay_mortgage_helpers import build_mortgage_dashboard
-from main.views_helpers.bridge_helpers import build_bridge_dashboard
 from main.views_helpers.giotube_helpers import build_giotube_playlist
 from main.views_helpers.personal_finance_dashboard_helpers import (
     build_personal_finance_dashboard_context,
@@ -29,6 +28,13 @@ from main.views_helpers.tag2_0_leaderboard_helpers import (
 
 # Create your views here.
 def index(request):
+    if settings.DEBUG and settings.LOCAL_APP_DIRECTORY:
+        host, _ = split_domain_port(request.get_host())
+        if (host in ("localhost", "127.0.0.1", "[::1]")
+                and request.META.get("REMOTE_ADDR") in ("127.0.0.1", "::1")):
+            response = render(request, "main/directory.html", build_directory())
+            response["Cache-Control"] = "private, no-store"
+            return response
     return render(request, 'main/index.html')
 
 
@@ -70,16 +76,6 @@ def todoist(request):
 
     dashboard_data = build_dashboard()
     return render(request, 'main/todoist.html', {'dashboard_data': dashboard_data})
-
-def pay_mortgage(request):
-    dashboard_data = build_mortgage_dashboard()
-    return render(request, 'main/pay_mortgage.html', {'dashboard_data': dashboard_data})
-
-
-@never_cache
-@require_safe
-def bridge(request):
-    return render(request, "main/bridge.html", build_bridge_dashboard())
 
 
 def giotube(request):

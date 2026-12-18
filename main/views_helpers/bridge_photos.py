@@ -18,6 +18,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 from PIL import ExifTags, Image, ImageOps
 
+from .bridge_places import photo_place
+
 
 SCREEN = (1600, 960)
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
@@ -53,7 +55,7 @@ def _open_image(folder, name, photo_id):
             yield image
 
 
-def _years_ago(folder, name, photo_id, today):
+def _memory(folder, name, photo_id, today):
     """Use the camera's calendar date, regardless of when the file was copied."""
     try:
         with _open_image(folder, name, photo_id) as image:
@@ -63,12 +65,15 @@ def _years_ago(folder, name, photo_id, today):
             if not isinstance(value, str):
                 return None
             taken = datetime.strptime(value.strip(" \0"), "%Y:%m:%d %H:%M:%S").date()
+            if taken.year >= today.year or (taken.month, taken.day) != (today.month, today.day):
+                return None
+            memory = {"years": today.year - taken.year}
+            if place := photo_place(exif, photo_id):
+                memory["place"] = place
+            return memory
     except (OSError, ValueError, SyntaxError, TypeError, IndexError, KeyError, Image.DecompressionBombError):
         # Bad metadata must never hide a photo or prevent the rest of the scan.
         return None
-    if taken.year < today.year and (taken.month, taken.day) == (today.month, today.day):
-        return today.year - taken.year
-    return None
 
 
 @lru_cache(maxsize=1)
@@ -86,7 +91,7 @@ def _photos(today):
                     continue
                 if stat.S_ISREG(info.st_mode) and info.st_size:
                     key = _photo_id(entry.name, info)
-                    photos[key] = (entry.name, _years_ago(folder, entry.name, key, today))
+                    photos[key] = (entry.name, _memory(folder, entry.name, key, today))
     except OSError:
         # A disconnected external drive must not cache an empty album all day.
         if settings.BRIDGE_PHOTO_DIR:
@@ -119,11 +124,11 @@ def photo_list(request):
     except OSError:
         return JsonResponse({"error": "Photo folder unavailable"}, status=503)
     urls, memories = [], []
-    for key, (_, years) in photos.items():
+    for key, (_, memory) in photos.items():
         url = reverse("bridge_photo", args=[key])
         urls.append(url)
-        if years:
-            memories.append({"url": url, "years": years})
+        if memory:
+            memories.append({"url": url, **memory})
     memories.sort(key=lambda item: item["years"], reverse=True)
     return JsonResponse({
         "photos": urls,

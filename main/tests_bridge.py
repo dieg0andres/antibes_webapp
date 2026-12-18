@@ -17,7 +17,7 @@ from requests.exceptions import Timeout
 CENTRAL = ZoneInfo("America/Chicago")
 
 
-class BridgeTests(SimpleTestCase):
+class BridgeBalanceTests(SimpleTestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -30,7 +30,8 @@ class BridgeTests(SimpleTestCase):
             PERSONAL_FINANCE_SPREADSHEET_ID="test-workbook",
             TIME_ZONE="America/Chicago",
         ))
-        self.url = reverse("bridge")
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1:8000"
+        self.url = reverse("bridge_balance")
         self.clock = self.enterContext(patch("django.utils.timezone.now"))
         self.clock.return_value = datetime(2030, 1, 1, 5, 59, tzinfo=timezone.utc)
         self.weather = self.enterContext(patch("main.views_helpers.bridge_helpers.fetch_owm_once"))
@@ -47,7 +48,6 @@ class BridgeTests(SimpleTestCase):
         ]}
 
     def test_display_and_command_share_one_read_until_chicago_midnight(self):
-        self.assertEqual(self.url, "/bridge/")
         response = self.client.get(self.url)
         self.assertContains(response, "23:59")
         self.assertContains(response, "<dt>Balance</dt>")

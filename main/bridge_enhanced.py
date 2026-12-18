@@ -1,4 +1,4 @@
-"""Touchscreen routes. The original /bridge/ endpoint stays independent."""
+"""Bridge Enhanced touchscreen and remote routes."""
 
 import json
 from functools import wraps
@@ -15,10 +15,11 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST, require_safe
 
-from main import bridge_remote, views
+from main import bridge_remote
 from main.integrations.bridge_markets import get_stock, get_watchlist
 from main.integrations.bridge_weather import get_weather
 from main.views_helpers import bridge_photos
+from main.views_helpers.bridge_helpers import build_balance_context
 
 
 ASSET_ROOT = Path(__file__).with_name("static") / "main"
@@ -71,6 +72,13 @@ def dashboard(request):
     return render(request, "main/bridge_enhanced.html", context)
 
 
+@xframe_options_sameorigin
+@never_cache
+@require_safe
+def balance(request):
+    return render(request, "main/bridge_balance.html", build_balance_context())
+
+
 @never_cache
 @require_safe
 def remote_control(request):
@@ -97,8 +105,7 @@ def stocks(request):
 
 urlpatterns = [
     path("", display_host(dashboard), name="bridge_enhanced"),
-    # Only this copy can be framed. It reuses the original HTML and refresh logic.
-    path("balance/", display_host(xframe_options_sameorigin(views.bridge)), name="bridge_balance"),
+    path("balance/", display_host(balance), name="bridge_balance"),
     path("photos/", display_host(bridge_photos.photo_list), name="bridge_photos"),
     path("photos/<str:photo_id>/", display_host(bridge_photos.photo_image), name="bridge_photo"),
     path("weather/", display_host(weather), name="bridge_weather"),
