@@ -88,6 +88,22 @@ The development VPS uses the dedicated `fleet-mac` account and a root-owned [fix
 
 To revoke access, stop polling this device, then have the VPS administrator remove only the matching public key line from `/var/lib/fleet-mac/.ssh/authorized_keys`. Confirm termination of the existing session as well. If the Pi later becomes collector, authorize a separate key scoped to the Pi’s address. No Pi access is needed for the Mac preview.
 
+## Production collector on P1
+
+P1 owns its own private roster and database. Set `local` to its own stable machine key, remove any `ssh` entry on that machine and leave local activity off. Keep the private credentials for each installation separate. Use a fresh Home Assistant grant and a separate identity per SSH reader. An entry such as the following accepts idle status only on a desktop and only if the remote reader supplies it.
+
+```json
+{"user":"reader","host_key":"fleet-desktop","identity":"fleet_desktop","restricted":true,"pinned":true,"activity":true}
+```
+
+With `pinned` enabled, Fleet uses the verified public server key for that alias in `secret_store/fleet_known_hosts`. The private identity is a file in the same directory. Restrict the public key at the reporting device to P1's Tailscale address and a fixed reader command with forwarding and interactive access disabled. The home reader consists of `fleet_agent/system.py` followed by `fleet_agent/native.py` in one file. It runs under system Python with `-IBu` and accepts `--activity` only at installation time. When updating these readers, account for the installed copies on the individual machines.
+
+The initial database step is separate from the web deployment. Back up the configured SQLite database using SQLite’s online backup operation, including any committed WAL data. Verify the backup and review the migration plan. The initial migration adds only `fleet_machine` and `fleet_sample`, their indexes, and the associated Django metadata. Verify database integrity after migrating. Leave existing production data in place.
+
+The [systemd service](../ops/systemd/antibes-fleet.service) runs the collector independently of Gunicorn. It uses the application environment, waits for the database mount and starts at boot when enabled. Check `systemctl status antibes-fleet` and `journalctl -u antibes-fleet` for source failures. After a collector or roster change restart just that service. The first network rate needs two samples. A new Wayland session needs an idle or resume notification.
+
+To retire a collector, disable and stop its service, remove its exact per-device public key entries and revoke its own Home Assistant grant. Never overwrite another key or move a collector’s private key to a different computer. Stopping the collector leaves the web dashboard and stored history in place.
+
 ## Optional push reporting
 
 These setup instructions are for a separately authorized rollout. No remote installation occurs through the dashboard.

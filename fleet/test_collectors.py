@@ -138,6 +138,23 @@ class CollectorTests(TestCase):
             with self.assertRaises(ImproperlyConfigured):
                 configuration()
 
+    def test_pinned_desktop_runs_only_the_fixed_reader_and_can_report_idle(self):
+        opts = dict(SSH, identity="fleet_example", pinned=True, restricted=True, activity=True)
+        node = dict(NODE, ssh=opts)
+        self.file.write_text(json.dumps({"machines": {"station": node}}))
+        source = SSHSource(configuration()["machines"]["station"]["ssh"])
+        args = ssh_command(source.config, IP)
+        self.assertIn("UserKnownHostsFile=" + str(self.folder / "fleet_known_hosts"), args)
+        self.assertIn("GlobalKnownHostsFile=none", args)
+        self.assertIn("StrictHostKeyChecking=yes", args)
+        self.assertEqual(args[-2:], [IP, "fleet-read"])
+        self.assertNotIn("--activity", " ".join(args))
+        self.assertTrue(source.unpack({"metrics": {"active": True}})["metrics"]["active"])
+        for invalid in [dict(node, kind="cloud"), dict(node, ssh=dict(opts, pinned="yes"))]:
+            self.file.write_text(json.dumps({"machines": {"station": invalid}}))
+            with self.assertRaises(ImproperlyConfigured):
+                configuration()
+
     @patch("fleet.management.commands.fleet_collect.status")
     @patch("fleet.management.commands.fleet_collect.SSHSource")
     def test_collector_uses_stable_node_and_records_on_main_thread(self, source, status):

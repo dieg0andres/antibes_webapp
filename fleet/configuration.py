@@ -58,12 +58,14 @@ def configuration():
             if "ssh" in m:
                 ssh = m["ssh"]
                 if (not m.get("node") or token
-                        or ssh.keys() - {"host_key", "user", "identity", "activity", "restricted"}
+                        or ssh.keys() - {"host_key", "user", "identity", "activity", "restricted", "pinned"}
                         or not HOST_KEY.fullmatch(ssh["host_key"])
                         or not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", ssh["user"])
-                        or any(type(ssh.get(k, False)) is not bool for k in ("activity", "restricted"))
+                        or any(type(ssh.get(k, False)) is not bool for k in ("activity", "restricted", "pinned"))
                         or ("identity" in ssh and not re.fullmatch(r"fleet_[a-z0-9_-]+", ssh["identity"]))
-                        or (ssh.get("restricted") and (not ssh.get("identity") or ssh.get("activity")))):
+                        or (ssh.get("restricted") and not ssh.get("identity"))
+                        or (ssh.get("restricted") and ssh.get("activity")
+                            and m["kind"] not in {"laptop", "mini", "keyboard"})):
                     raise ValueError
             if token:
                 if not re.fullmatch(r"[a-f0-9]{64}", token) or token in tokens:

@@ -48,6 +48,9 @@ def ssh_command(config, address):
         "-o", "IdentitiesOnly=yes", "-o", "HostKeyAlias=" + config["host_key"],
         "-l", config["user"],
     ]
+    if config.get("pinned"):
+        hosts = settings.FLEET_CONFIG.with_name("fleet_known_hosts")
+        args.extend(["-o", "UserKnownHostsFile=" + str(hosts), "-o", "GlobalKnownHostsFile=none"])
     if config.get("identity"):
         args.extend(["-i", str(settings.FLEET_CONFIG.parent / config["identity"])])
     if config.get("restricted"):
