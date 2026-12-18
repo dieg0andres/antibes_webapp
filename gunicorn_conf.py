@@ -20,6 +20,11 @@ pidfile = "/tmp/gunicorn-antibes.pid"
 # and optionally use a localhost bind
 bind = "10.0.0.176:8000"
 
+# Nginx connects from P1's own address and overwrites this header. Ignore
+# client-supplied scheme headers on direct connections from other machines.
+forwarded_allow_ips = "10.0.0.176"
+secure_scheme_headers = {"X-FORWARDED-PROTO": "https"}
+
 
 ############ Process sizing ############
 # Worker class: 'sync' is default for WSGI. 'gthread' enables threads.

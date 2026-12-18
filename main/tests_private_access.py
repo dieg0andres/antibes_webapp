@@ -12,7 +12,6 @@ from main.private_access import COOKIE, LOCAL_COOKIE, MAX_AGE, MAX_FAILURES, WIN
 
 PUBLIC = {
     "HTTP_HOST": "app.antibesln.com", "REMOTE_ADDR": "192.0.2.1",
-    "HTTP_CF_VISITOR": '{"scheme":"https"}',
 }
 PASSWORD = "unit test only"
 PASSWORD_HASH = make_password(PASSWORD)
@@ -20,6 +19,7 @@ PASSWORD_HASH = make_password(PASSWORD)
 
 @override_settings(
     DEBUG=False, LOCAL_APP_DIRECTORY=False, PRIVATE_PASSWORD_HASH=PASSWORD_HASH,
+    SECURE_SSL_REDIRECT=True, CSRF_COOKIE_SECURE=True, SESSION_COOKIE_SECURE=True,
     ALLOWED_HOSTS=["app.antibesln.com", "127.0.0.1", "localhost", "app.antibesln.com.example.org"],
 )
 class PrivateAccessTests(SimpleTestCase):
@@ -45,17 +45,16 @@ class PrivateAccessTests(SimpleTestCase):
     def test_http_redirects_before_the_form_and_rejects_password_posts(self, check):
         client = Client(HTTP_HOST="app.antibesln.com")
         path = reverse("personal_finance_dashboard_ui")
-        for headers in ({}, {"HTTP_CF_VISITOR": '{"scheme":"http"}'},
-                        {"HTTP_CF_VISITOR": "invalid"}, {"HTTP_CF_VISITOR": "[]"}):
+        for headers in ({}, {"HTTP_CF_VISITOR": '{"scheme":"https"}'},
+                        {"HTTP_X_FORWARDED_PROTO": "https"}):
             redirected = client.get(path, **headers)
             self.assertEqual(redirected.url, "https://app.antibesln.com" + path)
             self.assertNotIn(b"password", redirected.content)
-            self.assertPrivate(redirected)
-            self.assertEqual(client.post("/", {"password": PASSWORD}, **headers).status_code, 403)
+            denied = client.post("/", {"password": PASSWORD}, **headers)
+            self.assertEqual(denied.status_code, 301)
+            self.assertNotIn(COOKIE, denied.cookies)
         check.assert_not_called()
         self.assertTemplateUsed(client.get("/", secure=True), "main/unlock.html")
-        proxied = self.client.get("/", HTTP_X_FORWARDED_PROTO="http")
-        self.assertTemplateUsed(proxied, "main/unlock.html")
 
     @patch("main.views.build_directory")
     @patch("main.views.build_dashboard")
@@ -75,10 +74,10 @@ class PrivateAccessTests(SimpleTestCase):
 
         api = reverse("personal_finance_dashboard")
         for response in (
-            self.client.get(api, {"refresh": "1"}),
-            self.client.post(api, {"action": "refresh"}),
+            self.client.get(api, {"refresh": "1"}, secure=True),
+            self.client.post(api, {"action": "refresh"}, secure=True),
             self.client.post(reverse("todoist"), {"action": "pull_old_tasks_to_today"},
-                             content_type="application/json"),
+                             content_type="application/json", secure=True),
         ):
             self.assertEqual(response.status_code, 403)
             self.assertEqual(response.json(), {"error": "Password required."})
@@ -98,11 +97,11 @@ class PrivateAccessTests(SimpleTestCase):
         self.assertNotContains(denied, "wrong guess", status_code=403)
         self.assertNotIn(COOKIE, denied.cookies)
         self.assertPrivate(denied)
-        # HTTPS can terminate at the proxy before the request reaches Django.
-        success = client.post("/", params, **origin)
+        self.assertTrue(form.cookies["csrftoken"]["secure"])
+        success = client.post("/", params, secure=True, **origin)
         self.assertEqual(success.status_code, 302)
         self.assertTrue(success.cookies[COOKIE]["secure"])
-        self.assertEqual(client.post("/", {"action": "lock"}, **origin).status_code, 403)
+        self.assertEqual(client.post("/", {"action": "lock"}, secure=True, **origin).status_code, 403)
 
     @patch("main.views.build_dashboard", return_value={})
     @patch("main.views.pull_old_tasks_to_today", return_value=[])
@@ -166,7 +165,9 @@ class PrivateAccessTests(SimpleTestCase):
         self.client.cookies[COOKIE] = token
         with self.settings(PRIVATE_PASSWORD_HASH=make_password("replacement")):
             self.assertTemplateUsed(self.client.get("/", secure=True), "main/unlock.html")
-            self.assertEqual(self.client.get(reverse("personal_finance_dashboard")).status_code, 403)
+            self.assertEqual(self.client.get(reverse("personal_finance_dashboard"), secure=True).status_code, 403)
+        with self.settings(SECRET_KEY="rotated signing key for test only", SECRET_KEY_FALLBACKS=[]):
+            self.assertTemplateUsed(self.client.get("/", secure=True), "main/unlock.html")
         self.assertContains(self.client.get("/", secure=True), "Lock this browser")
         locked = self.client.post("/", {"action": "lock"}, secure=True)
         self.assertEqual(locked.cookies[COOKIE]["max-age"], 0)
@@ -183,26 +184,26 @@ class PrivateAccessTests(SimpleTestCase):
         with patch("main.private_access.time") as timer:
             timer.time.return_value = 1000
             for _ in range(MAX_FAILURES):
-                self.assertEqual(self.client.post("/", {"password": "bad"}).status_code, 403)
+                self.assertEqual(self.client.post("/", {"password": "bad"}, secure=True).status_code, 403)
             other = Client(**{**PUBLIC, "REMOTE_ADDR": "192.0.2.2"})
-            denied = other.post("/", {"password": PASSWORD})
+            denied = other.post("/", {"password": PASSWORD}, secure=True)
             self.assertEqual(denied.status_code, 429)
             self.assertEqual(denied["Retry-After"], str(WINDOW))
             self.assertEqual(check.call_count, MAX_FAILURES)
             timer.time.return_value += WINDOW + 1
-            self.assertEqual(other.post("/", {"password": "bad"}).status_code, 403)
+            self.assertEqual(other.post("/", {"password": "bad"}, secure=True).status_code, 403)
 
     @override_settings(LOCAL_APP_DIRECTORY=True, PRIVATE_PASSWORD_HASH="")
     def test_no_password_never_opens_public_routes(self):
         for page in ("index", "todoist", "personal_finance_dashboard_ui", "personal_finance_dashboard"):
-            self.assertEqual(self.client.get(reverse(page)).status_code, 503)
+            self.assertEqual(self.client.get(reverse(page), secure=True).status_code, 503)
         for host in ("localhost", "127.0.0.1", "app.antibesln.com.example.org"):
-            self.assertEqual(self.client.get(reverse("todoist"), HTTP_HOST=host).status_code, 404)
+            self.assertEqual(self.client.get(reverse("todoist"), secure=True, HTTP_HOST=host).status_code, 404)
         with self.settings(DEBUG=True):
-            self.assertContains(self.client.get("/", HTTP_HOST="localhost", REMOTE_ADDR="127.0.0.1"),
+            self.assertContains(self.client.get("/", HTTP_HOST="localhost", REMOTE_ADDR="127.0.0.1", secure=True),
                                 "App directory")
 
-    @override_settings(LOCAL_APP_DIRECTORY=True, DEBUG=True)
+    @override_settings(LOCAL_APP_DIRECTORY=True, DEBUG=True, SECURE_SSL_REDIRECT=False, CSRF_COOKIE_SECURE=False)
     def test_local_password_preview_and_non_private_pages(self):
         local = Client(HTTP_HOST="127.0.0.1:8000")
         self.assertTemplateUsed(local.get("/"), "main/unlock.html")

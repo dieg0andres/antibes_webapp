@@ -13,6 +13,7 @@ from main.bridge_enhanced import ASSET_ROOT
 
 # Let the test hosts reach Bridge's own display checks after Django validates Host.
 @override_settings(
+    SECURE_SSL_REDIRECT=False,
     BRIDGE_DISPLAY_HOST="",
     ALLOWED_HOSTS=["127.0.0.1", "localhost", "display.example.org", "other.example.org"],
 )

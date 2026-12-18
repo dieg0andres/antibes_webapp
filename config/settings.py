@@ -65,6 +65,14 @@ APP_DIRECTORY_HOST = "app.antibesln.com"
 LOCAL_APP_DIRECTORY = env.bool("LOCAL_APP_DIRECTORY", default=False)
 PRIVATE_PASSWORD_HASH = env("PRIVATE_PASSWORD_HASH", default="").strip()
 
+# Gunicorn accepts the original HTTPS scheme only from P1's Nginx.
+# Keep plain HTTP available for isolated Mac loopback development.
+SECURE_SSL_REDIRECT = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+# Start with five minutes on this hostname only. No preload or subdomains.
+SECURE_HSTS_SECONDS = 0 if DEBUG else 300
+
 ALLOWED_HOSTS = [APP_DIRECTORY_HOST]
 if DEBUG:
     ALLOWED_HOSTS.extend(["localhost", "127.0.0.1", "[::1]"])

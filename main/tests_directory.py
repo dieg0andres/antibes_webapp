@@ -21,7 +21,7 @@ urlpatterns = [
 
 
 @override_settings(
-    DEBUG=True, LOCAL_APP_DIRECTORY=True, PRIVATE_PASSWORD_HASH="",
+    DEBUG=True, LOCAL_APP_DIRECTORY=True, PRIVATE_PASSWORD_HASH="", SECURE_SSL_REDIRECT=False,
     ALLOWED_HOSTS=["127.0.0.1", "localhost", "[::1]", "app.antibesln.com"],
 )
 class DirectoryTests(SimpleTestCase):

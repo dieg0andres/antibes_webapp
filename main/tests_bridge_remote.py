@@ -13,6 +13,7 @@ class BridgeRemoteTests(SimpleTestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(override_settings(
+            SECURE_SSL_REDIRECT=False,
             BASE_DIR=self.root, BRIDGE_DISPLAY_HOST="", ALLOWED_HOSTS=["127.0.0.1", "other.example.org"],
         ))
         self.display = Client(HTTP_HOST=HOST)
@@ -90,6 +91,22 @@ class BridgeRemoteTests(SimpleTestCase):
         code = self.start(display)
         display.post(REMOTE + "disconnect/")
         self.assertEqual(phone.post(REMOTE + "pair/", {"code": code}).status_code, 400)
+
+    def test_signing_key_rotation_revokes_old_pairing_and_allows_new_pairing(self):
+        self.pair(self.display, self.phone)
+        host = "app.antibesln.com"
+        with self.settings(SECRET_KEY="new signing key for tests only", SECRET_KEY_FALLBACKS=[],
+                           SECURE_SSL_REDIRECT=True, CSRF_COOKIE_SECURE=True,
+                           BRIDGE_DISPLAY_HOST=host, ALLOWED_HOSTS=[host]):
+            self.display.defaults["HTTP_HOST"] = self.phone.defaults["HTTP_HOST"] = host
+            self.assertEqual(self.phone.get(REMOTE + "status/", secure=True).json()["status"], "unpaired")
+            self.assertEqual(self.display.post(REMOTE + "poll/", secure=True).json()["status"], "unpaired")
+            start = self.display.post(REMOTE + "start/", secure=True)
+            self.assertTrue(start.cookies["bridge_display"]["secure"])
+            paired = self.phone.post(REMOTE + "pair/", {"code": start.json()["code"]}, secure=True)
+            self.assertTrue(paired.cookies["bridge_remote"]["secure"])
+            self.phone.post(REMOTE + "command/", {"direction": "up"}, secure=True)
+            self.assertEqual(self.display.post(REMOTE + "poll/", secure=True).json()["commands"], ["up"])
 
     def test_host_method_and_csrf_guards(self):
         strict = Client(HTTP_HOST=HOST, enforce_csrf_checks=True)

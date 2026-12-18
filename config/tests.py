@@ -17,7 +17,10 @@ def web_settings(**environment):
         os.environ.pop("BRIDGE_DISPLAY_HOST", None)
         os.environ.update(environment)
         values = run_path(str(settings.BASE_DIR / "config" / "settings.py"))
-    return {key: values[key] for key in ("DEBUG", "ALLOWED_HOSTS", "BRIDGE_DISPLAY_HOST")}
+    return {key: values[key] for key in (
+        "DEBUG", "ALLOWED_HOSTS", "BRIDGE_DISPLAY_HOST", "SECURE_SSL_REDIRECT",
+        "SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE", "SECURE_HSTS_SECONDS",
+    )}
 
 
 class WebSettingsTests(SimpleTestCase):
@@ -26,7 +29,7 @@ class WebSettingsTests(SimpleTestCase):
         self.assertIs(config["DEBUG"], False)
         self.assertEqual(config["ALLOWED_HOSTS"], ["app.antibesln.com"])
         with self.settings(**config):
-            response = self.client.get("/missing/", HTTP_HOST="app.antibesln.com")
+            response = self.client.get("/missing/", HTTP_HOST="app.antibesln.com", secure=True)
             self.assertNotContains(response, "URLconf", status_code=404)
             self.assertNotContains(response, "personal_finance", status_code=404)
 
@@ -35,7 +38,7 @@ class WebSettingsTests(SimpleTestCase):
         self.assertIs(config["DEBUG"], False)
         self.assertEqual(config["ALLOWED_HOSTS"], ["app.antibesln.com"])
         with self.settings(**config):
-            response = self.client.get("/bridge/enhanced/", HTTP_HOST="app.antibesln.com:443")
+            response = self.client.get("/bridge/enhanced/", HTTP_HOST="app.antibesln.com:443", secure=True)
             self.assertContains(response, "Bridge Enhanced")
             for host in (
                 "app.antibesln.com.example.org", "sub.app.antibesln.com", "example.org",
@@ -51,13 +54,16 @@ class WebSettingsTests(SimpleTestCase):
         with self.settings(**config), patch(
             "main.bridge_enhanced._dashboard_assets", side_effect=RuntimeError("private detail")
         ):
-            response = self.client.get("/bridge/enhanced/", HTTP_HOST="app.antibesln.com")
+            response = self.client.get("/bridge/enhanced/", HTTP_HOST="app.antibesln.com", secure=True)
             self.assertNotContains(response, "private detail", status_code=500)
             self.assertNotContains(response, "Traceback", status_code=500)
 
     def test_local_debug_keeps_loopback_previews(self):
         config = web_settings(DJANGO_DEBUG="True")
         self.assertIs(config["DEBUG"], True)
+        self.assertFalse(config["SESSION_COOKIE_SECURE"])
+        self.assertFalse(config["CSRF_COOKIE_SECURE"])
+        self.assertEqual(config["SECURE_HSTS_SECONDS"], 0)
         with self.settings(**config, LOCAL_APP_DIRECTORY=True, PRIVATE_PASSWORD_HASH=""):
             for host in ("127.0.0.1:8000", "localhost:8001", "[::1]:8002"):
                 with self.subTest(host=host):
@@ -69,11 +75,51 @@ class WebSettingsTests(SimpleTestCase):
         config = web_settings(BRIDGE_DISPLAY_HOST=" Display.Example.org ")
         with self.settings(**config):
             url = "/bridge/enhanced/"
-            self.assertContains(self.client.get(url, HTTP_HOST="display.example.org"), "Bridge Enhanced")
-            self.assertEqual(self.client.get(url, HTTP_HOST="app.antibesln.com").status_code, 403)
+            self.assertContains(self.client.get(url, HTTP_HOST="display.example.org", secure=True), "Bridge Enhanced")
+            self.assertEqual(self.client.get(url, HTTP_HOST="app.antibesln.com", secure=True).status_code, 403)
             self.assertEqual(self.client.get(url, HTTP_HOST="other.display.example.org").status_code, 400)
 
     def test_display_configuration_cannot_widen_host_access(self):
         for host in ("*", ".example.org", "*.example.org", "https://example.org", "example.org:443"):
             with self.subTest(host=host), self.assertRaisesMessage(ImproperlyConfigured, "BRIDGE_DISPLAY_HOST"):
                 web_settings(BRIDGE_DISPLAY_HOST=host)
+
+    def test_https_is_site_wide_and_cookies_are_secure(self):
+        host = "app.antibesln.com"
+        config = web_settings(BRIDGE_DISPLAY_HOST=host)
+        self.assertTrue(config["SESSION_COOKIE_SECURE"])
+        self.assertTrue(config["CSRF_COOKIE_SECURE"])
+        with self.settings(**config):
+            for path in ("/", "/todoist/", "/personal_finance/dashboard/?refresh=1",
+                         "/bridge/enhanced/", "/bridge/enhanced/remote/control/", "/admin/login/",
+                         "/giotube/", "/tag2_0/", "/static/main/css/unlock.css", "/media/example"):
+                with self.subTest(path=path):
+                    response = self.client.get(path, HTTP_HOST=host)
+                    self.assertEqual(response.status_code, 301)
+                    self.assertEqual(response.url, "https://" + host + path)
+                    self.assertFalse(response.cookies)
+            for path in ("/admin/login/", "/bridge/enhanced/remote/control/"):
+                response = self.client.get(path, secure=True, HTTP_HOST=host)
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.cookies["csrftoken"]["secure"])
+                self.assertEqual(response["Strict-Transport-Security"], "max-age=300")
+
+    def test_gunicorn_only_accepts_the_scheme_from_the_local_reverse_proxy(self):
+        from gunicorn.config import Config
+        from gunicorn.http.message import Request
+        from gunicorn.http.unreader import IterUnreader
+
+        config = run_path(str(settings.BASE_DIR / "gunicorn_conf.py"))
+        cfg = Config()
+        for name in ("forwarded_allow_ips", "secure_scheme_headers"):
+            cfg.set(name, config[name])
+        for peer, header, expected in (
+            ("10.0.0.176", "X-Forwarded-Proto: https", "https"),
+            ("10.0.0.176", "X-Forwarded-Proto: http", "http"),
+            ("10.0.0.176", "X-Forwarded-Ssl: on", "http"),
+            ("192.0.2.1", "X-Forwarded-Proto: https", "http"),
+        ):
+            with self.subTest(peer=peer, header=header):
+                data = f"GET / HTTP/1.1\r\nHost: app.antibesln.com\r\n{header}\r\n\r\n".encode()
+                req = Request(cfg, IterUnreader([data]), (peer, 12345))
+                self.assertEqual(req.scheme, expected)

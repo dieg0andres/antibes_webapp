@@ -30,7 +30,10 @@ PRIVATE_PASSWORD_HASH='replace with the complete generated hash'
 LOCAL_APP_DIRECTORY=False
 ```
 
-Keep the existing `DJANGO_SECRET_KEY` stable. The settings take effect when
+Keep the Pi's `.env` readable and writable only by its owner (mode `0600`).
+Use a random production `DJANGO_SECRET_KEY` generated on the Pi. Changing that
+key invalidates signed access cookies and existing Bridge remote pairings.
+Keep it stable across routine deployments. The settings take effect when
 the app starts. Replacing the password hash invalidates all remembered browsers
 once every worker has restarted. With an empty or absent hash the protected
 routes on the public host return HTTP 503. No new database tables or migrations are needed
@@ -54,10 +57,19 @@ with `python manage.py runserver 127.0.0.1:PORT` after activating the environmen
 and unsetting `SQLITE_PATH`.
 Use sample data and stub external integrations during development.
 
-Keep `DJANGO_DEBUG=False` and `LOCAL_APP_DIRECTORY=False` in production. P1's
-nginx forwards the Cloudflare tunnel's HTTP hop. The protected views use the
-original scheme from `CF-Visitor` to redirect plain HTTP before showing the
-form. Check HTTP redirection, HTTPS access, collected static assets and
+Keep `DJANGO_DEBUG=False` and `LOCAL_APP_DIRECTORY=False` in production.
+P1 uses [the Antibes Nginx template](../ops/nginx/antibes.conf.template).
+Replace `@TUNNEL_PEER@` with the tunnel connector's verified source IP before
+installing. If the connector moves, update that address before switching
+traffic. Nginx accepts the forwarded HTTPS scheme only from that peer and
+overwrites the upstream header. Gunicorn trusts only Nginx on P1's address.
+Check both addresses before changing the proxy or Gunicorn listener.
+
+Nginx redirects HTTP reads across the site, including media and static files,
+and refuses plain HTTP writes. The Pi's internal IP health check remains
+available. Django requires HTTPS and sets Secure on session and CSRF cookies.
+HSTS is initially five minutes on this host alone, without preload. Validate
+Nginx with `nginx -t` before reloading. Check redirects, secure cookies, assets and
 `private, no-store`. On a fresh browser, verify the password screen,
 the blocked Finance API, a generic 404 on an unknown path, and normal Bridge
 and remote access. Check that the directory and both dashboards work after

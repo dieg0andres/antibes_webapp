@@ -1,7 +1,6 @@
 """Shared password for the directory and its private dashboards, separate from admin."""
 
 import fcntl
-import json
 import time
 from functools import wraps
 
@@ -30,18 +29,6 @@ def local_directory(request):
         and host in ("localhost", "127.0.0.1", "[::1]")
         and request.META.get("REMOTE_ADDR") in ("127.0.0.1", "::1")
     )
-
-
-def _https_visitor(request):
-    # On P1 nginx sees the tunnel's HTTP hop and replaces X-Forwarded-Proto.
-    # Use Cloudflare's visitor scheme only for this redirect, never for access.
-    if request.is_secure():
-        return True
-    try:
-        visitor = json.loads(request.headers.get("CF-Visitor", "{}"))
-    except ValueError:
-        return False
-    return isinstance(visitor, dict) and visitor.get("scheme") == "https"
 
 
 @sensitive_variables("password")
@@ -82,11 +69,6 @@ def _access(request, view):
         if page == "index":
             return render(request, "main/index.html")
         return HttpResponseNotFound()
-
-    if not local and not _https_visitor(request):
-        if request.method in ("GET", "HEAD"):
-            return redirect(f"https://{settings.APP_DIRECTORY_HOST}{request.get_full_path()}")
-        return HttpResponse("HTTPS required.", status=403)
 
     if not settings.PRIVATE_PASSWORD_HASH:
         if local:

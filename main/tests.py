@@ -54,31 +54,32 @@ class TagLeaderboardTests(TestCase):
     def post_json(self, payload):
         return self.client.post(
             self.url,
+            secure=True,
             data=json.dumps(payload),
             content_type="application/json",
         )
 
     def test_get_returns_empty_leaderboard_without_creating_file(self):
-        response = self.client.get(self.url)
+        response = self.client.get(self.url, secure=True)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"top_10_scores": []})
         self.assertFalse(self.leaderboard_path.exists())
 
     def test_ui_route_renders_leaderboard_template(self):
-        response = self.client.get(self.ui_url)
+        response = self.client.get(self.ui_url, secure=True)
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "High Scores")
 
     def test_ui_includes_json_leaderboard_url(self):
-        response = self.client.get(self.ui_url)
+        response = self.client.get(self.ui_url, secure=True)
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, f'data-leaderboard-url="{self.url}"')
 
     def test_post_requires_json_content_type(self):
-        response = self.client.post(self.url, data={"name": "Diego", "score": 10})
+        response = self.client.post(self.url, data={"name": "Diego", "score": 10}, secure=True)
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["status"], "error")
