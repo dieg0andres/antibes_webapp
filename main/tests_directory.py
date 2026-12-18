@@ -1,5 +1,6 @@
 from html import escape
 from itertools import chain
+from unittest.mock import patch
 
 from django.contrib.auth.hashers import make_password
 from django.test import SimpleTestCase, override_settings
@@ -38,6 +39,21 @@ class DirectoryTests(SimpleTestCase):
                 self.assertContains(response, 'href="/"')
                 for screen in ("bridge", "photos", "clock", "world", "calendar", "weather", "stocks"):
                     self.assertContains(response, f'href="{reverse("bridge_enhanced")}#{screen}"')
+
+    def test_mytodoist_directory_link_and_task_updates_use_the_dashboard_url(self):
+        url = reverse("mytodoist_dashboard")
+        self.assertEqual(url, "/mytodoist/dashboard/")
+        directory = self.client.get("/")
+        self.assertContains(directory, f'href="{url}"')
+        self.assertContains(directory, "<span>mytodoist</span>")
+        self.assertNotContains(directory, "/todoist/")
+
+        with patch("main.views.build_dashboard", return_value={}):
+            dashboard = self.client.get(url)
+            self.assertEqual(self.client.get("/todoist/").status_code, 404)
+        self.assertContains(dashboard, "<h1>mytodoist Dashboard</h1>")
+        self.assertContains(dashboard, f'data-action-url="{url}"')
+        self.assertNotContains(dashboard, "/todoist/")
 
     def test_finance_keeps_personal_finance_and_omits_trading_and_volatility(self):
         response = self.client.get("/")

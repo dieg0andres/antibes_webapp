@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Todoist Dashboard</title>
+    <title>mytodoist Dashboard</title>
     <style>
         :root {
             --bg: #0a0d14;
@@ -554,7 +554,7 @@
 
             <div class="header-row">
                 <div class="header-copy">
-                    <h1>Todoist Dashboard</h1>
+                    <h1>mytodoist Dashboard</h1>
                     <p>Ten-day view of upcoming due tasks across work and personal projects.</p>
                 </div>
 
@@ -669,7 +669,8 @@
         </div>
 
         <div class="action-section">
-            <button id="action-button" class="action-btn" data-action="pull_old_tasks_to_today">
+            <button id="action-button" class="action-btn" data-action="pull_old_tasks_to_today"
+                    data-action-url="{% url 'mytodoist_dashboard' %}">
                 <span class="btn-text">Pull old tasks to today</span>
             </button>
         </div>
@@ -792,7 +793,7 @@
 
                         const action = btn.dataset.action || 'refresh_data';
 
-                        const response = await fetch('/todoist/', {
+                        const response = await fetch(btn.dataset.actionUrl, {
                             method: 'POST',
                             headers: {
                                 'Content-Type': 'application/json',

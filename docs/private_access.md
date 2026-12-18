@@ -1,10 +1,11 @@
 # Antibes private pages
 
-One password unlocks the directory, Todoist (including updates), and Personal
-Finance (including the JSON and refresh endpoint). Direct page links return to
-the requested dashboard after unlocking. Private data requests without a valid
-cookie receive HTTP 403. Django admin keeps its own login. Bridge, its balance
-screen, photos and remote, GioTube, Tag 2.0 and media keep their existing access.
+One password unlocks the directory, mytodoist and Personal Finance. It also
+protects task updates at `/mytodoist/dashboard/` and the Personal Finance JSON
+and refresh endpoint. Direct links return to the requested dashboard after
+unlocking. Private data requests without a valid cookie receive HTTP 403.
+Django admin keeps its own login. Bridge, its balance screen, photos and remote,
+GioTube, Tag 2.0 and media keep their existing access.
 
 ## Set or change the password
 
