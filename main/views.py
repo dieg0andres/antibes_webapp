@@ -7,8 +7,8 @@ from django.views.decorators.http import require_http_methods
 
 from main.private_access import local_directory, private_view
 from main.views_helpers.directory import build_directory
-from main.views_helpers.todoist_helpers import build_dashboard, pull_old_tasks_to_today
 from main.views_helpers.giotube_helpers import build_giotube_playlist
+from main.views_helpers.mytodoist_dashboard_helpers import build_dashboard, pull_old_tasks_to_today
 from main.views_helpers.personal_finance_dashboard_helpers import (
     build_personal_finance_dashboard_context,
 )
@@ -31,7 +31,7 @@ def index(request):
 
 @require_http_methods(["GET", "POST"])
 @private_view
-def todoist(request):
+def mytodoist_dashboard(request):
     if request.method == 'POST':
         action = None
 
@@ -67,7 +67,7 @@ def todoist(request):
         )
 
     dashboard_data = build_dashboard()
-    return render(request, 'main/todoist.html', {'dashboard_data': dashboard_data})
+    return render(request, 'main/mytodoist_dashboard.html', {'dashboard_data': dashboard_data})
 
 
 def giotube(request):

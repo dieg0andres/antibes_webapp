@@ -18,7 +18,7 @@ PAGE_GROUPS = {
         "personal_finance_dashboard_ui": "Personal finance",
     },
     "Apps & games": {
-        "todoist": "Todoist",
+        "mytodoist_dashboard": "mytodoist",
         "giotube": "GioTube",
         "tag2_0": "Tag 2.0",
         "tag2_0_leaderboard_ui": "Tag 2.0 leaderboard",
