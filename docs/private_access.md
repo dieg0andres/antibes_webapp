@@ -1,0 +1,64 @@
+# Antibes private pages
+
+One password unlocks the directory, Todoist (including updates), and Personal
+Finance (including the JSON and refresh endpoint). Direct page links return to
+the requested dashboard after unlocking. Private data requests without a valid
+cookie receive HTTP 403. Django admin keeps its own login. Bridge, its balance
+screen, photos and remote, GioTube, Tag 2.0 and media keep their existing access.
+
+## Set or change the password
+
+Generate a fresh hash in a private terminal on the Mac. Use a unique password
+from a password manager. The prompt hides your input.
+
+```sh
+source .venv/bin/activate
+unset SQLITE_PATH
+python manage.py shell -c 'from getpass import getpass
+from django.contrib.auth.hashers import make_password
+password = getpass("New Antibes password: ")
+if not password or password != getpass("Confirm password: "):
+    raise SystemExit("Passwords must match and cannot be empty.")
+print(make_password(password))'
+```
+
+Store the full encoded hash in the target installation's private `.env` file.
+Keep the single quotes so the scheduled shell scripts preserve dollar signs.
+
+```dotenv
+PRIVATE_PASSWORD_HASH='replace with the complete generated hash'
+LOCAL_APP_DIRECTORY=False
+```
+
+Keep the existing `DJANGO_SECRET_KEY` stable. The settings take effect when
+the app starts. Replacing the password hash invalidates all remembered browsers
+once every worker has restarted. With an empty or absent hash the protected
+routes on the public host return HTTP 503. No new database tables or migrations are needed
+for password protection.
+
+## Browser behavior
+
+The host-only, signed cookie lasts up to 400 days from the last protected
+request. Each visit renews it. Browsers can discard cookies earlier. **Lock**
+clears this browser's cookie. Close any other tabs displaying private data.
+If someone has copied a cookie or a device is lost, replace the password hash
+to revoke all copies. Six failed attempts within one minute temporarily block
+new password checks across browsers. Already unlocked browsers keep working.
+
+## Local review and release checks
+
+Mac worktrees with `DJANGO_DEBUG=True`, `LOCAL_APP_DIRECTORY=True` and no hash
+keep the original loopback-only directory. To test the prompt, put a separate
+test hash in the worktree's `.env`. Start the preview on an unused loopback port
+with `python manage.py runserver 127.0.0.1:PORT` after activating the environment
+and unsetting `SQLITE_PATH`.
+Use sample data and stub external integrations during development.
+
+Keep `DJANGO_DEBUG=False` and `LOCAL_APP_DIRECTORY=False` in production. P1's
+nginx forwards the Cloudflare tunnel's HTTP hop. The protected views use the
+original scheme from `CF-Visitor` to redirect plain HTTP before showing the
+form. Check HTTP redirection, HTTPS access, collected static assets and
+`private, no-store`. On a fresh browser, verify the password screen,
+the blocked Finance API, a generic 404 on an unknown path, and normal Bridge
+and remote access. Check that the directory and both dashboards work after
+one unlock, then verify **Lock**.

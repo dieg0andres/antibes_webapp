@@ -2,15 +2,23 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 
 class PersonalFinanceTests(SimpleTestCase):
-    @override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"}})
+    @override_settings(
+        PRIVATE_PASSWORD_HASH=make_password("finance test"),
+        CACHES={"default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"}},
+    )
     def test_dashboard_reads_expenses_and_budget_from_local_snapshots(self):
+        self.client.defaults["HTTP_HOST"] = settings.APP_DIRECTORY_HOST
+        unlocked = self.client.post("/", {"password": "finance test"}, secure=True)
+        self.assertRedirects(unlocked, "/", fetch_redirect_response=False)
         url = reverse("personal_finance_dashboard")
-        self.assertContains(self.client.get(reverse("personal_finance_dashboard_ui")), url)
+        self.assertContains(self.client.get(reverse("personal_finance_dashboard_ui"), secure=True), url)
         with TemporaryDirectory() as directory, self.settings(PERSONAL_FINANCE_DATA_DIR=Path(directory)):
             (Path(directory) / "ExpenseDB_2026_01_03_1200.csv").write_text(
                 "Date,Category,Subcategory,Merchant,Description,Amount,Source,Comments\n"
@@ -20,7 +28,7 @@ class PersonalFinanceTests(SimpleTestCase):
                 "Category,Subcategory,Monthly_Budget,Annual_Budget\n"
                 "Food,Groceries,100,1200\nFood Total,,100,1200\n"
             )
-            data = self.client.get(url).json()
+            data = self.client.get(url, secure=True).json()
             self.assertFalse(data["is_stale"])
             budget = data["metrics"]["current_month_budget"]
             self.assertEqual(budget["total_spend_mtd"], 12.50)

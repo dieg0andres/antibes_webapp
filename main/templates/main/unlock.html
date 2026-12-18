@@ -1,0 +1,52 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unlock Antibes</title>
+  <link rel="stylesheet" href="{% static 'main/css/unlock.css' %}">
+</head>
+<body>
+  <main>
+    <img class="coast" src="{% static 'main/antibes.svg' %}" alt="" width="460" height="164">
+    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% url 'index' %}">
+      {% csrf_token %}
+      <input type="hidden" name="page" value="{{ page }}">
+      <h1>Antibes</h1>
+      <label for="password">Password</label>
+      <div class="field">
+        <input type="password" name="password" id="password" autocomplete="current-password"
+               required autofocus {% if status != 200 %}aria-invalid="true" aria-describedby="error"{% endif %}>
+        <button type="button" class="reveal" aria-label="Show password" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2 12Q6 5 12 5t10 7q-4 7-10 7T2 12Z"/><circle cx="12" cy="12" r="3"/>
+            <path class="slash" d="M3 3l18 18"/>
+          </svg>
+        </button>
+      </div>
+      {% if status == 403 %}
+        <p role="alert" id="error">Incorrect password. Try again.</p>
+      {% elif status == 429 %}
+        <p role="alert" id="error">Too many attempts. Try again in one minute.</p>
+      {% endif %}
+      <button type="submit">
+        Unlock
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+      </button>
+      <p>Antibes will remember this browser.</p>
+    </form>
+  </main>
+  <script>
+    const field = document.getElementById("password");
+    const reveal = document.querySelector(".reveal");
+    reveal.hidden = false;
+    reveal.addEventListener("click", () => {
+      const show = field.type === "password";
+      field.type = show ? "text" : "password";
+      reveal.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      field.focus();
+    });
+  </script>
+</body>
+</html>

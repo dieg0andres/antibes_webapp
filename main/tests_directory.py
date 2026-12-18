@@ -1,6 +1,7 @@
 from html import escape
 from itertools import chain
 
+from django.contrib.auth.hashers import make_password
 from django.test import SimpleTestCase, override_settings
 from django.urls import URLResolver, get_resolver, include, path, resolve, reverse
 
@@ -20,7 +21,7 @@ urlpatterns = [
 
 
 @override_settings(
-    DEBUG=True, LOCAL_APP_DIRECTORY=True,
+    DEBUG=True, LOCAL_APP_DIRECTORY=True, PRIVATE_PASSWORD_HASH="",
     ALLOWED_HOSTS=["127.0.0.1", "localhost", "[::1]", "app.antibesln.com"],
 )
 class DirectoryTests(SimpleTestCase):
@@ -62,10 +63,17 @@ class DirectoryTests(SimpleTestCase):
                 self.assertEqual(self.client.get(url).status_code, 404)
 
     @override_settings(LOCAL_APP_DIRECTORY=False)
-    def test_public_home_works_independently_of_local_settings(self):
+    def test_unlocked_public_home_works_independently_of_local_settings(self):
+        self.enterContext(self.settings(
+            PRIVATE_PASSWORD_HASH=make_password("example"),
+            CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+        ))
+        self.client.defaults.update(HTTP_HOST="app.antibesln.com", REMOTE_ADDR="192.0.2.1")
+        unlocked = self.client.post("/", {"password": "example"}, secure=True)
+        self.assertRedirects(unlocked, "/", fetch_redirect_response=False)
         for debug in (False, True):
             with self.subTest(debug=debug), self.settings(DEBUG=debug):
-                response = self.client.get("/", HTTP_HOST="app.antibesln.com", REMOTE_ADDR="192.0.2.1")
+                response = self.client.get("/", secure=True)
                 self.assertContains(response, "App directory")
                 self.assertContains(response, "Production")
                 self.assertNotContains(response, "development")

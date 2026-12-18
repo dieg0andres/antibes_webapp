@@ -2,10 +2,10 @@ import json
 from django.conf import settings
 from django.shortcuts import render
 from django.http import JsonResponse
-from django.http.request import split_domain_port
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
+from main.private_access import local_directory, private_view
 from main.views_helpers.directory import build_directory
 from main.views_helpers.todoist_helpers import build_dashboard, pull_old_tasks_to_today
 from main.views_helpers.giotube_helpers import build_giotube_playlist
@@ -19,25 +19,18 @@ from main.views_helpers.tag2_0_leaderboard_helpers import (
 )
 
 
-
-# Create your views here.
+@require_http_methods(["GET", "HEAD", "POST"])
+@private_view
 def index(request):
-    host, _ = split_domain_port(request.get_host())
-    local = (
-        settings.DEBUG and settings.LOCAL_APP_DIRECTORY
-        and host in ("localhost", "127.0.0.1", "[::1]")
-        and request.META.get("REMOTE_ADDR") in ("127.0.0.1", "::1")
-    )
-    if not local and host != settings.APP_DIRECTORY_HOST:
-        return render(request, "main/index.html")
-
-    response = render(request, "main/directory.html", {**build_directory(), "local": local})
-    response["Cache-Control"] = "private, no-store"
-    response["X-Robots-Tag"] = "noindex, nofollow"
-    return response
+    return render(request, "main/directory.html", {
+        **build_directory(),
+        "local": local_directory(request),
+        "can_lock": bool(settings.PRIVATE_PASSWORD_HASH),
+    })
 
 
 @require_http_methods(["GET", "POST"])
+@private_view
 def todoist(request):
     if request.method == 'POST':
         action = None
@@ -168,6 +161,7 @@ def tag2_0_leaderboard_ui(request):
 
 
 @require_http_methods(["GET", "POST"])
+@private_view
 def personal_finance_dashboard(request):
     force_refresh = request.GET.get("refresh") == "1"
 
@@ -198,5 +192,7 @@ def personal_finance_dashboard(request):
     return JsonResponse(context, json_dumps_params={"indent": 2})
 
 
+@require_http_methods(["GET", "HEAD"])
+@private_view
 def personal_finance_dashboard_ui(request):
     return render(request, "main/personal_finance_dashboard.html")

@@ -58,7 +58,7 @@ class WebSettingsTests(SimpleTestCase):
     def test_local_debug_keeps_loopback_previews(self):
         config = web_settings(DJANGO_DEBUG="True")
         self.assertIs(config["DEBUG"], True)
-        with self.settings(**config, LOCAL_APP_DIRECTORY=True):
+        with self.settings(**config, LOCAL_APP_DIRECTORY=True, PRIVATE_PASSWORD_HASH=""):
             for host in ("127.0.0.1:8000", "localhost:8001", "[::1]:8002"):
                 with self.subTest(host=host):
                     self.assertContains(self.client.get("/", HTTP_HOST=host), "App directory")

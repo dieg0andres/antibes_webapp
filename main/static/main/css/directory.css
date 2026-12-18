@@ -151,6 +151,19 @@ button {
   color: #6d7f97;
 }
 button:hover { color: var(--blue); background: #ecf3ff; }
+.lock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #d4deeb;
+  color: #294468;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+}
 .empty { padding: 42px 0; text-align: center; color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -196,6 +209,13 @@ button:hover { color: var(--blue); background: #ecf3ff; }
   .endpoint > :first-child { grid-template-columns: 1fr auto; padding: 12px 8px 12px 16px; gap: 4px; }
   .endpoint code { grid-area: 2 / 1 / auto / -1; font-size: 12px; }
 }
-@media (max-width: 350px) {
+@media (max-width: 470px) {
   .environment { display: none; }
+  .bar { gap: 9px; }
+  .admin-link .icon { display: none; }
+  .lock { padding: 0 8px; }
+}
+@media (max-width: 350px) {
+  .bar { flex-wrap: wrap; padding-block: 10px; }
+  .lock .icon { display: none; }
 }

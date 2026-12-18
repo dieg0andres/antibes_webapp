@@ -63,6 +63,7 @@ if not SECRET_KEY:
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 APP_DIRECTORY_HOST = "app.antibesln.com"
 LOCAL_APP_DIRECTORY = env.bool("LOCAL_APP_DIRECTORY", default=False)
+PRIVATE_PASSWORD_HASH = env("PRIVATE_PASSWORD_HASH", default="").strip()
 
 ALLOWED_HOSTS = [APP_DIRECTORY_HOST]
 if DEBUG:

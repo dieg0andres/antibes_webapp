@@ -1,0 +1,72 @@
+:root {
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #152540;
+  background: #f3f7fc;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 24px 16px;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+}
+main {
+  width: min(100%, 460px);
+  background: white;
+  border-radius: 22px;
+  box-shadow: 0 18px 52px -18px #132e572b, 0 2px 6px #1936560b, 0 0 0 1px #dce5f0;
+  overflow: hidden;
+}
+.coast { display: block; width: 100%; height: auto; }
+form { padding: 26px clamp(22px, 7vw, 42px) 32px; }
+h1 { font-size: 36px; letter-spacing: -.045em; text-align: center; margin: 0 0 22px; }
+label { display: block; font-weight: 600; font-size: 15px; margin-bottom: 8px; }
+.field {
+  display: flex;
+  align-items: center;
+  border: 1px solid #c4d0df;
+  border-radius: 11px;
+}
+.field:focus-within { border-color: #1e58ba; box-shadow: 0 0 0 3px #e0ebff; }
+.field:has([aria-invalid]) { border-color: #bd3943; box-shadow: 0 0 0 3px #ffeced; }
+input, button { font: inherit; color: inherit; border: 0; background: transparent; }
+input { min-width: 0; flex: 1; height: 50px; padding: 0 14px; outline: none; border-radius: 11px; }
+input[type=password] { letter-spacing: 2px; }
+button { cursor: pointer; border-radius: 10px; }
+button:focus-visible { outline: 3px solid #4678ca; outline-offset: 2px; }
+.reveal { width: 46px; height: 46px; color: #596c84; }
+.reveal:hover { color: #1e58ba; }
+svg {
+  width: 21px;
+  height: 21px;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+input[type=password] + button .slash { display: none; }
+button[type=submit] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 50px;
+  gap: 10px;
+  margin-top: 20px;
+  color: white;
+  font-weight: 600;
+  background: #1e58ba;
+}
+button[type=submit]:hover { background: #16499d; }
+p { margin: 18px 0 0; color: #596c84; font-size: 14px; text-align: center; }
+#error { text-align: left; margin: 10px 0 0; color: #ab2431; }
+@media (max-height: 550px) {
+  .coast { height: 100px; object-fit: cover; object-position: center 68%; }
+  form { padding-block: 16px; }
+  h1 { margin-bottom: 12px; font-size: 30px; }
+}

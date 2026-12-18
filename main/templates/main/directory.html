@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>App directory · Antibes</title>
-  <link rel="stylesheet" href="{% static 'main/css/directory.css' %}">
+  <link rel="stylesheet" href="{% static 'main/css/directory.css' %}?v=2">
   <script defer src="{% static 'main/js/directory.js' %}"></script>
 </head>
 <body>
@@ -32,6 +32,17 @@
       <a class="admin-link" href="{% url 'admin:index' %}">
         Django admin <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
       </a>
+      {% if can_lock %}
+        <form method="post" action="{% url 'index' %}">
+          {% csrf_token %}
+          <button class="lock" type="submit" name="action" value="lock" title="Lock this browser">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/>
+            </svg>
+            Lock
+          </button>
+        </form>
+      {% endif %}
     </div>
   </header>
   <main class="wrap">
