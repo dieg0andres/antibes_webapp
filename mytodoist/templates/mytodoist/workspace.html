@@ -1,0 +1,54 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  {% block base %}{% endblock %}
+  <title>{% block title %}Today{% endblock %} · mytodoist</title>
+  <script>
+    try {
+      if (localStorage.getItem("mytodoist.theme") === "dark") document.documentElement.dataset.theme = "dark";
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="{% static 'mytodoist/workspace.css' %}">
+  <link rel="stylesheet" href="{% static 'mytodoist/dashboard.css' %}">
+  <link rel="stylesheet" href="{% static 'mytodoist/phone.css' %}" media="(max-width: 600px)">
+  <script type="module" src="{% static 'mytodoist/workspace.js' %}"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to task list</a>
+  <aside id="sidebar" aria-label="Task navigation"></aside>
+  <button type="button" id="scrim" data-action="sidebar" aria-label="Close sidebar"></button>
+  <main id="content" tabindex="-1">
+    <header id="toolbar"></header>
+    <div id="page">{% block content %}{% endblock %}</div>
+  </main>
+  <nav id="dock" aria-label="Task views" hidden></nav>
+
+  <div id="menu" popover="auto"></div>
+  <dialog id="editor" aria-labelledby="editor-title"></dialog>
+  <dialog id="search" aria-label="Search mytodoist"></dialog>
+  <dialog id="copy-link" aria-label="Copy link">
+    <label>Copy link<input type="text" readonly></label>
+    <form method="dialog"><button class="secondary">Done</button></form>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+
+  <template id="account">
+    <a class="menu-row" href="{% url 'index' %}">App directory</a>
+    <a class="menu-row" href="{% url 'mytodoist_dashboard' %}">Dashboard</a>
+    {% if can_lock %}
+      <form action="{% url 'index' %}" method="post">
+        {% csrf_token %}
+        <button class="menu-row" type="submit" name="action" value="lock">Lock this browser</button>
+      </form>
+    {% endif %}
+  </template>
+  <form id="api" action="{% url 'mytodoist' %}" data-action-url="{% url 'mytodoist_dashboard' %}" method="post" hidden>{% csrf_token %}</form>
+  {{ data|json_script:"workspace-data" }}
+  {{ options|json_script:"workspace-options" }}
+  <noscript>Enable JavaScript to manage your tasks.</noscript>
+</body>
+</html>

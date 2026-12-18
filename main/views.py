@@ -8,7 +8,7 @@ from django.views.decorators.http import require_http_methods
 from main.private_access import local_directory, private_view
 from main.views_helpers.directory import build_directory
 from main.views_helpers.giotube_helpers import build_giotube_playlist
-from main.views_helpers.mytodoist_dashboard_helpers import build_dashboard, pull_old_tasks_to_today
+from mytodoist.views import pull_old_tasks_to_today, snapshot as build_dashboard, workspace_context
 from main.views_helpers.personal_finance_dashboard_helpers import (
     build_personal_finance_dashboard_context,
 )
@@ -40,7 +40,7 @@ def mytodoist_dashboard(request):
                 payload = json.loads(request.body or b"{}")
             except json.JSONDecodeError:
                 payload = {}
-            action = payload.get('action')
+            action = payload.get('action') if isinstance(payload, dict) else None
 
         if not action:
             action = request.POST.get('action')
@@ -57,8 +57,8 @@ def mytodoist_dashboard(request):
 
             return JsonResponse({
                 'status': 'success',
-                'message': f'Updated {len(updated_tasks)} old tasks to today',
-                'dashboard_data': dashboard_data,
+                'updated': updated_tasks,
+                'data': dashboard_data,
             })
 
         return JsonResponse(
@@ -67,7 +67,7 @@ def mytodoist_dashboard(request):
         )
 
     dashboard_data = build_dashboard()
-    return render(request, 'main/mytodoist_dashboard.html', {'dashboard_data': dashboard_data})
+    return render(request, 'main/mytodoist_dashboard.html', workspace_context(dashboard_data))
 
 
 def giotube(request):

@@ -17,7 +17,7 @@ from django.views.decorators.debug import sensitive_post_parameters, sensitive_v
 COOKIE = "__Host-antibes_access"
 LOCAL_COOKIE = "antibes_local_access"
 MAX_AGE = 400 * 24 * 60 * 60
-PAGES = {"index", "mytodoist_dashboard", "personal_finance_dashboard_ui", "fleet"}
+PAGES = {"index", "mytodoist", "mytodoist_dashboard", "personal_finance_dashboard_ui", "fleet"}
 MAX_FAILURES = 6
 WINDOW = 60
 
@@ -93,6 +93,8 @@ def _access(request, view):
         response = redirect(target)
     elif request.get_signed_cookie(cookie, default=None, salt=salt, max_age=MAX_AGE) == "unlocked":
         response = view(request)
+    elif page == "mytodoist" and request.headers.get("Accept") == "application/json":
+        return JsonResponse({"error": "Password required."}, status=403)
     elif page in PAGES and request.method in ("GET", "HEAD"):
         return _prompt(request, page, local)
     else:

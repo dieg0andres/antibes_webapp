@@ -47,8 +47,6 @@ if not SQLITE_PATH:
 if not os.path.exists(SQLITE_PATH):
     raise FileNotFoundError(f"SQLite database file not found at {SQLITE_PATH}")
 
-TODOIST_TOKEN = env('TODOIST_TOKEN')
-
 OWM_API_KEY = env('OWM_API_KEY')
 WEATHER_CACHE_KEY = env('WEATHER_CACHE_KEY')
 WEATHER_CACHE_TTL = env('WEATHER_CACHE_TTL')
@@ -103,6 +101,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'main',
     'fleet',
+    'mytodoist',
 ]
 
 FLEET_CONFIG = BASE_DIR / 'secret_store' / 'fleet.json'

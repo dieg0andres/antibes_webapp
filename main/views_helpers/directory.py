@@ -19,7 +19,8 @@ PAGE_GROUPS = {
     },
     "Apps & games": {
         "fleet": "Fleet",
-        "mytodoist_dashboard": "mytodoist",
+        "mytodoist": "mytodoist",
+        "mytodoist_dashboard": "mytodoist Dashboard",
         "giotube": "GioTube",
         "tag2_0": "Tag 2.0",
         "tag2_0_leaderboard_ui": "Tag 2.0 leaderboard",
