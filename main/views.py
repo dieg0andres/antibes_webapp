@@ -28,14 +28,19 @@ from main.views_helpers.tag2_0_leaderboard_helpers import (
 
 # Create your views here.
 def index(request):
-    if settings.DEBUG and settings.LOCAL_APP_DIRECTORY:
-        host, _ = split_domain_port(request.get_host())
-        if (host in ("localhost", "127.0.0.1", "[::1]")
-                and request.META.get("REMOTE_ADDR") in ("127.0.0.1", "::1")):
-            response = render(request, "main/directory.html", build_directory())
-            response["Cache-Control"] = "private, no-store"
-            return response
-    return render(request, 'main/index.html')
+    host, _ = split_domain_port(request.get_host())
+    local = (
+        settings.DEBUG and settings.LOCAL_APP_DIRECTORY
+        and host in ("localhost", "127.0.0.1", "[::1]")
+        and request.META.get("REMOTE_ADDR") in ("127.0.0.1", "::1")
+    )
+    if not local and host != settings.APP_DIRECTORY_HOST:
+        return render(request, "main/index.html")
+
+    response = render(request, "main/directory.html", {**build_directory(), "local": local})
+    response["Cache-Control"] = "private, no-store"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
 
 
 @require_http_methods(["GET", "POST"])

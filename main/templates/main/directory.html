@@ -28,7 +28,7 @@
         </svg>
         Antibes
       </a>
-      <span class="environment">Local<span>&nbsp;development</span></span>
+      <span class="environment">{% if local %}Local<span>&nbsp;development</span>{% else %}Production{% endif %}</span>
       <a class="admin-link" href="{% url 'admin:index' %}">
         Django admin <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
       </a>

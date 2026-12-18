@@ -1,4 +1,4 @@
-"""Build the local homepage from the active URLconf without calling any views."""
+"""Build the homepage from the active URLconf without calling any views."""
 
 import re
 

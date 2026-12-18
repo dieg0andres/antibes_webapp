@@ -62,6 +62,7 @@ if not SECRET_KEY:
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
+APP_DIRECTORY_HOST = "app.antibesln.com"
 LOCAL_APP_DIRECTORY = env.bool("LOCAL_APP_DIRECTORY", default=False)
 
 ALLOWED_HOSTS = ['*']

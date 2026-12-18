@@ -29,10 +29,25 @@ class DirectoryTests(SimpleTestCase):
             with self.subTest(host=host):
                 response = self.client.get("/", HTTP_HOST=host, REMOTE_ADDR=addr)
                 self.assertContains(response, "App directory")
+                self.assertContains(response, "Local<span>&nbsp;development</span>")
                 self.assertIn("no-store", response["Cache-Control"])
                 self.assertContains(response, 'href="/"')
                 for screen in ("bridge", "photos", "clock", "world", "calendar", "weather", "stocks"):
                     self.assertContains(response, f'href="{reverse("bridge_enhanced")}#{screen}"')
+
+    @override_settings(LOCAL_APP_DIRECTORY=False)
+    def test_public_home_works_independently_of_local_settings(self):
+        for debug in (False, True):
+            with self.subTest(debug=debug), self.settings(DEBUG=debug):
+                response = self.client.get("/", HTTP_HOST="app.antibesln.com", REMOTE_ADDR="192.0.2.1")
+                self.assertContains(response, "App directory")
+                self.assertContains(response, "Production")
+                self.assertNotContains(response, "development")
+                self.assertContains(response, f'href="{reverse("bridge_enhanced")}"')
+                self.assertContains(response, f'href="{reverse("personal_finance_dashboard_ui")}"')
+                self.assertContains(response, f'href="{reverse("admin:index")}"')
+                self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
+                self.assertIn("no-store", response["Cache-Control"])
 
     @override_settings(BRIDGE_DISPLAY_HOST="display.example.org")
     def test_other_environments_keep_the_original_homepage(self):
@@ -41,6 +56,7 @@ class DirectoryTests(SimpleTestCase):
             ({"LOCAL_APP_DIRECTORY": False}, {}),
             ({}, {"REMOTE_ADDR": "192.0.2.1"}),
             ({}, {"HTTP_HOST": "display.example.org"}),
+            ({}, {"HTTP_HOST": "app.antibesln.com.example.org"}),
         ]:
             with self.subTest(settings=settings, request=request), self.settings(**settings):
                 response = self.client.get("/", **request)
