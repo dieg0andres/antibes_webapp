@@ -1,0 +1,103 @@
+from html import escape
+from itertools import chain
+
+from django.test import SimpleTestCase, override_settings
+from django.urls import URLResolver, get_resolver, include, path, resolve, reverse
+
+from main.views_helpers.directory import build_directory
+
+
+def example(request):
+    raise AssertionError("The directory must never run an endpoint")
+
+
+urlpatterns = [
+    path("extra/", include(([
+        path("page/", example, name="new_page"),
+        path("items/<int:pk>/", example, name="item"),
+    ], "extra"))),
+]
+
+
+@override_settings(DEBUG=True, LOCAL_APP_DIRECTORY=True)
+class DirectoryTests(SimpleTestCase):
+    def setUp(self):
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1:8000"
+
+    def test_local_home_and_bridge_shortcuts(self):
+        for host, addr in [("127.0.0.1:8000", "127.0.0.1"), ("localhost", "127.0.0.1"), ("[::1]", "::1")]:
+            with self.subTest(host=host):
+                response = self.client.get("/", HTTP_HOST=host, REMOTE_ADDR=addr)
+                self.assertContains(response, "App directory")
+                self.assertContains(response, "Local<span>&nbsp;development</span>")
+                self.assertIn("no-store", response["Cache-Control"])
+                self.assertContains(response, 'href="/"')
+                for screen in ("bridge", "photos", "clock", "world", "calendar", "weather", "stocks"):
+                    self.assertContains(response, f'href="{reverse("bridge_enhanced")}#{screen}"')
+
+    @override_settings(LOCAL_APP_DIRECTORY=False)
+    def test_public_home_works_independently_of_local_settings(self):
+        for debug in (False, True):
+            with self.subTest(debug=debug), self.settings(DEBUG=debug):
+                response = self.client.get("/", HTTP_HOST="app.antibesln.com", REMOTE_ADDR="192.0.2.1")
+                self.assertContains(response, "App directory")
+                self.assertContains(response, "Production")
+                self.assertNotContains(response, "development")
+                self.assertContains(response, f'href="{reverse("bridge_enhanced")}"')
+                self.assertContains(response, f'href="{reverse("personal_finance_dashboard_ui")}"')
+                self.assertContains(response, f'href="{reverse("admin:index")}"')
+                self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
+                self.assertIn("no-store", response["Cache-Control"])
+
+    @override_settings(BRIDGE_DISPLAY_HOST="display.example.org")
+    def test_other_environments_keep_the_original_homepage(self):
+        for settings, request in [
+            ({"DEBUG": False}, {}),
+            ({"LOCAL_APP_DIRECTORY": False}, {}),
+            ({}, {"REMOTE_ADDR": "192.0.2.1"}),
+            ({}, {"HTTP_HOST": "display.example.org"}),
+            ({}, {"HTTP_HOST": "app.antibesln.com.example.org"}),
+        ]:
+            with self.subTest(settings=settings, request=request), self.settings(**settings):
+                response = self.client.get("/", **request)
+                self.assertEqual(response.content, b"<h1>Hello World</h1>")
+
+    def test_every_configured_route_is_represented_and_links_resolve(self):
+        def names(resolver, namespace=""):
+            for entry in resolver.url_patterns:
+                if isinstance(entry, URLResolver):
+                    child = entry.namespace + ":" if entry.namespace else ""
+                    yield from names(entry, namespace + child)
+                else:
+                    yield namespace + (entry.name or "")
+
+        response = self.client.get("/")
+        rows = list(chain(*response.context["pages"].values(), *response.context["groups"].values()))
+        self.assertCountEqual(["index", *(row["name"] for row in rows)], names(get_resolver()))
+        for row in rows:
+            with self.subTest(path=row["path"]):
+                self.assertContains(response, f'<code>{escape(row["path"])}</code>')
+                if row["url"]:
+                    self.assertContains(response, f'href="{row["url"]}"')
+                    self.assertEqual(resolve(row["url"]).view_name, row["name"])
+                else:
+                    self.assertNotContains(response, f'href="{escape(row["path"])}"')
+
+    def test_actions_and_required_inputs_are_reference_only(self):
+        response = self.client.get("/")
+        for action in ("start", "pair", "command", "poll", "disconnect"):
+            url = reverse(f"bridge_remote_{action}")
+            self.assertContains(response, f"<code>{url}</code>")
+            self.assertNotContains(response, f'href="{url}"')
+        self.assertContains(response, "/media/&lt;path:path&gt;")
+        self.assertContains(response, "/bridge/enhanced/photos/&lt;str:photo_id&gt;/")
+        self.assertNotContains(response, 'href="/admin/logout/"')
+        self.assertNotContains(response, 'href="/admin/autocomplete/"')
+        self.assertNotContains(response, 'href="/admin/search/"')
+
+    @override_settings(ROOT_URLCONF=__name__)
+    def test_new_nested_routes_appear_without_directory_metadata(self):
+        page, item = build_directory()["groups"]["Other"]
+        self.assertEqual(page["url"], "/extra/page/")
+        self.assertEqual(item["path"], "/extra/items/<int:pk>/")
+        self.assertIsNone(item["url"])

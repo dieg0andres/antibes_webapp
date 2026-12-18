@@ -1,0 +1,136 @@
+"""Build the homepage from the active URLconf without calling any views."""
+
+import re
+
+from django.urls import NoReverseMatch, URLResolver, get_resolver, reverse
+from django.urls.resolvers import RegexPattern
+from django.utils.text import capfirst
+
+
+# Names control presentation only. Paths come from Django, including nested includes.
+PAGE_GROUPS = {
+    "Bridge": {
+        "bridge_enhanced": "Enhanced display",
+        "bridge_balance": "Balance & plan",
+        "bridge_remote_control": "Phone remote",
+    },
+    "Finance & trading": {
+        "personal_finance_dashboard_ui": "Personal finance",
+        "trading_dashboard": "Trading dashboard",
+        "volatility_dashboard_ui": "Volatility dashboard",
+        "volatility_dashboard_graphs_ui": "Volatility charts",
+    },
+    "Apps & games": {
+        "todoist": "Todoist",
+        "giotube": "GioTube",
+        "tag2_0": "Tag 2.0",
+        "tag2_0_leaderboard_ui": "Tag 2.0 leaderboard",
+    },
+}
+BRIDGE_SCREENS = {
+    "bridge": "Balance", "photos": "Photos", "clock": "Clock", "world": "World clocks",
+    "calendar": "Calendar", "weather": "Weather", "stocks": "Stocks",
+}
+DATA = {
+    "bridge_photos": "Bridge photos",
+    "bridge_weather": "Bridge weather",
+    "bridge_stocks": "Bridge stocks",
+    "bridge_remote_status": "Remote status",
+    "personal_finance_dashboard": "Personal finance",
+    "volatility_dashboard": "Volatility snapshot",
+    "volatility_dashboard_graphs": "Volatility charts",
+    "tag2_0_leaderboard": "Tag 2.0 leaderboard",
+}
+ACTION_LABELS = {
+    "bridge_remote_start": "Start pairing",
+    "bridge_remote_pair": "Pair remote",
+    "bridge_remote_command": "Send command",
+    "bridge_remote_poll": "Poll for commands",
+    "bridge_remote_disconnect": "Disconnect remote",
+}
+ADMIN_LABELS = {
+    "index": "Django admin", "login": "Sign in", "logout": "Sign out",
+    "password_change": "Change password", "password_change_done": "Password changed",
+    "jsi18n": "JavaScript translations", "app_list": "App index",
+    "auth_user_password_change": "Change user password",
+}
+ADMIN_INPUTS = {
+    "logout": "POST only",
+    "autocomplete": "Parameters",
+    "search": "Search term",
+    "app_list": "App name",
+    "view_on_site": "Content type & object ID",
+}
+
+
+def _patterns(resolver, prefix="/", namespace=""):
+    for item in resolver.url_patterns:
+        part = str(item.pattern)
+        if isinstance(item.pattern, RegexPattern):
+            # Admin uses named regex groups for the app index and catch-all.
+            part = re.sub(r"\(\?P(<\w+>)[^)]*\)", r"\1", part.removeprefix("^").removesuffix("$"))
+        path = prefix + part
+        if isinstance(item, URLResolver):
+            child = f"{item.namespace}:" if item.namespace else ""
+            yield from _patterns(item, path, namespace + child)
+        else:
+            yield namespace + (item.name or ""), path, item
+
+
+def _admin_title(pattern):
+    name = pattern.name
+    if name in ADMIN_LABELS:
+        return ADMIN_LABELS[name]
+    model = getattr(pattern.callback, "model_admin", None)
+    if model:
+        action = name.rsplit("_", 1)[-1] if name else "redirect"
+        if action == "changelist":
+            return capfirst(model.opts.verbose_name_plural)
+        if action in {"history", "redirect"}:
+            return f"{capfirst(model.opts.verbose_name)} {action}"
+        return f"{action.capitalize()} {model.opts.verbose_name}"
+    return capfirst(name.replace("_", " ")) if name else "Unmatched admin URL"
+
+
+def build_directory():
+    pages = {title: [] for title in PAGE_GROUPS}
+    groups = {"Data endpoints": [], "Remote actions": [], "Files": [], "Other": [], "Django admin": []}
+    for name, path, pattern in _patterns(get_resolver()):
+        if name == "index":  # The wordmark links home.
+            continue
+        try:
+            url = reverse(name) if pattern.name else None
+        except NoReverseMatch:
+            url = None  # Keep the pattern visible when a URL needs arguments.
+
+        row = {"name": name, "path": url or path, "url": url}
+        section = next((key for key, names in PAGE_GROUPS.items() if name in names), None)
+        if section and url:
+            pages[section].append({**row, "title": PAGE_GROUPS[section][name]})
+        elif name in DATA:
+            methods = "GET + POST" if name in {"personal_finance_dashboard", "tag2_0_leaderboard"} else "GET"
+            groups["Data endpoints"].append({**row, "title": DATA[name], "note": methods})
+        elif name in ACTION_LABELS:
+            groups["Remote actions"].append({
+                **row, "title": ACTION_LABELS[name], "note": "POST only", "url": None,
+            })
+        elif name == "bridge_photo":
+            groups["Files"].append({**row, "title": "Bridge photo", "note": "Photo ID"})
+        elif pattern.lookup_str == "django.views.static.serve":
+            groups["Files"].append({**row, "title": "Media file", "note": "File path"})
+        elif name.startswith("admin:"):
+            note = ADMIN_INPUTS.get(pattern.name)
+            if note:
+                row["url"] = None
+            elif not url:
+                note = "Object ID" if pattern.pattern.converters else "Pattern"
+            groups["Django admin"].append({**row, "title": _admin_title(pattern), "note": note})
+        else:
+            # Newly registered routes remain discoverable before they get friendly labels.
+            title = capfirst((name or pattern.lookup_str).replace("_", " "))
+            groups["Other"].append({**row, "title": title})
+
+    for title, rows in pages.items():
+        order = list(PAGE_GROUPS[title])
+        rows.sort(key=lambda row: order.index(row["name"]))
+    return {"pages": pages, "groups": groups, "screens": BRIDGE_SCREENS}
