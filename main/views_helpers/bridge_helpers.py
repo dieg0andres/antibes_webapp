@@ -18,7 +18,7 @@ RETRY_SECONDS = 15 * 60
 
 
 def _houston_temperature() -> int | None:
-    """Use the Mortgage weather cache, including on Macs without the Pi's cron job."""
+    """Use the cached Houston reading or fetch it when no weather job has run."""
     weather = cache.get(settings.WEATHER_CACHE_KEY)
     if weather is None:
         try:
@@ -56,7 +56,7 @@ def get_bridge_snapshot(today: date) -> BridgeSnapshot | None:
         return snapshot
 
 
-def build_bridge_dashboard() -> dict:
+def build_balance_context() -> dict:
     now = timezone.localtime()
     today = now.date()
     snapshot = get_bridge_snapshot(today)

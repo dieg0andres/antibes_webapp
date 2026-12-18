@@ -2,13 +2,10 @@ import json
 from django.conf import settings
 from django.shortcuts import render
 from django.http import JsonResponse
-from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_http_methods, require_safe
+from django.views.decorators.http import require_http_methods
 
 from main.views_helpers.todoist_helpers import build_dashboard, pull_old_tasks_to_today
-from main.views_helpers.pay_mortgage_helpers import build_mortgage_dashboard
-from main.views_helpers.bridge_helpers import build_bridge_dashboard
 from main.views_helpers.giotube_helpers import build_giotube_playlist
 from main.views_helpers.personal_finance_dashboard_helpers import (
     build_personal_finance_dashboard_context,
@@ -70,16 +67,6 @@ def todoist(request):
 
     dashboard_data = build_dashboard()
     return render(request, 'main/todoist.html', {'dashboard_data': dashboard_data})
-
-def pay_mortgage(request):
-    dashboard_data = build_mortgage_dashboard()
-    return render(request, 'main/pay_mortgage.html', {'dashboard_data': dashboard_data})
-
-
-@never_cache
-@require_safe
-def bridge(request):
-    return render(request, "main/bridge.html", build_bridge_dashboard())
 
 
 def giotube(request):

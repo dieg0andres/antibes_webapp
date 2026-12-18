@@ -1,11 +1,10 @@
 # Enhanced Bridge
 
 Open [Enhanced Bridge](http://127.0.0.1:8000/bridge/enhanced/) on the Mac running Django.
-The new routes accept loopback requests by default. Setting `BRIDGE_DISPLAY_HOST`
+The routes accept loopback requests by default. Setting `BRIDGE_DISPLAY_HOST`
 to a public hostname enables the dashboard, balances, watchlist and photo previews
-there without a login. The opening screen uses the same
-template, data, refresh logic and styles as [Bridge](http://127.0.0.1:8000/bridge/).
-Only the enhanced copy permits embedding on the same origin.
+there without a login. The dashboard opens on the balance and annual plan.
+It embeds that screen from `/bridge/enhanced/balance/` on the same origin.
 
 Tap either side of the screen to switch features. Tap near the top center for
 the previous view and the bottom center for the next. The four arrow keys do the
@@ -38,6 +37,7 @@ Git-ignored `data_store/bridge_remote/` directory. No database setup is needed.
 
 | Feature | Available views |
 | --- | --- |
+| [Bridge](http://127.0.0.1:8000/bridge/enhanced/#bridge) | Current balance, annual plan and progress, Houston time and temperature |
 | [Photos](http://127.0.0.1:8000/bridge/enhanced/#photos) | One photo every three minutes, with hourly memories on matching dates |
 | [Clock](http://127.0.0.1:8000/bridge/enhanced/#clock) | 21 faces, including analog, digital, illustrated and word clocks |
 | [World Clocks](http://127.0.0.1:8000/bridge/enhanced/#world) | Digital with landmarks, analog dials, time differences from Houston |
@@ -58,6 +58,27 @@ restore its views, including the current photo and ticker if still available.
 The three-minute rotation starts again after a reload or a manual change.
 Updated scripts and styles get new URLs automatically on the next page load.
 An older tab that predates automatic refresh needs one manual reload to start.
+
+## Balance and plan
+
+The balance screen uses the personal finance spreadsheet and read-only service
+account. It finds the current Houston month in Bridge column A and divides the
+balance in column B by 1,000. It finds the current year in Retirement column A
+and reads the plan from column I, which is already in thousands. It calculates
+progress before rounding the amounts for display.
+
+The first request each Houston day refreshes the shared file cache. If Sheets
+is unavailable, the screen retries after 15 minutes. It dates any retained
+reading and never shows a previous month's balance as current. The header
+shows 24-hour Houston time and checks the OpenWeather cache every 30 minutes.
+It fetches the temperature directly if the cache is empty.
+
+To refresh the same cache even when the display is off, the optional
+`update_bridge` command can run at midnight on a host set to Chicago time.
+
+```cron
+0 0 * * * cd "$HOME/my_stuff/01_Projects/antibes_webapp" && .venv/bin/python manage.py update_bridge >> logs/update_bridge.log 2>&1
+```
 
 ## World Clocks
 
@@ -104,8 +125,8 @@ It does not transfer files from the Mac.
 ## Weather
 
 The forecast uses [Open-Meteo](https://open-meteo.com/en/docs) for Houston
-77082 and refreshes every 15 minutes while visible. The original balance
-screen retains its OpenWeather reading, so temperatures can differ.
+77082 and refreshes every 15 minutes while visible. The balance screen
+uses OpenWeather, so temperatures can differ.
 The precipitation percentage is the highest forecast chance for that day.
 On Wednesday the short forecast ends on Friday. Thursday through Saturday
 the weekend is already covered by today and the short forecast. On Sunday

@@ -51,11 +51,6 @@ OWM_API_KEY = env('OWM_API_KEY')
 WEATHER_CACHE_KEY = env('WEATHER_CACHE_KEY')
 WEATHER_CACHE_TTL = env('WEATHER_CACHE_TTL')
 
-LLM_API_URL = env('LLM_API_URL')
-LLM_MODEL = env('LLM_MODEL')
-MOTIVATION_CACHE_KEY = env('MOTIVATION_CACHE_KEY')
-MOTIVATION_CACHE_TTL = env('MOTIVATION_CACHE_TTL')
-
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
