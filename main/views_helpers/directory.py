@@ -18,6 +18,7 @@ PAGE_GROUPS = {
         "personal_finance_dashboard_ui": "Personal finance",
     },
     "Apps & games": {
+        "fleet": "Fleet",
         "mytodoist_dashboard": "mytodoist",
         "giotube": "GioTube",
         "tag2_0": "Tag 2.0",
@@ -29,6 +30,7 @@ BRIDGE_SCREENS = {
     "calendar": "Calendar", "weather": "Weather", "stocks": "Stocks",
 }
 DATA = {
+    "fleet_data": "Fleet health and usage",
     "bridge_photos": "Bridge photos",
     "bridge_weather": "Bridge weather",
     "bridge_stocks": "Bridge stocks",
@@ -37,6 +39,7 @@ DATA = {
     "tag2_0_leaderboard": "Tag 2.0 leaderboard",
 }
 ACTION_LABELS = {
+    "fleet_report": "Fleet machine report",
     "bridge_remote_start": "Start pairing",
     "bridge_remote_cancel": "Cancel pairing code",
     "bridge_remote_pair": "Pair remote",

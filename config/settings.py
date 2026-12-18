@@ -102,7 +102,18 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'main',
+    'fleet',
 ]
+
+FLEET_CONFIG = BASE_DIR / 'secret_store' / 'fleet.json'
+# Agents can only submit to an explicitly configured private HTTPS host or local development.
+FLEET_REPORT_HOST = env("FLEET_REPORT_HOST", default="").strip().lower()
+if FLEET_REPORT_HOST:
+    domain, port = split_domain_port(FLEET_REPORT_HOST)
+    if (domain != FLEET_REPORT_HOST or not domain.endswith(".ts.net")
+            or domain.startswith(".") or domain == BRIDGE_DISPLAY_HOST):
+        raise ImproperlyConfigured("FLEET_REPORT_HOST must be an exact Tailscale DNS name.")
+    ALLOWED_HOSTS.append(domain)
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -113,6 +124,8 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+if FLEET_REPORT_HOST:
+    MIDDLEWARE.insert(0, "fleet.access.receiver_only")
 
 ROOT_URLCONF = 'config.urls'
 
