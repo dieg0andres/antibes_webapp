@@ -37,7 +37,6 @@ SQLITE_PATH=$PWD/db.sqlite3
 DJANGO_DEBUG=True
 DJANGO_SECRET_KEY=$(.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')
 LOCAL_APP_DIRECTORY=True
-TODOIST_TOKEN=
 OWM_API_KEY=
 WEATHER_CACHE_KEY=weather
 WEATHER_CACHE_TTL=1800

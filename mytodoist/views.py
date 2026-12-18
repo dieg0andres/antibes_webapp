@@ -1,0 +1,159 @@
+"""Private HTML and same-origin, CSRF-checked edits for one personal task list."""
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import F, ProtectedError
+from django.http import JsonResponse
+from django.shortcuts import render
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods
+
+from main.private_access import private_view
+from .forms import FilterForm, LabelForm, ProjectForm, ScheduleForm, TaskForm
+from .models import COLORS, DATE_FILTERS, ICONS, Label, Project, SavedFilter, Task
+from .recurrence import next_due
+
+
+FORMS = {"task": TaskForm, "project": ProjectForm, "filter": FilterForm, "label": LabelForm}
+
+
+@transaction.atomic
+def snapshot():
+    # Only a single person's workspace. Return fresh counts and relationships
+    # together, even after deleting a label or moving tasks back to Inbox.
+    labels = {}
+    for task_id, label_id in Task.labels.through.objects.values_list("task_id", "label_id"):
+        labels.setdefault(task_id, []).append(label_id)
+    return {
+        "projects": list(Project.objects.order_by("id").values()),
+        "labels": list(Label.objects.order_by("id").values()),
+        "filters": list(SavedFilter.objects.order_by("id").values()),
+        "tasks": [
+            {**row, "labels": labels.get(row["id"], [])}
+            for row in Task.objects.order_by("id").values()
+        ],
+    }
+
+
+class StaleEdit(Exception):
+    pass
+
+
+def reserve(model, pk, revision, **changes):
+    if not all(s.isdecimal() and len(s) <= 19 and 0 < int(s) < 2**63 for s in (pk, revision)):
+        raise ValidationError("Invalid item or revision.")
+    # Check and reserve each revision in a single SQL statement. The caller's
+    # transaction rolls back the whole selection if even one item is stale.
+    updated = model.objects.filter(pk=pk, revision=revision).update(revision=F("revision") + 1, **changes)
+    if not updated:
+        raise StaleEdit
+
+
+def complete(task, today):
+    if task.recurrence and not task.completed:
+        task.due = next_due(task, today)
+        task.save(update_fields=["due"])
+    else:
+        task.completed = True
+        task.save(update_fields=["completed"])
+
+
+def pull_old_tasks_to_today():
+    today = timezone.localdate()
+    return Task.objects.filter(completed=False, due__lt=today).update(
+        due=today, revision=F("revision") + 1,
+    )
+
+
+def edit_selected_tasks(data):
+    selected = data.getlist("selected")
+    if not selected:
+        raise ValidationError("Select at least one task.")
+    field = data.get("field")
+    if field == "complete":
+        changes = {}
+        today = timezone.localdate()
+    elif field in {"due", "project", "priority"} and field in data:
+        value = TaskForm.base_fields[field].clean(data[field])
+        changes = {field: value}
+        if field == "due" and value is None:
+            changes.update(time=None, recurrence="", repeat_anchor=None)
+    else:
+        raise ValidationError("Choose a valid task action.")
+    for token in selected:
+        pk, _, revision = token.partition(":")
+        reserve(Task, pk, revision, **changes)
+        if field == "complete":
+            complete(Task.objects.get(pk=pk), today)
+
+
+@transaction.atomic
+def edit(data):
+    kind, action = data.get("kind"), data.get("action")
+    if kind == "task" and action == "batch":
+        return edit_selected_tasks(data)
+    form_class = FORMS.get(kind)
+    if not form_class:
+        raise ValidationError("Unknown item type.")
+    item = None
+    if data.get("id"):
+        model = form_class._meta.model
+        pk, revision = data["id"], data.get("revision", "")
+        reserve(model, pk, revision)
+        item = model.objects.get(pk=pk)
+    elif action != "save":
+        raise ValidationError("Choose an item first.")
+
+    if action == "save" or (kind == "task" and action == "schedule"):
+        if action == "schedule":
+            form_class = ScheduleForm
+        form = form_class(data, instance=item)
+        if not form.is_valid():
+            raise ValidationError([str(error) for errors in form.errors.values() for error in errors])
+        return form.save().pk
+    if action == "delete":
+        item.delete()
+        return None
+    if kind == "task" and action == "complete":
+        complete(item, timezone.localdate())
+    elif kind == "task" and action == "reopen":
+        item.completed = False
+        item.save(update_fields=["completed"])
+    elif kind != "task" and action in ("favorite", "unfavorite"):
+        item.favorite = action == "favorite"
+        item.save(update_fields=["favorite"])
+    else:
+        raise ValidationError("Unknown action.")
+    return item.pk
+
+
+def workspace_context(data):
+    return {
+        "data": data,
+        "options": {
+            "colors": COLORS, "icons": ICONS, "dates": DATE_FILTERS, "zone": settings.TIME_ZONE,
+        },
+        "can_lock": bool(settings.PRIVATE_PASSWORD_HASH),
+    }
+
+
+@require_http_methods(["GET", "HEAD", "POST"])
+@private_view
+def workspace(request):
+    if request.method == "POST":
+        try:
+            item_id = edit(request.POST)
+        except StaleEdit:
+            return JsonResponse({"error": "This item changed. Reload the page before editing it."}, status=409)
+        except ProtectedError:
+            return JsonResponse({"error": "A saved filter uses this item. Update the filter first."}, status=409)
+        except IntegrityError:
+            return JsonResponse({"error": "The item conflicts with another change. Reload and try again."}, status=409)
+        except ValidationError as exc:
+            return JsonResponse({"error": " ".join(exc.messages)}, status=400)
+        return JsonResponse({"id": item_id, "data": snapshot()})
+
+    if request.headers.get("Accept") == "application/json":
+        return JsonResponse({"data": snapshot()})
+    return render(request, "mytodoist/workspace.html", workspace_context(snapshot()))

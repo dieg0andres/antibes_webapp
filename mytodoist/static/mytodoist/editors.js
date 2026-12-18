@@ -1,0 +1,141 @@
+import {esc, icon, options, titleCase, tool} from "./ui.js";
+import {dateChoices} from "./tasks.js";
+
+const names = items => items.map(i => [i.id, i.name]);
+export const priorities = [1, 2, 3, 4].map(n => [n, "Priority " + n]);
+const close = tool("cancel", "close", "Close");
+
+export function quickDates(today) {
+    const choices = Object.entries(dateChoices(today));
+    return `<div class="quick-dates">${choices.map(([label, day]) =>
+        `<button type="button" data-action="pick-day" data-date="${day}">${label}</button>`
+    ).join("")}</div>`;
+}
+
+function dateControls(task, today) {
+    return `${quickDates(today)}
+    <div class="two">
+        <label>Pick a date<input name="due" type="date" min="0001-01-01" max="9999-12-31" value="${esc(task.due)}"></label>
+        <label>Time<input name="time" type="time" value="${esc(task.time?.slice(0, 5))}"></label>
+    </div>
+    <label>Repeat<input name="recurrence" list="repeat-rules" placeholder="Doesn’t repeat" autocomplete="off"
+        maxlength="120" value="${esc(task.recurrence)}"></label>
+    <datalist id="repeat-rules">
+        ${["every day", "every weekday", "every Monday", "every Monday and Thursday", "every week",
+            "every 2 weeks", "every month", "every month on the 15th", "every year"].map(v => `<option value="${v}"></option>`).join("")}
+    </datalist>`;
+}
+
+function taskEditor(task, data, today, phone) {
+    const selected = data.labels.filter(l => task.labels.includes(l.id));
+    const name = phone && task.id
+        ? `<textarea name="title" aria-label="Task name" placeholder="Task name" autofocus required
+                maxlength="500" rows="1">${esc(task.title)}</textarea>`
+        : `<input name="title" aria-label="Task name" placeholder="Task name" autofocus required maxlength="500"
+                ${task.id ? "" : 'role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions" autocomplete="off"'}
+                value="${esc(task.title)}">`;
+    return `<h2 class="sr" id="editor-title">${task.id ? "Edit" : "Add"} task</h2>
+        <div class="task-entry">
+            <div class="task-name">
+                <div class="title-input">
+                    <div class="title-highlights" aria-hidden="true"></div>
+                    ${name}
+                </div>
+                ${close}
+            </div>
+            ${task.id ? "" : `<div id="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
+                <div class="detected" aria-live="polite" hidden></div>`}
+        </div>
+        <textarea name="description" aria-label="Description" placeholder="Description" maxlength="10000" rows="2">${esc(task.description)}</textarea>
+        ${dateControls(task, today)}
+        <div class="two">
+            <label>Project<select name="project">${options([["", "Inbox"], ...names(data.projects)], task.project_id)}</select></label>
+            <label>Priority<select name="priority">${options(priorities, task.priority)}</select></label>
+        </div>
+        <details class="label-picker">
+            <summary>${icon("label", 16)}<span id="selected-labels">${esc(selected.map(l => l.name).join(", ") || "Labels")}</span>${icon("down", 15)}</summary>
+            <input type="search" aria-label="Find a label" placeholder="Find or create a label" maxlength="80" id="find-label">
+            <div class="pick-list">
+            ${data.labels.map(l => `<label><input type="checkbox" value="${l.id}" name="labels"
+                ${task.labels.includes(l.id) ? "checked" : ""}><span class="tone ${esc(l.color)}">${icon("label", 16)}</span>
+                <span>${esc(l.name)}</span></label>`).join("")}
+            </div>
+            <button type="button" class="text-action" data-action="inline-label">${icon("plus", 16)} New label</button>
+        </details>`;
+}
+
+function filterFields(item, data, config) {
+    const projects = [["", "Any project"], ["inbox", "Inbox"], ...names(data.projects)];
+    return `<div class="two">
+        <label>Project<select name="project">${options(projects, item.inbox ? "inbox" : item.project_id)}</select></label>
+        <label>Label<select name="label">${options([["", "Any label"], ...names(data.labels)], item.label_id)}</select></label>
+        <label>Date<select name="date">${options([["", "Any date"], ...config.dates], item.date)}</select></label>
+        <label>Priority<select name="priority">${options([["", "Any priority"], ...priorities], item.priority)}</select></label>
+    </div>
+    <label>Contains<input name="keyword" maxlength="160" placeholder="Words in the name or description" value="${esc(item.keyword)}"></label>`;
+}
+
+function collectionEditor(item, data, config) {
+    const kind = item.kind;
+    return `<div class="dialog-heading"><h2 id="editor-title">${item.id ? "Edit" : "Add"} ${kind}</h2>${close}</div>
+        <label>Name<input name="name" maxlength="80" required autofocus value="${esc(item.name)}"></label>
+        ${kind === "filter" ? filterFields(item, data, config) : ""}
+        <fieldset><legend>Color</legend><div class="swatches">
+        ${config.colors.map(color => `<label class="tone ${color}" title="${titleCase(color)}">
+            <input type="radio" name="color" value="${color}" aria-label="${titleCase(color)}"
+                ${(item.color || "charcoal") === color ? "checked" : ""}>${icon("check", 16)}</label>`).join("")}
+        </div></fieldset>
+        ${kind === "project" ? `<fieldset><legend>Icon</legend><div class="icons">
+        ${config.icons.map(key => `<label title="${titleCase(key)}"><input type="radio" name="icon" aria-label="${titleCase(key)}"
+            value="${key}" ${(item.icon || "hash") === key ? "checked" : ""}>${icon(key)}</label>`).join("")}
+        </div></fieldset>` : ""}
+        <label class="check-line"><input type="checkbox" name="favorite" ${item.favorite ? "checked" : ""}>Add to favorites</label>`;
+}
+
+export function editorMarkup(item, action, data, config, today, phone = false) {
+    const kind = item.kind;
+    const removing = action === "delete";
+    let content;
+    if (removing) {
+        const detail = {
+            project: "Its tasks will move to Inbox.", label: "Its tasks will keep their other labels.",
+            filter: "The tasks in this filter will be kept.", task: "This removes the task permanently.",
+        };
+        content = `<div class="dialog-heading"><h2 id="editor-title">Delete ${kind}?</h2>${close}</div>
+            <p class="remove-copy">${esc(item.name ?? item.title)}</p><p>${detail[kind]}</p>`;
+    } else if (action === "schedule") {
+        content = `<div class="dialog-heading"><h2 id="editor-title">Schedule task</h2>${close}</div>
+            <p class="truncate">${esc(item.title)}</p>${dateControls(item, today)}`;
+    } else {
+        content = kind === "task" ? taskEditor(item, data, today, phone) : collectionEditor(item, data, config);
+    }
+    const canDelete = item.id && action === "save";
+    const submit = removing ? "Delete" : item.id ? "Save" : "Add " + kind;
+    return `<form id="edit-form">
+        <div class="form-body">${content}</div>
+        <div class="error" role="alert" hidden></div>
+        <footer>
+            ${canDelete ? tool("delete", "trash", "Delete " + kind, `data-key="${kind}/${item.id}"`) : ""}
+            <span class="spacer"></span><button type="button" class="secondary" data-action="cancel">Cancel</button>
+            <button type="submit" class="primary ${removing ? "danger" : ""}">${submit}</button>
+        </footer>
+    </form>`;
+}
+
+export function displayMarkup(display, data, upcoming) {
+    return `<div class="display-panel">
+        <div class="dialog-heading"><strong>Display</strong>
+            <button type="button" data-action="reset-display" class="text-action">Reset all</button></div>
+        <label>Completed tasks<input type="checkbox" name="completed" role="switch" ${display.completed ? "checked" : ""}></label>
+        <hr>
+        ${upcoming ? "" : `<label>Grouping<select name="group">${options([
+            ["none", "None"], ["project", "Project"], ["priority", "Priority"], ["date", "Date"]
+        ], display.group)}</select></label>`}
+        <label>Sorting<select name="sort">${options([
+            ["smart", "Smart"], ["priority", "Priority"], ["date", "Date"], ["name", "Name"], ["added", "Newest first"]
+        ], display.sort)}</select></label>
+        <hr>
+        <label>Priority<select name="priority">${options([["", "All"], ...priorities], display.priority)}</select></label>
+        <label>Label<select name="label_id">${options([["", "All"], ...names(data.labels)], display.label_id)}</select></label>
+    </div>`;
+}

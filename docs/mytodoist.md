@@ -1,0 +1,116 @@
+# mytodoist
+
+Open `/mytodoist/` to manage a single personal task list. The Antibes homepage
+password protects the page and every edit. The Mac preview uses the project's
+usual loopback-only access. See [Private pages](private_access.md).
+
+## Daily use
+
+- **Today** starts grouped by project. Overdue tasks appear first. Click a
+  task to edit it, its date to reschedule it, or its circle to complete it.
+  Choose **Undo** to reverse a completion. **Display** can show completed
+  tasks, change grouping and sorting, and narrow the list by priority or label.
+- **Upcoming** includes the next seven days and any later days with tasks.
+  Select a day to start there. **Today** resets the date strip.
+- **Inbox** holds tasks without a project. Deleting a project moves its
+  tasks to Inbox. Deleting a label keeps its tasks.
+- **Filters & Labels** lets you create a filter by combining project, label,
+  priority, relative date and text. All selected conditions must match.
+  Renaming a project or label preserves its saved filters. Update dependent
+  filters before deleting the project or label.
+- Use **…** on a project, filter or label to add it to Favorites or edit it.
+- The sun and moon switch at the top changes between light and dark mode.
+  Both pages remember the same preference in this browser.
+- Press **Q** to add a task or **⌘ K** or **/** to search. Search includes
+  descriptions and supports combinations such as `#work p1 @calls`.
+
+## Phone layout
+
+At 600 CSS pixels wide or less, use the tabs for **Today**, **Upcoming**,
+**Browse** and **Filters & Labels**. Browse contains Inbox, Favorites, My
+Projects, Dashboard and the Antibes menu. The magnifying glass opens Search. The
+floating **+** starts Quick Add, and a section's **+** uses its project,
+date or priority. Tap a task to read its full title. Swipe right to complete,
+swipe left to schedule, or hold a task to start selecting several tasks.
+
+The top-right list button opens Display. Under **…**, copy a link to the
+current view or choose **Select tasks**. Tap the rows to select, then
+schedule, move, set priority or complete the selection. If a selected task
+has changed since the page loaded, the app leaves the whole group unchanged.
+Copying a link doesn't grant access. A link to the loopback preview works
+only on the Mac running it.
+
+## Quick Add
+
+Type `Check printer tomorrow at 3pm #work @calls p2` in a new task name.
+If the project and label exist, the saved title is **Check printer**. The
+other words set the date, time, project, label and priority.
+
+- Type `#` for projects or `@` for labels. Choose with the mouse or use
+  the arrow keys and Tab or Enter. Space accepts an exact name. You can
+  use several labels. Plain project names stay in the title.
+- Dates use Chicago time. Try `today`, `tomorrow`, `Friday`, `in 2 weeks`,
+  `Jan 3`, `12/28` (month/day), or `2027-01-03`. A date without a year
+  uses its next occurrence. Times include `9am`, `3:30pm` and `15:30`.
+- Select the × on a recognized detail to keep those words in the title.
+  Changing a field manually replaces the corresponding shortcut.
+  Existing task names and descriptions are never parsed.
+
+## Scheduling and repeats
+
+Choose **Today**, **Tomorrow**, **This weekend**, **Next Monday**, **In one
+week** or a date on the calendar. This weekend means Saturday, or today
+if it is already Saturday or Sunday. Next Monday always means a later day.
+**No date** clears the date, time and repeat schedule. The same shortcuts
+work in Quick Add and when scheduling multiple tasks.
+
+Try `Review inventory every Monday at 8am #work p1`. The Repeat field also
+accepts `every day`, `every weekday`, `every Monday and Thursday`,
+`every week`, `every 2 weeks`, `every month`, `every month on the 15th` and
+`every year`. Clear Repeat to keep a single dated task.
+
+Completing a recurring task advances that task to the next occurrence
+after both today and its due date. Missed occurrences are skipped.
+Rescheduling changes only the current occurrence. The original cadence
+survives short months and leap years. Undo restores the previous due date
+unless the task has changed since completion.
+
+## Dashboard and refresh
+
+Open **Dashboard** from the sidebar or **Browse**. The dashboard shows
+open tasks for today and the next nine days. Select a total or cell to open
+the matching list by date, project and priority. Overdue and unscheduled
+tasks are separate. **Pull old tasks to today** moves all open overdue
+tasks to today after confirmation, preserving times and repeat schedules.
+
+Reloading the page reads SQLite. Returning to a tab or a restored page
+also reads fresh data from Django. A draft or a multi-selection defers the
+refresh until it is closed. A stale edit is rejected instead of overwriting
+a newer change. The visible dashboard also refreshes every five minutes.
+There is no background polling of the task list.
+
+## Data and release notes
+
+Django stores projects, tasks, labels and filters in the configured SQLite
+database. Both `/mytodoist/` and `/mytodoist/dashboard/` use the same
+database on the server running Antibes. The browser only stores display
+preferences. Neither page requires Todoist or a Todoist API token.
+
+The preview's one-time copy of open tasks lives in the worktree's ignored
+`db.sqlite3`. There is no ongoing sync. Preserve the mytodoist rows before
+removing a worktree with data that should be kept. Keep private fixtures out
+of Git. Do not replace the destination's whole database.
+
+A future release requires the `mytodoist` migrations and a separate transfer of
+any personal data to retain. The migrations create empty tables and add
+the recurrence fields. The standard
+Pi deployment does not run migrations or move private data.
+
+From the worktree root, run the local tests with
+
+```sh
+source .venv/bin/activate
+unset SQLITE_PATH
+python manage.py test
+node --experimental-default-type=module --test tests/mytodoist.test.mjs
+```

@@ -1,0 +1,594 @@
+import {dayInZone, defaultsFor, offset, relative} from "./tasks.js";
+import {esc, icon, titleCase} from "./ui.js";
+import {fixedViews, key, pageMarkup, projectRows, searchResults, sideMarkup, toolbarMarkup} from "./lists.js";
+import {displayMarkup, editorMarkup} from "./editors.js";
+import {enableQuickAdd} from "./quick-entry.js";
+import {firstDue} from "./quick-add.js";
+import {planView} from "./dashboard.js";
+import {taskGestures} from "./gestures.js";
+import {onReturn, refresher} from "./refresh.js";
+import {batchMarkup, dockMarkup, phoneToolbar, selectionTools, viewLink, viewMenu} from "./phone.js";
+
+const $ = selector => document.querySelector(selector);
+const api = $("#api");
+const dashboardPage = location.pathname === api.dataset.actionUrl;
+const menu = $("#menu");
+const editor = $("#editor");
+const search = $("#search");
+const toast = $("#toast");
+const dock = $("#dock");
+const config = JSON.parse($("#workspace-options").textContent);
+const folded = new Set();
+const mobile = matchMedia("(max-width: 800px)");
+const phone = matchMedia("(max-width: 600px)");
+let selection = null;
+let today = dayInZone(config.zone);
+let start = today;
+let data, view, display, editing, pending = false, timer;
+
+function loadData(raw) {
+    data = raw;
+    for (const kind of ["task", "project", "label", "filter"]) {
+        for (const item of data[kind + "s"]) item.kind = kind;
+    }
+}
+
+function find(id) {
+    const [kind, number] = id.split("/");
+    if (kind === "plan") return planView(id, data);
+    if (!number) return fixedViews.find(item => item.kind === kind);
+    if (["task", "project", "label", "filter"].includes(kind)) {
+        return data[kind + "s"].find(item => item.id === Number(number));
+    }
+}
+
+function defaultDisplay() {
+    return {completed: false, sort: view.kind === "plan" ? "date" : "smart",
+        group: view.kind === "today" ? "project" : "none",
+        priority: "", label_id: ""};
+}
+
+function displayKey() {
+    return "mytodoist.display." + key(view);
+}
+
+function applyTheme(dark) {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    $(".theme-switch")?.setAttribute("aria-checked", String(dark));
+}
+
+window.addEventListener("storage", event => {
+    if (event.key === "mytodoist.theme") applyTheme(event.newValue === "dark");
+});
+
+function drawPage() {
+    document.title = view.name + " · mytodoist";
+    dock.hidden = !phone.matches;
+    document.body.classList.toggle("selecting", Boolean(selection));
+    $("#page").innerHTML = pageMarkup({data, view, today, start, display, phone: phone.matches, selection});
+    if (selection) {
+        const tools = selectionTools(selection.size, $("#page").querySelectorAll(".pick-task").length);
+        $("#toolbar").innerHTML = tools.header;
+        dock.innerHTML = tools.dock;
+        return;
+    }
+    $("#toolbar").innerHTML = phone.matches ? phoneToolbar(view, display) : toolbarMarkup(view, display);
+    applyTheme(document.documentElement.dataset.theme === "dark");
+    dock.innerHTML = phone.matches ? dockMarkup(view, today) : "";
+}
+
+function drawSide() {
+    $("#sidebar").innerHTML = sideMarkup(data, view, today, folded);
+    $("#sidebar").inert = mobile.matches && !document.body.classList.contains("drawer");
+}
+
+function redraw() {
+    view = find(key(view)) || find("today");
+    if (display.label_id && !find("label/" + display.label_id)) display.label_id = "";
+    drawSide();
+    drawPage();
+}
+
+function closeSidebar() {
+    document.body.classList.remove("drawer");
+    $("#sidebar").inert = mobile.matches;
+}
+
+function navigate() {
+    selection = null;
+    menu.hidePopover();
+    if (editor.open) editor.close();
+    if (search.open) search.close();
+    closeSidebar();
+    view = find(dashboardPage ? "dashboard" : location.hash.slice(1));
+    if (!view || view.kind === "task") view = find("today");
+    start = today;
+    display = defaultDisplay();
+    try {
+        if (view.kind !== "plan") Object.assign(display, JSON.parse(localStorage.getItem(displayKey())));
+    } catch { /* The app also works with browser storage disabled. */ }
+    redraw();
+    window.scrollTo(0, 0);
+    updates.resume();
+}
+
+function updateDisplay() {
+    try {
+        if (view.kind !== "plan") localStorage.setItem(displayKey(), JSON.stringify(display));
+    } catch { /* Session only. */ }
+    drawPage();
+}
+
+function notify(message, undo = null) {
+    clearTimeout(timer);
+    toast.textContent = message;
+    if (undo) {
+        const button = document.createElement("button");
+        button.textContent = "Undo";
+        button.onclick = () => { toast.hidden = true; undo(); };
+        toast.append(button);
+    }
+    toast.hidden = false;
+    timer = setTimeout(() => { toast.hidden = true; }, 5000);
+}
+
+function report(message) {
+    const error = $("#editor .error");
+    if (editor.open && error) {
+        error.textContent = message;
+        error.hidden = false;
+    } else notify(message);
+}
+
+const updates = refresher({
+    blocked: () => pending || editor.open || Boolean(selection),
+    async read() {
+        const response = await fetch(api.action, {headers: {Accept: "application/json"}, cache: "no-store"});
+        if (response.status === 403) throw new Error("locked");
+        if (!response.ok) throw new Error();
+        if (!response.headers.get("content-type")?.includes("application/json")) {
+            throw new Error("locked");
+        }
+        return (await response.json()).data;
+    },
+    apply(snapshot) {
+        checkDay();
+        const projectSearch = $("#find-project");
+        const query = projectSearch?.value;
+        const focused = projectSearch && document.activeElement === projectSearch;
+        menu.hidePopover();
+        loadData(snapshot);
+        redraw();
+        if (search.open) updateSearch();
+        if (projectSearch && $("#find-project")) {
+            $("#find-project").value = query;
+            $("#project-list").innerHTML = projectRows(data, today, query);
+            if (focused) $("#find-project").focus({preventScroll: true});
+        }
+    },
+    failed(error) {
+        notify(error.message === "locked" ? "Unlock Antibes again to refresh." :
+            "Couldn’t refresh. Showing the last loaded tasks.");
+    },
+});
+
+async function change(item, action, form = new FormData()) {
+    if (pending) return;
+    pending = true;
+    updates.invalidate();
+    document.body.setAttribute("aria-busy", "true");
+    form.set("kind", item.kind);
+    form.set("action", action);
+    if (item.id) {
+        form.set("id", item.id);
+        form.set("revision", item.revision);
+    }
+    try {
+        const url = action === "pull_old_tasks_to_today" ? api.dataset.actionUrl : api.action;
+        const response = await fetch(url, {
+            method: "POST", body: form, headers: {"X-CSRFToken": api.elements.csrfmiddlewaretoken.value},
+        });
+        if (response.status === 403) throw new Error("Unlock Antibes again, then reload this page.");
+        if (!response.headers.get("content-type")?.includes("application/json")) {
+            throw new Error("Couldn’t save. Reload to check your tasks.");
+        }
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || result.message);
+        loadData(result.data);
+        redraw();
+        return result;
+    } catch (error) {
+        report(error.message);
+    } finally {
+        pending = false;
+        document.body.removeAttribute("aria-busy");
+        updates.resume();
+    }
+}
+
+async function check(item) {
+    if (!item) return;
+    const action = item.completed ? "reopen" : "complete";
+    if (!await change(item, action)) return;
+    // Bind Undo to our own write, even if a newer version arrives from another tab.
+    const saved = {...item, revision: item.revision + 1};
+    if (item.recurrence && !item.completed) {
+        const next = find(key(item));
+        notify(next ? "Next due " + relative(next.due, today) : "Task completed", async () => {
+            const values = new FormData();
+            values.set("due", item.due);
+            values.set("time", item.time || "");
+            values.set("recurrence", item.recurrence);
+            if (await change(saved, "schedule", values)) notify("Previous date restored");
+        });
+    } else {
+        notify(item.completed ? "Task reopened" : "Task completed", async () => {
+            if (await change(saved, item.completed ? "complete" : "reopen")) notify("Undone");
+        });
+    }
+}
+
+function showMenu(anchor, html) {
+    menu.innerHTML = html;
+    menu.showPopover();
+    const box = anchor.getBoundingClientRect();
+    const width = menu.offsetWidth, height = menu.offsetHeight;
+    const x = anchor.closest("#sidebar") ? box.left : box.right - width;
+    const y = box.bottom + height + 12 > innerHeight ? box.top - height - 5 : box.bottom + 5;
+    menu.style.left = Math.max(8, Math.min(x, innerWidth - width - 8)) + "px";
+    menu.style.top = Math.max(8, y) + "px";
+}
+
+function itemActions(item) {
+    const row = (action, symbol, name) => `<button type="button" class="menu-row ${action === "delete" ? "red" : ""}"
+        data-key="${key(item)}" data-action="${action}">${icon(symbol, 17)}${name}</button>`;
+    const other = item.kind === "task" ? row("schedule", "calendar", "Schedule") :
+        row("favorite", "heart", item.favorite ? "Remove from favorites" : "Add to favorites");
+    return row("edit", "edit", "Edit " + item.kind) + other + "<hr>" +
+        row("delete", "trash", "Delete " + item.kind);
+}
+
+async function copyView() {
+    const url = dashboardPage ? new URL(api.dataset.actionUrl, location.href).href : viewLink(api.action, view);
+    try {
+        await navigator.clipboard.writeText(url);
+        notify("Link copied");
+    } catch {
+        // Some webviews and non-HTTPS previews restrict clipboard access.
+        const dialog = $("#copy-link");
+        const input = dialog.querySelector("input");
+        input.value = url;
+        dialog.showModal();
+        input.select();
+    }
+}
+
+function selectTasks(ids) {
+    selection = ids ? new Set(ids) : null;
+    drawPage();
+    if (!selection) updates.resume();
+}
+
+function editSelection(field) {
+    if (!selection?.size || pending) return;
+    editing = {item: {kind: "task"}, action: "batch", ids: [...selection]};
+    editor.className = "";
+    editor.innerHTML = batchMarkup(field, selection.size, data, today);
+    editor.showModal();
+}
+
+function openEditor(item, action = "save") {
+    if (pending) return;
+    closeSidebar();
+    if (search.open) search.close();
+    menu.hidePopover();
+    editing = {item, action};
+    editor.innerHTML = editorMarkup(item, action, data, config, today, phone.matches);
+    if (item.kind === "task" && !item.id && action === "save") {
+        editing.quickTitle = enableQuickAdd($("#edit-form"), () => data, () => today, selectLabels);
+    }
+    editor.className = action === "save" && item.kind === "task" ? "task-editor" : "";
+    if (!editor.open) editor.showModal();
+    const title = editor.querySelector('textarea[name="title"]');
+    if (title) {
+        const fit = () => {
+            title.style.height = "auto";
+            title.style.height = title.scrollHeight + "px";
+        };
+        fit();
+        title.addEventListener("input", fit);
+    }
+    editor.querySelector("[autofocus]")?.focus();
+}
+
+function selectLabels() {
+    const selected = [...editor.querySelectorAll('input[name="labels"]:checked')];
+    $("#selected-labels").textContent = selected.map(box => find("label/" + box.value)?.name).filter(Boolean).join(", ") || "Labels";
+}
+
+async function newLabel() {
+    const input = $("#find-label");
+    const name = input.value.trim();
+    if (!name) {
+        input.placeholder = "Type a new label name";
+        input.focus();
+        return;
+    }
+    const values = new FormData();
+    values.set("name", name);
+    values.set("color", "charcoal");
+    const result = await change({kind: "label"}, "save", values);
+    if (!result) return;
+    $(".pick-list").insertAdjacentHTML("beforeend", `<label><input type="checkbox" checked name="labels"
+        value="${result.id}">${icon("label", 16)}<span>${esc(name)}</span></label>`);
+    $("#editor .error").hidden = true;
+    input.value = "";
+    input.dispatchEvent(new Event("input", {bubbles:true}));
+    $(".pick-list label:last-child input").dispatchEvent(new Event("change", {bubbles:true}));
+}
+
+async function submitEditor(event) {
+    event.preventDefault();
+    const {item, action} = editing;
+    const values = new FormData(event.target);
+    if (action === "batch") {
+        for (const id of editing.ids) values.append("selected", id + ":" + find("task/" + id).revision);
+    }
+    if (editing.quickTitle) values.set("title", editing.quickTitle());
+    if (item.kind === "filter" && values.get("project") === "inbox") {
+        values.set("inbox", "on");
+        values.delete("project");
+    }
+    const result = await change(item, action, values);
+    if (!result) return;
+    editor.close();
+    if (action === "batch") {
+        selectTasks(null);
+        notify(editing.ids.length === 1 ? "Task updated" : editing.ids.length + " tasks updated");
+        return;
+    }
+    const name = titleCase(item.kind);
+    if (action === "delete") {
+        if (key(item) === location.hash.slice(1)) {
+            location.hash = item.kind === "project" ? "projects" : "organize";
+        }
+        notify(name + " deleted");
+    } else if (!item.id && item.kind !== "task") {
+        location.href = viewLink(api.action, {kind: item.kind, id: result.id});
+    } else notify(name + (item.id ? " updated" : " added"));
+}
+
+function showSearch() {
+    closeSidebar();
+    menu.hidePopover();
+    search.innerHTML = `<div class="query">${icon("search", 20)}
+        <input type="search" id="query" placeholder="${phone.matches ? "Search mytodoist" : "Search tasks, projects, filters and labels"}" aria-label="Search tasks" autofocus>
+        <kbd>esc</kbd><button class="tool close-search" aria-label="Close search" data-action="close-search">${icon("close", 20)}</button>
+        </div><div id="results"></div>`;
+    updateSearch();
+    search.showModal();
+}
+
+function updateSearch() {
+    $("#results").innerHTML = searchResults(data, $("#query").value, today, phone.matches);
+    $("#results").scrollTop = 0;
+    $("#results .result")?.classList.add("highlight");
+}
+
+function jump(day) {
+    if (!day) return;
+    selection = null;
+    start = day < today ? today : day;
+    drawPage();
+    window.scrollTo(0, 0);
+}
+
+document.addEventListener("click", async event => {
+    const link = event.target.closest("a");
+    if (link) {
+        if (link.matches(".skip")) {
+            event.preventDefault();
+            $("#content").focus();
+        } else if (link.hash) {
+            if (search.open) search.close();
+            closeSidebar();
+            if (link.hash === location.hash) navigate();
+        }
+        return;
+    }
+    const button = event.target.closest("[data-action]");
+    if (!button) return;
+    const {action, kind, group, date, priority, project} = button.dataset;
+    const item = button.dataset.key ? find(button.dataset.key) : null;
+    if (button.closest("#menu")) menu.hidePopover();
+    switch (action) {
+        case "theme":
+            applyTheme(document.documentElement.dataset.theme !== "dark");
+            try { localStorage.setItem("mytodoist.theme", document.documentElement.dataset.theme); } catch { /* Session only. */ }
+            break;
+        case "pull-today": {
+            if (!confirm("Move all open overdue tasks to today? Their times and repeat schedules will stay the same.")) break;
+            const result = await change({kind: "dashboard"}, "pull_old_tasks_to_today");
+            if (result) notify(`Moved ${result.updated} ${result.updated === 1 ? "task" : "tasks"} to today`);
+            break;
+        }
+        case "sidebar":
+            if (mobile.matches) {
+                $("#sidebar").inert = !document.body.classList.toggle("drawer");
+            } else document.body.classList.toggle("collapsed");
+            break;
+        case "account": showMenu(button, $("#account").innerHTML); break;
+        case "fold":
+            if (folded.has(group)) folded.delete(group);
+            else folded.add(group);
+            drawSide();
+            break;
+        case "search": showSearch(); break;
+        case "close-search": search.close(); break;
+        case "more": showMenu(button, itemActions(item)); break;
+        case "view-menu":
+            showMenu(button, viewMenu(view, Boolean($("#page .task")), view.id ? itemActions(view) : ""));
+            break;
+        case "copy-view": await copyView(); break;
+        case "select-tasks": selectTasks([]); break;
+        case "end-selection": selectTasks(null); break;
+        case "pick-task":
+            if (selection.has(item.id)) selection.delete(item.id);
+            else selection.add(item.id);
+            drawPage();
+            $("#page").querySelector(`.pick-task[data-key="${key(item)}"]`).focus({preventScroll:true});
+            break;
+        case "select-all": {
+            const rows = [...$("#page").querySelectorAll(".pick-task")];
+            selectTasks(selection.size === rows.length ? [] : rows.map(row => find(row.dataset.key).id));
+            break;
+        }
+        case "batch": editSelection(button.dataset.field); break;
+        case "display": showMenu(button, displayMarkup(display, data, view.kind === "upcoming")); break;
+        case "reset-display": display = defaultDisplay(); updateDisplay(); break;
+        case "favorite":
+            if (await change(item, item.favorite ? "unfavorite" : "favorite")) {
+                notify(item.favorite ? "Removed from favorites" : "Added to favorites");
+            }
+            break;
+        case "check": await check(item); break;
+        case "add": {
+            const task = {kind: "task", ...defaultsFor(view, today)};
+            if (view.kind === "upcoming" && phone.matches) task.due = start;
+            if (date !== undefined) task.due = date;
+            if (project !== undefined) task.project_id = Number(project) || null;
+            if (priority) task.priority = Number(priority);
+            openEditor(task);
+            break;
+        }
+        case "create": openEditor({kind}); break;
+        case "edit": openEditor(item); break;
+        case "schedule": case "delete": openEditor(item, action); break;
+        case "cancel": editor.close(); break;
+        case "inline-label": await newLabel(); break;
+        case "pick-day":
+            editor.querySelector("[name=due]").value = date;
+            editor.querySelector("[name=due]").dispatchEvent(new Event("change", {bubbles:true}));
+            break;
+        case "jump": jump(date); break;
+        case "previous": jump(offset(start, -7)); break;
+        case "next": jump(offset(start, 7)); break;
+    }
+});
+
+menu.addEventListener("change", ({target}) => {
+    if (!target.closest(".display-panel")) return;
+    const {name, value} = target;
+    if (name === "completed") display.completed = target.checked;
+    else if (["label_id", "priority"].includes(name)) display[name] = Number(value) || "";
+    else display[name] = value;
+    updateDisplay();
+});
+
+editor.addEventListener("submit", submitEditor);
+editor.addEventListener("close", () => updates.resume());
+editor.addEventListener("change", ({target}) => {
+    if (target.name === "labels") selectLabels();
+    const time = editor.querySelector("[name=time]");
+    if (target.name === "due" && !target.value && time) {
+        time.value = "";
+        editor.querySelector("[name=recurrence]").value = "";
+    }
+    if (target.name === "recurrence" && target.value && !editing.quickTitle && target.value !== editing.item.recurrence) {
+        const due = editor.querySelector("[name=due]");
+        due.value = firstDue(target.value, due.value || today);
+    }
+});
+
+document.addEventListener("change", ({target}) => {
+    if (target.id === "jump") jump(target.value);
+});
+
+document.addEventListener("input", ({target}) => {
+    if (target.id === "query") updateSearch();
+    if (target.id === "find-project") $("#project-list").innerHTML = projectRows(data, today, target.value);
+    if (target.id === "find-label") {
+        for (const label of editor.querySelectorAll(".pick-list label")) {
+            label.hidden = !label.textContent.toLowerCase().includes(target.value.trim().toLowerCase());
+        }
+    }
+});
+
+search.addEventListener("keydown", event => {
+    if (!["ArrowDown", "ArrowUp", "Enter"].includes(event.key) || event.target.id !== "query") return;
+    event.preventDefault();
+    const rows = [...search.querySelectorAll(".result")];
+    if (!rows.length) return;
+    const current = rows.findIndex(row => row.classList.contains("highlight"));
+    if (event.key === "Enter") return rows[current]?.click();
+    rows[current]?.classList.remove("highlight");
+    const next = rows[(current + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length];
+    next.classList.add("highlight");
+    next.scrollIntoView({block: "nearest"});
+});
+
+document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !editor.open && !search.open) closeSidebar();
+    if (document.querySelector("dialog[open]")) {
+        if (event.target.id === "find-label" && event.key === "Enter") event.preventDefault();
+        return;
+    }
+    if (selection) {
+        if (event.key === "Escape") selectTasks(null);
+        return;
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        showSearch();
+    } else if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.target.matches("input, textarea, select")) {
+        if (event.key === "q") {
+            event.preventDefault();
+            openEditor({kind:"task", ...defaultsFor(view, today)});
+        }
+        if (event.key === "/") {
+            event.preventDefault();
+            showSearch();
+        }
+    }
+});
+
+for (const dialog of [search, editor, $("#copy-link")]) {
+    dialog.addEventListener("click", event => {
+        if (event.target !== dialog || pending) return;
+        const rect = dialog.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+    });
+}
+
+function checkDay() {
+    const now = dayInZone(config.zone);
+    if (today === now || selection || editor.open) return;
+    if (start <= now) start = now;
+    selection = null;
+    today = now;
+    redraw();
+}
+
+window.addEventListener("hashchange", navigate);
+onReturn(updates.refresh);
+if (dashboardPage) {
+    window.setInterval(() => { if (!document.hidden) updates.refresh(); }, 5 * 60 * 1000);
+}
+taskGestures($("#page"), () => phone.matches && !pending && !selection && !editor.open, (action, id) => {
+    const task = find(id);
+    if (!task) return;
+    if (action === "check") check(task);
+    else if (action === "select") selectTasks([task.id]);
+    else openEditor(task, "schedule");
+});
+mobile.addEventListener("change", closeSidebar);
+phone.addEventListener("change", () => {
+    menu.hidePopover();
+    closeSidebar();
+    selectTasks(null);
+    if (search.open) updateSearch();
+});
+window.setInterval(checkDay, 30000);
+loadData(JSON.parse($("#workspace-data").textContent));
+navigate();

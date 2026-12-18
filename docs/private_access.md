@@ -1,8 +1,9 @@
 # Antibes private pages
 
-One password unlocks the directory, Fleet, mytodoist and Personal Finance. It also
-protects task updates at `/mytodoist/dashboard/` and the Personal Finance JSON
-and refresh endpoint. Fleet's dashboard and JSON use this same check.
+One password unlocks the directory, Fleet, [mytodoist](mytodoist.md) and Personal Finance.
+It protects task reads and edits at `/mytodoist/`, dashboard updates at
+`/mytodoist/dashboard/`, and the Personal Finance JSON and refresh endpoint.
+Fleet's dashboard and JSON use this same check.
 [Fleet machine reports](fleet.md) use separate per-device credentials.
 Direct links return to the requested dashboard after
 unlocking. Private data requests without a valid cookie receive HTTP 403.
