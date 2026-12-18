@@ -14,11 +14,8 @@ PAGE_GROUPS = {
         "bridge_balance": "Balance & plan",
         "bridge_remote_control": "Phone remote",
     },
-    "Finance & trading": {
+    "Finance": {
         "personal_finance_dashboard_ui": "Personal finance",
-        "trading_dashboard": "Trading dashboard",
-        "volatility_dashboard_ui": "Volatility dashboard",
-        "volatility_dashboard_graphs_ui": "Volatility charts",
     },
     "Apps & games": {
         "todoist": "Todoist",
@@ -37,8 +34,6 @@ DATA = {
     "bridge_stocks": "Bridge stocks",
     "bridge_remote_status": "Remote status",
     "personal_finance_dashboard": "Personal finance",
-    "volatility_dashboard": "Volatility snapshot",
-    "volatility_dashboard_graphs": "Volatility charts",
     "tag2_0_leaderboard": "Tag 2.0 leaderboard",
 }
 ACTION_LABELS = {

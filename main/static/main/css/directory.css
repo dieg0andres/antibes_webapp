@@ -161,7 +161,24 @@ button:hover { color: var(--blue); background: #ecf3ff; }
 }
 @media (max-width: 870px) {
   .pages { grid-template-columns: repeat(auto-fit, minmax(40%, 1fr)); }
-  .pages:not(:has([hidden])) section:last-child { grid-column: 1 / -1; }
+}
+@media (min-width: 701px) {
+  /* Stack Finance and Apps beside Bridge. Filtered results keep the auto-fit grid. */
+  .pages:not(:has([hidden])) { grid-template-columns: 2fr 3fr; }
+  .pages:not(:has([hidden])) [data-group="Bridge"] {
+    grid-row: span 2;
+    display: flex;
+    flex-direction: column;
+  }
+  [data-group="Bridge"] .page { flex: 1; align-content: center; }
+  .pages:not(:has([hidden])) [data-group="Apps & games"] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  [data-group="Apps & games"] h2 { grid-column: 1 / -1; }
+  .pages:not(:has([hidden])) [data-group="Apps & games"] .page:nth-of-type(even) {
+    border-left: 1px solid var(--line);
+  }
 }
 @media (max-width: 700px) {
   .bar { min-height: 62px; gap: 12px; }

@@ -2,8 +2,29 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+
+
+class PersonalFinanceTests(SimpleTestCase):
+    @override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"}})
+    def test_dashboard_reads_expenses_and_budget_from_local_snapshots(self):
+        url = reverse("personal_finance_dashboard")
+        self.assertContains(self.client.get(reverse("personal_finance_dashboard_ui")), url)
+        with TemporaryDirectory() as directory, self.settings(PERSONAL_FINANCE_DATA_DIR=Path(directory)):
+            (Path(directory) / "ExpenseDB_2026_01_03_1200.csv").write_text(
+                "Date,Category,Subcategory,Merchant,Description,Amount,Source,Comments\n"
+                "2026-01-02,Food,Groceries,Market,Apples,-12.50,Apple Card,\n"
+            )
+            (Path(directory) / "Budget.csv").write_text(
+                "Category,Subcategory,Monthly_Budget,Annual_Budget\n"
+                "Food,Groceries,100,1200\nFood Total,,100,1200\n"
+            )
+            data = self.client.get(url).json()
+            self.assertFalse(data["is_stale"])
+            budget = data["metrics"]["current_month_budget"]
+            self.assertEqual(budget["total_spend_mtd"], 12.50)
+            self.assertEqual(budget["total_budget"], 100)
 
 
 class TagLeaderboardTests(TestCase):

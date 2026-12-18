@@ -12,12 +12,6 @@ from main.views_helpers.giotube_helpers import build_giotube_playlist
 from main.views_helpers.personal_finance_dashboard_helpers import (
     build_personal_finance_dashboard_context,
 )
-from main.views_helpers.trading_helpers import build_trading_dashboard_context
-from main.views_helpers.volatility_dashboard_helpers import (
-    get_volatility_dashboard_payload,
-    get_volatility_dashboard_graphs_payload,
-)
-from main.views_helpers.volatility_dashboard_helpers import get_volatility_dashboard_graphs_ui_payload
 from main.views_helpers.tag2_0_leaderboard_helpers import (
     LeaderboardRequestError,
     get_leaderboard,
@@ -173,11 +167,6 @@ def tag2_0_leaderboard_ui(request):
     return render(request, "main/tag2_0_leaderboard.html")
 
 
-def trading_dashboard(request):
-    context = build_trading_dashboard_context()
-    return render(request, 'main/trading_dashboard.html', context)
-
-
 @require_http_methods(["GET", "POST"])
 def personal_finance_dashboard(request):
     force_refresh = request.GET.get("refresh") == "1"
@@ -211,77 +200,3 @@ def personal_finance_dashboard(request):
 
 def personal_finance_dashboard_ui(request):
     return render(request, "main/personal_finance_dashboard.html")
-
-
-
-def volatility_dashboard(request):
-    symbol = request.GET.get("symbol")
-    rv_reference = request.GET.get("rv_reference", "primary20")
-    target_dte_days = float(request.GET.get("target_dte_days", "30"))
-    run_id = request.GET.get("run_id")
-    run_id = int(run_id) if run_id else None
-
-    payload = get_volatility_dashboard_payload(
-        symbol=symbol,
-        rv_reference=rv_reference,
-        target_dte_days=target_dte_days,
-        run_id=run_id,
-    )
-    return JsonResponse(payload, json_dumps_params={"indent": 2})
-
-
-
-def volatility_dashboard_ui(request):
-    symbol = request.GET.get("symbol")
-    rv_reference = request.GET.get("rv_reference", "primary20")
-    target_dte_days = float(request.GET.get("target_dte_days", "30"))
-    run_id = request.GET.get("run_id")
-    run_id = int(run_id) if run_id else None
-
-    payload = get_volatility_dashboard_payload(
-        symbol=symbol,
-        rv_reference=rv_reference,
-        target_dte_days=target_dte_days,
-        run_id=run_id,
-    )
-
-    # Render HTML; payload includes options + selected + snapshot + recent_session_bars
-    return render(request, "main/volatility_dashboard.html", payload)
-
-
-
-def volatility_dashboard_graphs(request):
-    symbol = request.GET.get("symbol")
-    rv_reference = request.GET.get("rv_reference", "primary20")
-    target_dte_days = float(request.GET.get("target_dte_days", "30"))
-    run_id = request.GET.get("run_id")
-    run_id = int(run_id) if run_id else None
-
-    payload = get_volatility_dashboard_graphs_payload(
-        symbol=symbol,
-        rv_reference=rv_reference,
-        target_dte_days=target_dte_days,
-        run_id=run_id,
-    )
-    return JsonResponse(payload, json_dumps_params={"indent": 2})
-    
-
-
-def volatility_dashboard_graphs_ui(request):
-    symbol = request.GET.get("symbol")
-    rv_reference = request.GET.get("rv_reference", "primary20")
-    target_dte_days = float(request.GET.get("target_dte_days", "30"))
-    run_id = request.GET.get("run_id")
-    run_id = int(run_id) if run_id else None
-    range_str = request.GET.get("range", "1y")
-
-    payload = get_volatility_dashboard_graphs_ui_payload(
-        symbol=symbol,
-        rv_reference=rv_reference,
-        target_dte_days=target_dte_days,
-        run_id=run_id,
-        range=range_str,
-    )
-    payload["range_options"] = ["3m","6m","1y","3y","5y","max"]
-
-    return render(request, "main/volatility_dashboard_graphs.html", payload)

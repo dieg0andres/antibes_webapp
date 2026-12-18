@@ -30,11 +30,6 @@ urlpatterns = [
     path('tag2_0/leaderboard/ui/', views.tag2_0_leaderboard_ui, name='tag2_0_leaderboard_ui'),
     path('personal_finance/dashboard/', views.personal_finance_dashboard, name='personal_finance_dashboard'),
     path('personal_finance/dashboard/ui/', views.personal_finance_dashboard_ui, name='personal_finance_dashboard_ui'),
-    path('trading/dashboard/', views.trading_dashboard, name='trading_dashboard'),
-    path('trading/volatility_dashboard/', views.volatility_dashboard, name='volatility_dashboard'),
-    path('trading/volatility_dashboard/ui/', views.volatility_dashboard_ui, name='volatility_dashboard_ui'),
-    path('trading/volatility_dashboard/graphs/', views.volatility_dashboard_graphs, name='volatility_dashboard_graphs'),
-    path('trading/volatility_dashboard/graphs/ui/', views.volatility_dashboard_graphs_ui, name='volatility_dashboard_graphs_ui'),
     path('media/<path:path>', serve, {'document_root': settings.MEDIA_ROOT}),
     path('admin/', admin.site.urls),
 ]

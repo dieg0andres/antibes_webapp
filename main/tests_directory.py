@@ -35,6 +35,29 @@ class DirectoryTests(SimpleTestCase):
                 for screen in ("bridge", "photos", "clock", "world", "calendar", "weather", "stocks"):
                     self.assertContains(response, f'href="{reverse("bridge_enhanced")}#{screen}"')
 
+    def test_finance_keeps_personal_finance_and_omits_trading_and_volatility(self):
+        response = self.client.get("/")
+        self.assertEqual(
+            [link["name"] for link in response.context["pages"]["Finance"]],
+            ["personal_finance_dashboard_ui"],
+        )
+        self.assertContains(response, f'href="{reverse("personal_finance_dashboard")}"')
+        self.assertNotContains(response, "/trading/")
+        self.assertNotContains(response, "/admin/main/volatility")
+        self.assertNotContains(response, "/admin/main/impliedvolsnapshot/")
+
+    @override_settings(DEBUG=False)
+    def test_retired_dashboard_pages_and_data_endpoints_return_404(self):
+        for url in (
+            "/trading/dashboard/",
+            "/trading/volatility_dashboard/",
+            "/trading/volatility_dashboard/ui/",
+            "/trading/volatility_dashboard/graphs/",
+            "/trading/volatility_dashboard/graphs/ui/",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+
     @override_settings(LOCAL_APP_DIRECTORY=False)
     def test_public_home_works_independently_of_local_settings(self):
         for debug in (False, True):
