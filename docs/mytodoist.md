@@ -49,9 +49,17 @@ Type `Check printer tomorrow at 3pm #work @calls p2` in a new task name.
 If the project and label exist, the saved title is **Check printer**. The
 other words set the date, time, project, label and priority.
 
-- Type `#` for projects or `@` for labels. Choose with the mouse or use
-  the arrow keys and Tab or Enter. Space accepts an exact name. You can
-  use several labels. Plain project names stay in the title.
+- Type `#` for projects or `@` for labels. Choose an existing item with the
+  mouse or use the arrow keys and Tab or Enter. Space accepts an exact
+  name. You can use several labels. Plain project names stay in the title.
+- To start a project, type a shortcut such as `#Renovation` and choose
+  **Create project “Renovation”** with a click or Enter. Escape dismisses
+  the suggestion and keeps an unknown hashtag in the title.
+- For a name with spaces, open **Project** and type the full name in the
+  search box. Choose **Create project** or use **New project** from the
+  unfiltered list to pick a color, icon and favorite status. This also works
+  when editing a task. Creating a project saves it immediately and selects
+  it in the draft. Canceling the task leaves the new project in My Projects.
 - Dates use Chicago time. Try `today`, `tomorrow`, `Friday`, `in 2 weeks`,
   `Jan 3`, `12/28` (month/day), or `2027-01-03`. A date without a year
   uses its next occurrence. Times include `9am`, `3:30pm` and `15:30`.

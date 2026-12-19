@@ -214,7 +214,10 @@ dialog, dialog.task-editor, #search {
 }
 .primary, .secondary { font-size: 15px; min-height: 42px; }
 #editor footer { padding: 9px 13px; }
-#suggestions [role=option], .pick-list label, .label-picker summary { min-height: 43px; }
+#project-button, #editor [role=option], .pick-list label, .label-picker summary { min-height: 43px; }
+#project-button, #project-options, #new-project { font-size: 16px; }
+#project-picker { margin-top: calc(var(--top) + 12px); }
+#project-options { max-height: min(320px, 40dvh); }
 .quick-dates { gap: 5px; }
 .quick-dates button { min-height: 40px; padding-inline: 2px; text-align: center; }
 @media (max-width: 365px) {

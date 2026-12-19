@@ -1,9 +1,10 @@
 import {dayInZone, defaultsFor, offset, relative} from "./tasks.js";
 import {esc, icon, titleCase} from "./ui.js";
 import {fixedViews, key, pageMarkup, projectRows, searchResults, sideMarkup, toolbarMarkup} from "./lists.js";
-import {displayMarkup, editorMarkup} from "./editors.js";
+import {collectionFields, displayMarkup, editorMarkup, projectCaption} from "./editors.js";
 import {enableQuickAdd} from "./quick-entry.js";
-import {firstDue} from "./quick-add.js";
+import {firstDue, projectOptions} from "./quick-add.js";
+import {bindSuggestions} from "./suggestions.js";
 import {planView} from "./dashboard.js";
 import {taskGestures} from "./gestures.js";
 import {onReturn, refresher} from "./refresh.js";
@@ -97,6 +98,7 @@ function closeSidebar() {
 function navigate() {
     selection = null;
     menu.hidePopover();
+    $("#project-picker[open]")?.close();
     if (editor.open) editor.close();
     if (search.open) search.close();
     closeSidebar();
@@ -133,7 +135,7 @@ function notify(message, undo = null) {
 }
 
 function report(message) {
-    const error = $("#editor .error");
+    const error = $("#project-picker[open] .error") || $("#editor .error");
     if (editor.open && error) {
         error.textContent = message;
         error.hidden = false;
@@ -284,8 +286,11 @@ function openEditor(item, action = "save") {
     menu.hidePopover();
     editing = {item, action};
     editor.innerHTML = editorMarkup(item, action, data, config, today, phone.matches);
-    if (item.kind === "task" && !item.id && action === "save") {
-        editing.quickTitle = enableQuickAdd($("#edit-form"), () => data, () => today, selectLabels);
+    if (item.kind === "task" && action === "save") {
+        const form = $("#edit-form");
+        enableProjectPicker(form);
+        if (item.id) form.addEventListener("change", syncTaskFields);
+        else editing.quickTitle = enableQuickAdd(form, () => data, () => today, syncTaskFields, createProject);
     }
     editor.className = action === "save" && item.kind === "task" ? "task-editor" : "";
     if (!editor.open) editor.showModal();
@@ -301,9 +306,73 @@ function openEditor(item, action = "save") {
     editor.querySelector("[autofocus]")?.focus();
 }
 
-function selectLabels() {
+function syncTaskFields() {
+    const project = $("#edit-form").elements.project.value;
+    $("#project-button").innerHTML = projectCaption(project ? find("project/" + project) : undefined);
     const selected = [...editor.querySelectorAll('input[name="labels"]:checked')];
     $("#selected-labels").textContent = selected.map(box => find("label/" + box.value)?.name).filter(Boolean).join(", ") || "Labels";
+}
+
+async function createProject(input, name, values = new FormData()) {
+    if (pending) return;
+    const dialog = input.closest("dialog");
+    values.set("name", name);
+    if (!values.has("color")) values.set("color", "charcoal");
+    if (!values.has("icon")) values.set("icon", "hash");
+    input.readOnly = true;
+    const result = await change({kind: "project"}, "save", values);
+    input.readOnly = false;
+    if (!result || !dialog.open || !input.isConnected) return;
+    dialog.querySelector(".error").hidden = true;
+    return find("project/" + result.id);
+}
+
+function enableProjectPicker(form) {
+    const picker = $("#project-picker");
+    const choices = $("#project-choices");
+    const create = $("#new-project");
+    const projectForm = $("#project-form");
+    const input = $("#project-query");
+    const field = form.elements.project;
+    function select(project) {
+        if (!project) return;
+        field.value = project.id ?? "";
+        field.dispatchEvent(new Event("change", {bubbles: true}));
+        picker.close();
+    }
+    const show = bindSuggestions(input, $("#project-options"), async item => {
+        select(item.create ? await createProject(input, item.name) : item);
+    });
+    function filter() {
+        picker.querySelector(".error").hidden = true;
+        const name = input.value.trim();
+        create.hidden = Boolean(name);
+        show(projectOptions(data, name), Number(field.value) || null);
+    }
+    $("#project-button").addEventListener("click", () => {
+        if (pending) return;
+        choices.hidden = false;
+        projectForm.hidden = true;
+        picker.setAttribute("aria-label", "Select a project");
+        input.value = "";
+        picker.showModal();
+        filter();
+    });
+    input.addEventListener("input", filter);
+    create.addEventListener("click", () => {
+        choices.hidden = true;
+        projectForm.hidden = false;
+        picker.setAttribute("aria-label", "Add project");
+        projectForm.querySelector(".form-body").innerHTML = `<h2>Add project</h2>${collectionFields({kind: "project"}, data, config)}`;
+        projectForm.elements.namedItem("name").focus();
+    });
+    projectForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        event.stopPropagation();
+        const name = projectForm.elements.namedItem("name");
+        select(await createProject(name, name.value.trim(), new FormData(projectForm)));
+    });
+    picker.addEventListener("click", closeOutside);
 }
 
 async function newLabel() {
@@ -465,6 +534,7 @@ document.addEventListener("click", async event => {
         case "edit": openEditor(item); break;
         case "schedule": case "delete": openEditor(item, action); break;
         case "cancel": editor.close(); break;
+        case "close-picker": $("#project-picker").close(); break;
         case "inline-label": await newLabel(); break;
         case "pick-day":
             editor.querySelector("[name=due]").value = date;
@@ -488,7 +558,6 @@ menu.addEventListener("change", ({target}) => {
 editor.addEventListener("submit", submitEditor);
 editor.addEventListener("close", () => updates.resume());
 editor.addEventListener("change", ({target}) => {
-    if (target.name === "labels") selectLabels();
     const time = editor.querySelector("[name=time]");
     if (target.name === "due" && !target.value && time) {
         time.value = "";
@@ -552,13 +621,16 @@ document.addEventListener("keydown", event => {
     }
 });
 
+function closeOutside(event) {
+    const dialog = event.currentTarget;
+    if (event.target !== dialog || pending) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+}
+
 for (const dialog of [search, editor, $("#copy-link")]) {
-    dialog.addEventListener("click", event => {
-        if (event.target !== dialog || pending) return;
-        const rect = dialog.getBoundingClientRect();
-        if (event.clientX < rect.left || event.clientX > rect.right ||
-            event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
-    });
+    dialog.addEventListener("click", closeOutside);
 }
 
 function checkDay() {

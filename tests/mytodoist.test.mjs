@@ -6,8 +6,9 @@ import {
 } from "../mytodoist/static/mytodoist/tasks.js";
 import {fixedViews, pageMarkup, searchResults, sideMarkup, toolbarMarkup} from "../mytodoist/static/mytodoist/lists.js";
 import {batchMarkup, dockMarkup, phoneToolbar, selectionTools, viewLink, viewMenu} from "../mytodoist/static/mytodoist/phone.js";
-import {editorMarkup} from "../mytodoist/static/mytodoist/editors.js";
-import {completionRange, recognize, resolveFields, suggest, withoutTokens} from "../mytodoist/static/mytodoist/quick-add.js";
+import {collectionFields, editorMarkup} from "../mytodoist/static/mytodoist/editors.js";
+import {completionRange, projectOptions, recognize, resolveFields, suggest, withoutTokens} from "../mytodoist/static/mytodoist/quick-add.js";
+import {bindSuggestions, optionMarkup} from "../mytodoist/static/mytodoist/suggestions.js";
 import {dashboardMarkup, planView} from "../mytodoist/static/mytodoist/dashboard.js";
 import {dateChoices} from "../mytodoist/static/mytodoist/tasks.js";
 import {refresher} from "../mytodoist/static/mytodoist/refresh.js";
@@ -265,10 +266,83 @@ test("Suggestions follow the caret, include Inbox and handle spaces and punctuat
     assert.equal(suggest("Plan @", 6, source).items[0].id, label.id);
     assert.equal(suggest("Plan @ ca", 9, source).start, 5);
     assert.equal(suggest("m@ca", 4, source), null);
-    assert.equal(suggest("#unlisted", 9, source), null);
+    assert.deepEqual(suggest("#unlisted", 9, source).items, [{create: true, name: "unlisted"}]);
     assert.equal(suggest("#Studio ", 8, data), null);
     assert.equal(suggest("#Studio A", 9, source).items[0].id, 5);
     assert.equal(parse("Plan #Studio A+B today", source).project, 5);
+});
+
+test("Project lookup keeps exact matches first and only offers valid new names", () => {
+    const longer = {...work, id:5, name:"Studio West"};
+    const source = {...data, projects:[longer, work]};
+    assert.deepEqual(projectOptions(source, "sTuDiO"), [work, longer]);
+    assert.deepEqual(projectOptions(source, "Stu"), [longer, work, {create:true, name:"Stu"}]);
+    assert.deepEqual(projectOptions(source, "Home & Garden"), [{create:true, name:"Home & Garden"}]);
+    assert.deepEqual(projectOptions(source, "INBOX").map(p => p.id), [null]);
+    assert.deepEqual(projectOptions({...data, projects:[]}, "").map(p => p.id), [null]);
+    assert.deepEqual(projectOptions(source, "x".repeat(81)), []);
+    assert.ok(projectOptions(source, "x".repeat(80))[0].create);
+    assert.deepEqual(suggest("#Studio", 7, source).items, [work, longer]);
+    assert.deepEqual(suggest("#Stu", 4, source).items, projectOptions(source, "Stu"));
+});
+
+test("Creating from a hash makes the name a project shortcut without consuming other task details", () => {
+    const text = "Plan #NorthWing tomorrow at 10am @Calls p2";
+    const caret = text.indexOf(" tomorrow");
+    const choices = suggest(text, caret, data);
+    assert.equal(choices.start, 5);
+    assert.deepEqual(choices.items, [{create:true, name:"NorthWing"}]);
+    assert.equal(parse(text).title, "Plan #NorthWing");
+    const source = {...data, projects:[work, {...work, id:7, name:choices.items[0].name}]};
+    assert.deepEqual(parse(text, source), {title:"Plan", project:7, due:"2027-01-01", time:"10:00", labels:[2], priority:2});
+    assert.equal(suggest(text, caret - 2, data), null);
+    for (const literal of ["#NorthWing ", "#NorthWing tomorrow", "#Studio p1", "#Studio,", "#Inbox.",
+        "@Unknown", "C#code", "https://example.org/#Unlisted"]) {
+        assert.equal(suggest(literal, literal.length, data), null, literal);
+    }
+});
+
+test("Task picker supports new and existing tasks, escapes names and keeps the project form separate", () => {
+    const unsafe = {...work, name:'<img src="x">'};
+    const source = {...data, projects:[unsafe]};
+    for (const task of [plan, {...plan, id:undefined}]) {
+        const html = editorMarkup(task, "save", source, {}, today);
+        assert.match(html, /type="hidden" name="project" value="1"/);
+        assert.match(html, /<\/form><dialog id="project-picker"/);
+        assert.match(html, /Find or create a project/);
+        assert.match(html, /New project/);
+        assert.doesNotMatch(html, /<img/);
+    }
+    const fields = collectionFields({kind:"project"}, data, {colors:["charcoal"], icons:["hash"]});
+    for (const field of ["name", "color", "icon", "favorite"]) assert.ok(fields.includes(`name="${field}"`));
+    for (const item of [unsafe, {create:true, name:unsafe.name}]) {
+        const html = optionMarkup(item, "suggestions", 0);
+        assert.doesNotMatch(html, /<img/);
+        assert.match(html, /&lt;img/);
+    }
+});
+
+test("Tab and Escape never create a project, Enter accepts the highlighted option only once", () => {
+    const input = Object.assign(new EventTarget(), {value:"#Stu", setAttribute() {}, removeAttribute() {}});
+    const children = [0,1].map(id => ({id, setAttribute() {}, scrollIntoView() {}}));
+    const list = Object.assign(new EventTarget(), {id:"suggestions", children});
+    const selected = [];
+    const show = bindSuggestions(input, list, item => selected.push(item), {inline:true});
+    const press = key => input.dispatchEvent(Object.assign(new Event("keydown", {cancelable:true}), {key}));
+    const options = projectOptions(data, "Stu");
+    show(options);
+    press("ArrowDown");
+    assert.ok(press("Tab"));
+    assert.equal(press("Escape"), false);
+    assert.deepEqual(selected, []);
+    show(options);
+    press("ArrowUp");
+    assert.equal(press("Enter"), false);
+    assert.ok(list.hidden);
+    assert.deepEqual(selected, [{create:true, name:"Stu"}]);
+    show(options);
+    assert.equal(press("Tab"), false);
+    assert.equal(selected.at(-1), work);
 });
 
 test("Completing a partial name keeps surrounding punctuation and the rest of the title", () => {
@@ -287,8 +361,8 @@ test("Removing shortcuts restores defaults and literal words survive submission"
     const keepDate = all.filter(t => t.field !== "due");
     assert.equal(withoutTokens(title, keepDate), "Buy tomorrow");
     assert.equal(resolveFields(original, keepDate, today).due, original.due);
-    assert.match(editorMarkup({kind:"task", labels:[]}, "save", data, {}, today), /role="listbox"/);
-    assert.doesNotMatch(editorMarkup(plan, "save", data, {}, today), /role="listbox"/);
+    assert.match(editorMarkup({kind:"task", labels:[]}, "save", data, {}, today), /id="suggestions" role="listbox"/);
+    assert.doesNotMatch(editorMarkup(plan, "save", data, {}, today), /id="suggestions"/);
 });
 
 test("Phone tabs, Search, Quick Add and active views", () => {
