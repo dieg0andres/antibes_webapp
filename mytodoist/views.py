@@ -1,11 +1,16 @@
 """Private HTML and same-origin, CSRF-checked edits for one personal task list."""
 
+import json
+from hashlib import sha256
+from pathlib import Path
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import F, ProtectedError
 from django.http import JsonResponse
 from django.shortcuts import render
+from django.templatetags.static import static
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
@@ -17,6 +22,7 @@ from .revisions import StaleEdit, reserve
 
 
 FORMS = {"task": TaskForm, "project": ProjectForm, "filter": FilterForm, "label": LabelForm}
+ASSET_ROOT = Path(__file__).with_name("static") / "mytodoist"
 
 
 @transaction.atomic
@@ -115,8 +121,30 @@ def edit(data):
     return item.pk
 
 
+def _workspace_assets():
+    """Keep the task editor, its imports and its styles on the same release."""
+    scripts = sorted(ASSET_ROOT.glob("*.js"))
+    digest = sha256()
+    for asset in [*scripts, *sorted(ASSET_ROOT.glob("*.css"))]:
+        digest.update(asset.name.encode())
+        digest.update(asset.read_bytes())
+    version = digest.hexdigest()[:16]
+
+    # Relative imports don't inherit the version on workspace.js.
+    imports = {}
+    for script in scripts:
+        if script.name != "workspace.js":
+            url = static(f"mytodoist/{script.name}")
+            imports[url] = f"{url}?v={version}"
+    return {
+        "version": version,
+        "import_map": json.dumps({"imports": imports}).replace("<", "\\u003c"),
+    }
+
+
 def workspace_context(data):
     return {
+        **_workspace_assets(),
         "data": data,
         "options": {
             "colors": COLORS, "icons": ICONS, "dates": DATE_FILTERS, "zone": settings.TIME_ZONE,

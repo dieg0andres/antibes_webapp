@@ -1,4 +1,9 @@
+import json
+import re
 from datetime import date, time
+from pathlib import Path
+from shutil import copytree
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth.hashers import make_password
@@ -6,6 +11,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from .models import Label, Project, SavedFilter, Task
+from .views import ASSET_ROOT
 
 
 @override_settings(
@@ -71,6 +77,39 @@ class WorkspaceTests(TestCase):
     def test_loopback_preview_does_not_open_other_hosts(self):
         self.assertEqual(self.client.get(self.url, HTTP_HOST="app.antibesln.com", secure=True).status_code, 503)
         self.assertEqual(self.client.get(self.url, REMOTE_ADDR="192.0.2.1").status_code, 404)
+
+    def test_workspace_and_dashboard_version_styles_and_all_imports(self):
+        for url in (self.url, reverse("mytodoist_dashboard")):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                html = response.content.decode()
+                version = response.context["version"]
+                self.assertRegex(version, r"^[0-9a-f]{16}$")
+                entry = f'<script type="module" src="/static/mytodoist/workspace.js?v={version}">'
+                mapping = re.search(r'<script type="importmap">(.*?)</script>', html, re.S)
+                self.assertLess(mapping.start(), html.index(entry))
+                imports = json.loads(mapping.group(1))["imports"]
+                for script in ASSET_ROOT.glob("*.js"):
+                    if script.name != "workspace.js":
+                        path = f"/static/mytodoist/{script.name}"
+                        self.assertEqual(imports[path], f"{path}?v={version}")
+                for style in ("workspace", "dashboard", "phone"):
+                    self.assertIn(f'href="/static/mytodoist/{style}.css?v={version}"', html)
+
+    def test_changing_a_picker_module_or_style_updates_the_asset_urls(self):
+        def version():
+            return self.client.get(self.url).context["version"]
+
+        original = version()
+        with TemporaryDirectory() as directory:
+            root = copytree(ASSET_ROOT, Path(directory) / "mytodoist")
+            with patch("mytodoist.views.ASSET_ROOT", root):
+                self.assertEqual(version(), original)
+                for name in ("suggestions.js", "editors.js", "phone.css", "workspace.js"):
+                    before = version()
+                    asset = root / name
+                    asset.write_bytes(asset.read_bytes() + b"/* updated */")
+                    self.assertNotEqual(version(), before, name)
 
     @patch("requests.sessions.Session.request", side_effect=AssertionError("External request"))
     @patch("django.utils.timezone.localdate", return_value=date(2026, 12, 18))
