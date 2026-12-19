@@ -149,6 +149,21 @@ main { margin-left: var(--side); padding: 0 55px 100px; }
 h1 { display: flex; align-items: center; gap: 12px; min-height: 44px; padding-top: 6px;
     font-size: 26px; font-weight: 700; letter-spacing: -.6px; line-height: 1.25; overflow-wrap: anywhere; }
 h1 > .icon { color: var(--accent); stroke-width: 2; margin-left: 1px; }
+.project-icon {
+    display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 6px;
+}
+.project-icon:hover, button.project-name:hover { background: var(--hover); }
+:is(.nav-row, .item-row) .project-icon:hover { background: var(--paper); }
+.nav-row .project-icon + a { padding-left: 1px; }
+.item-row .project-icon { width: 32px; margin-left: -4px; }
+.project-heading { gap: 6px; }
+.project-heading .project-icon { width: 36px; height: 36px; margin-left: -6px; }
+.project-name {
+    min-width: 0; margin-left: -4px; padding: 2px 4px; border: 0; border-radius: 6px;
+    letter-spacing: inherit; overflow-wrap: anywhere; cursor: text;
+}
+input.project-name { flex: 1; outline: 2px solid var(--accent); outline-offset: 0; }
+input.project-name[readonly] { opacity: .7; cursor: progress; }
 h2 { font-size: 14px; font-weight: 650; }
 .summary { display: flex; align-items: center; gap: 5px; color: var(--muted); height: 34px; }
 .group { margin-top: 8px; }
@@ -347,6 +362,30 @@ fieldset { border: 0; min-width: 0; }
 .icons label { border-radius: 6px; background: var(--hover); color: var(--ink); }
 .icons label:has(:checked) { background: var(--accent); color: var(--on-accent); }
 :is(.icons, .swatches) label:focus-within { outline: 1px solid var(--accent); outline-offset: 2px; }
+.project-appearance {
+    display: grid; gap: 12px; width: min(336px, calc(100vw - 46px)); padding: 8px;
+}
+.project-appearance legend { padding-inline: 6px; color: var(--muted); }
+.project-appearance :is(.icons, .swatches) {
+    display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px;
+}
+.project-appearance label { width: 100%; height: auto; aspect-ratio: 1; }
+.project-appearance .icons label { color: inherit; background: none; }
+.project-appearance .icons label:hover { background: var(--hover); }
+.project-appearance .icons label:has(:checked) {
+    background: var(--selected); box-shadow: inset 0 0 0 1px currentColor;
+}
+.project-appearance .icons .icon { width: 21px; height: 21px; }
+[data-theme="dark"] .project-appearance .icons .icon { filter: brightness(1.55); }
+.project-appearance .swatches label { padding: 6px; background-clip: content-box; }
+.project-appearance .swatches label:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.project-appearance .swatches .icon { color: var(--on-accent); stroke-width: 2.6; }
+.project-appearance label:focus-within:not(:has(:focus-visible)) { outline: none; }
+@media (max-width: 360px) {
+    .project-appearance { width: 204px; }
+    .project-appearance :is(.icons, .swatches) { grid-template-columns: repeat(4, 1fr); }
+    .project-appearance .swatches label { padding: 9px; }
+}
 .label-picker summary { min-height: 35px; list-style: none; }
 .label-picker summary::-webkit-details-marker { display: none; }
 .label-picker summary span { flex: 1; overflow-wrap: anywhere; }

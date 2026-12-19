@@ -21,6 +21,12 @@ in another tab, review the latest version before saving again. Checking
   priority, relative date and text. All selected conditions must match.
   Renaming a project or label preserves its saved filters. Update dependent
   filters before deleting the project or label.
+- Click a project icon in the sidebar, **Browse**, **My Projects** or the
+  project heading to change its icon and color. Each choice saves immediately.
+  Click outside the picker or press **Escape** to close it.
+- Click a project name in a list to open it. Click the title at the top of
+  the project to rename it. Press **Enter** or click away to save, or press
+  **Escape** to cancel. Clearing the title keeps the original name.
 - Use **…** on a project, filter or label to add it to Favorites or edit it.
 - The sun and moon switch at the top changes between light and dark mode.
   Both pages remember the same preference in this browser.

@@ -6,7 +6,8 @@ import {
 } from "../mytodoist/static/mytodoist/tasks.js";
 import {fixedViews, pageMarkup, searchResults, sideMarkup, toolbarMarkup} from "../mytodoist/static/mytodoist/lists.js";
 import {batchMarkup, dockMarkup, phoneToolbar, selectionTools, viewLink, viewMenu} from "../mytodoist/static/mytodoist/phone.js";
-import {collectionFields, editorMarkup, labelOption} from "../mytodoist/static/mytodoist/editors.js";
+import {collectionFields, editorMarkup, labelOption, projectAppearance} from "../mytodoist/static/mytodoist/editors.js";
+import {bindAppearance, projectValues, renameProject} from "../mytodoist/static/mytodoist/project-edit.js";
 import {completionRange, projectOptions, recognize, resolveFields, suggest, withoutTokens} from "../mytodoist/static/mytodoist/quick-add.js";
 import {bindSuggestions, optionMarkup} from "../mytodoist/static/mytodoist/suggestions.js";
 import {dashboardMarkup, planView} from "../mytodoist/static/mytodoist/dashboard.js";
@@ -200,6 +201,92 @@ test("Counts and grouped dates agree with the open rows in the rendered list", (
     assert.match(render("upcoming"), /2 Jan 2027 · Saturday/);
     assert.match(render("upcoming"), /data-date="2027-01-01"/);
     assert.match(render("today", {priority: 4}), /No matches/);
+});
+
+test("Project icons edit independently of navigation and only project titles can be renamed", () => {
+    const project = {...work, name: 'Workspace <img src="x">'};
+    const sample = {...data, projects:[project]};
+    const render = (view, selection) => pageMarkup({data:sample, today, view, selection, display:{}});
+    for (const html of [sideMarkup(sample, project, today, new Set()), render(view("browse")), render(view("projects"))]) {
+        assert.match(html, /data-action="project-appearance" data-key="project\/1"/);
+        assert.match(html, /<\/button>\s*<a href="#project\/1"/);
+        assert.doesNotMatch(html, /<img|rename-project/);
+    }
+    const heading = render(project);
+    assert.match(heading, /data-action="project-appearance" data-key="project\/1"/);
+    assert.match(heading, /data-action="rename-project" data-key="project\/1"/);
+    assert.match(heading, /aria-label="Project name" maxlength="80"/);
+    assert.doesNotMatch(heading, /<img/);
+    for (const html of [render(view("inbox")), render(view("today")), render(filter), render(label), render(project, new Set())]) {
+        assert.doesNotMatch(html, /project-appearance|rename-project/);
+    }
+});
+
+test("The quick palette uses the project editor choices and saves only project fields", () => {
+    const config = {colors:["green","teal"], icons:["work","star"]};
+    const palette = projectAppearance({...work, name:'"><img>'}, config);
+    assert.doesNotMatch(palette, /<img|name="(name|favorite)"/);
+    for (const html of [palette, collectionFields(work, data, config)]) {
+        assert.match(html, /value="work"[^>]*checked/);
+        assert.match(html, /value="green"[^>]*checked/);
+        assert.match(html, /value="star"/);
+        assert.match(html, /value="teal"/);
+    }
+    assert.deepEqual(Object.fromEntries(projectValues(work)), {name:"Studio", icon:"work", color:"green", favorite:"on"});
+    assert.equal(projectValues({...work, favorite:false}).has("favorite"), false);
+});
+
+test("Rapid icon and color picks save the last pair against consecutive project revisions", async () => {
+    const controls = {icon:{value:"work"}, color:{value:"green"}};
+    const form = {elements:controls, querySelector: () => ({focus() {}})};
+    const submitted = [];
+    let release;
+    bindAppearance(form, {...work, revision:7}, draft => {
+        submitted.push(draft);
+        return submitted.length === 1 ? new Promise(resolve => { release = resolve; }) : true;
+    });
+    controls.icon.value = "leaf";
+    const saved = form.onchange();
+    for (const color of ["blue","teal"]) {
+        controls.color.value = color;
+        await form.onchange();
+    }
+    assert.equal(submitted.length, 1);
+    release(true);
+    await saved;
+    assert.deepEqual(submitted, [
+        {...work, revision:7, icon:"leaf"}, {...work, revision:8, icon:"leaf", color:"teal"},
+    ]);
+});
+
+test("Inline rename ignores composition, empty names and cancellation, and preserves other fields on retry", async () => {
+    const input = {isConnected:true, focus() {}, select() {}};
+    const button = {nextElementSibling:input, focus() {}, ownerDocument:{hasFocus: () => true}};
+    const submitted = [];
+    const start = () => renameProject(button, work, draft => {
+        submitted.push(draft);
+        return draft.name !== "Inbox";
+    }, () => {});
+    const press = (key, isComposing = false) => input.onkeydown({key, isComposing, preventDefault() {}});
+    for (const name of [" ", " Studio "]) {
+        start();
+        input.value = name;
+        press("Enter");
+        assert.equal(button.hidden, false);
+    }
+    start();
+    input.value = "Discard";
+    press("Enter", true);
+    press("Escape");
+    assert.deepEqual(submitted, []);
+    start();
+    input.value = "Inbox";
+    await press("Enter");
+    assert.equal(input.hidden, false);
+    assert.equal(input.readOnly, false);
+    input.value = "  New name  ";
+    await input.onblur();
+    assert.deepEqual(submitted, [{...work, name:"Inbox"}, {...work, name:"New name"}]);
 });
 
 test("User text stays inert in rows, search results and the editor", () => {
