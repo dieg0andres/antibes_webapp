@@ -36,7 +36,10 @@ checkout. Leave all other tasks in their own worktrees.
 - Review the approved branch and check for conflicts before merging. For example,
   `git merge-tree --write-tree master codex/bridge-weather` checks the merge
   without changing the checkout. Show conflicting edits before resolving them.
-- Merge only the approved task. Run `python manage.py test` and, for slideshow changes,
+- Merge only the approved task. On the merged commit, activate the environment,
+  unset `SQLITE_PATH`, and run `python manage.py makemigrations --check --dry-run`
+  and `python manage.py test`. Resolve missing or conflicting migrations on the
+  Mac before release. For slideshow changes also run
   `node --experimental-default-type=module --test tests/bridge_slideshow.test.mjs`.
 - After verifying the merge, remove the finished worktree with `git worktree remove`
   and its merged branch with `git branch -d`. Preserve any needed local data first.
@@ -64,11 +67,15 @@ Deploy or restart the application only when the user explicitly requests it.
 Follow the appropriate skill for the full procedure.
 
 - **Deploy new code** using [deploy-raspberry](.agents/skills/deploy-raspberry/SKILL.md).
-  Confirm whether the release requires database changes or migrations before
-  deploying. The standard deployment procedure does not run migrations.
-- Before a separately approved database change on P1, take a verified
-  [manual SQLite backup](docs/database_backup.md#manual-backups). Manual copies
-  stay outside the rotation of eight daily backups.
+  Codex determines database impact from the full release diff and P1's migration
+  state. If no database work is needed, proceed without a database question.
+  Investigate inconclusive checks before continuing.
+- **Only when migrations or one-time data changes are needed**, explain their
+  impact and obtain explicit approval for that work. A deployment request alone
+  does not authorize database changes. Honor approval already given for the same
+  release and scope. Immediately before the change, take a verified
+  [manual SQLite backup](docs/database_backup.md#manual-backups) outside the
+  eight daily backups. Apply only the approved changes and verify the result.
 - **Restart the existing application** using [restart-raspberry](.agents/skills/restart-raspberry/SKILL.md).
   Use the code already on P1. Do not pull changes or reboot the Pi.
 
