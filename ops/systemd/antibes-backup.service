@@ -1,0 +1,17 @@
+[Unit]
+Description=Verify and rotate daily Antibes SQLite backups
+RequiresMountsFor=/mnt/data/sqlite /home/diegogalindo/my_stuff/01_Projects/antibes_webapp
+
+[Service]
+Type=oneshot
+User=diegogalindo
+WorkingDirectory=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp
+ExecStart=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp/.venv/bin/python -B tools/backup_database.py daily
+UnsetEnvironment=SQLITE_PATH
+TimeoutStartSec=10min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=/mnt/data/sqlite

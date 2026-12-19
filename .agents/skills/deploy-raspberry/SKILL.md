@@ -103,7 +103,10 @@ Before making deployment changes, ask the user:
 
 “Does this deployment require any database changes or migrations?”
 
-- If yes, stop and explain that those steps must be defined before deployment.
+- If yes, stop and define a separate database plan for approval. Include a
+  [manual SQLite backup](../../../docs/database_backup.md#manual-backups)
+  immediately before the change and verify it succeeded. Keep that snapshot
+  outside daily rotation. The standard deployment ends here.
 - If no, proceed.
 - If the answer is uncertain, stop until clarified.
 
