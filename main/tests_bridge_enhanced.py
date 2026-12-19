@@ -30,13 +30,13 @@ class EnhancedBridgeTests(SimpleTestCase):
         self.assertLess(html.index('<script type="importmap">'), html.index(entry))
         mapping = re.search(r'<script type="importmap">(.*?)</script>', html, re.S)
         imports = json.loads(mapping.group(1))["imports"]
-        for module in ("clocks", "world", "calendar", "weather", "stocks", "clock_dials", "clock_type", "remote"):
+        for module in ("clocks", "world", "calendar", "weather", "glance", "stocks", "clock_dials", "clock_type", "remote"):
             url = f"/static/main/js/bridge_{module}.js"
             self.assertEqual(imports[url], f"{url}?v={version}")
         styles = re.findall(r'<link rel="stylesheet" href="([^"]+)">', html)
         self.assertEqual(styles, [
             f"/static/main/css/bridge_{name}.css?v={version}"
-            for name in ("enhanced", "clocks", "clock_dials", "clock_type", "world", "weather", "remote")
+            for name in ("enhanced", "clocks", "clock_dials", "clock_type", "world", "weather", "glance", "remote")
         ])
 
     def test_only_content_changes_rotate_the_asset_version_on_reload(self):
@@ -83,8 +83,15 @@ class EnhancedBridgeTests(SimpleTestCase):
         self.assertIn("no-store", balance["Cache-Control"])
         build.assert_called_once_with()
 
+    def test_glance_opens_the_dashboard_with_its_own_feature_selected(self):
+        url = reverse("bridge_glance")
+        self.assertEqual(url, "/bridge/enhanced/glance/")
+        response = self.client.get(url)
+        self.assertRedirects(response, reverse("bridge_enhanced") + "#glance")
+        self.assertIn("no-store", response["Cache-Control"])
+
     def test_local_only_by_default_and_read_only(self):
-        for route in ("bridge_enhanced", "bridge_balance", "bridge_photos", "bridge_stocks", "bridge_weather"):
+        for route in ("bridge_enhanced", "bridge_glance", "bridge_balance", "bridge_photos", "bridge_stocks", "bridge_weather"):
             with self.subTest(route=route):
                 url = reverse(route)
                 self.assertEqual(self.client.get(url, REMOTE_ADDR="192.0.2.4").status_code, 403)

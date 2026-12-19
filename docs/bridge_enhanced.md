@@ -102,6 +102,24 @@ confirm the other three connections still work.
 | [Calendar](http://127.0.0.1:8000/bridge/enhanced/#calendar) | Month, today, three months, this week and next, year in dots |
 | [Weather](http://127.0.0.1:8000/bridge/enhanced/#weather) | Houston now, the next two or three days, the upcoming weekend when separate |
 | [Stocks](http://127.0.0.1:8000/bridge/enhanced/#stocks) | One ticker every three minutes, in alphabetical order |
+| [At a Glance](http://127.0.0.1:8000/bridge/enhanced/glance/) | Balance, Houston time, day and date, and current Houston weather |
+
+## At a Glance
+
+Go left once from Balance or open [At a Glance](http://127.0.0.1:8000/bridge/enhanced/#glance).
+Use Up and Down on the display, keyboard or phone remote to cycle through four
+layouts. The selected layout stays on screen. You can bookmark it directly.
+
+- [Nightstand](http://127.0.0.1:8000/bridge/enhanced/#glance/nightstand) has a large clock on a dark background.
+- [Paper](http://127.0.0.1:8000/bridge/enhanced/#glance/paper) highlights the weekday on a light background.
+- [Skyline](http://127.0.0.1:8000/bridge/enhanced/#glance/skyline) shows the clock and weather above downtown Houston.
+- [Statement](http://127.0.0.1:8000/bridge/enhanced/#glance/statement) puts the balance in the center.
+
+All four use the same dollar amount in thousands as Balance. The time uses
+the 24-hour Houston clock. Weather shows the current temperature in °F and
+conditions from the Weather screen with today's forecast high and low.
+An older balance shows its date. An older weather reading shows its update
+time and disappears after two hours or at Houston midnight, whichever comes first.
 
 ## Daily updates
 

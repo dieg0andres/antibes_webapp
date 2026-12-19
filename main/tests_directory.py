@@ -37,7 +37,7 @@ class DirectoryTests(SimpleTestCase):
                 self.assertContains(response, "Local<span>&nbsp;development</span>")
                 self.assertIn("no-store", response["Cache-Control"])
                 self.assertContains(response, 'href="/"')
-                for screen in ("bridge", "photos", "clock", "world", "calendar", "weather", "stocks"):
+                for screen in ("bridge", "photos", "clock", "world", "calendar", "weather", "stocks", "glance"):
                     self.assertContains(response, f'href="{reverse("bridge_enhanced")}#{screen}"')
 
     def test_mytodoist_directory_link_and_task_updates_use_the_dashboard_url(self):

@@ -12,6 +12,7 @@ PAGE_GROUPS = {
     "Bridge": {
         "bridge_enhanced": "Enhanced display",
         "bridge_balance": "Balance & plan",
+        "bridge_glance": "At a Glance",
         "bridge_remote_control": "Phone remote",
     },
     "Finance": {
@@ -28,7 +29,7 @@ PAGE_GROUPS = {
 }
 BRIDGE_SCREENS = {
     "bridge": "Balance", "photos": "Photos", "clock": "Clock", "world": "World clocks",
-    "calendar": "Calendar", "weather": "Weather", "stocks": "Stocks",
+    "calendar": "Calendar", "weather": "Weather", "stocks": "Stocks", "glance": "At a Glance",
 }
 DATA = {
     "fleet_data": "Fleet health and usage",

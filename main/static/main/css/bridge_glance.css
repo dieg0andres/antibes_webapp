@@ -1,0 +1,220 @@
+/* Shared information, arranged around a different focal point on each face. */
+.glance {
+    --ink: #f4f7fb;
+    --soft: #afc0ce;
+    --highlight: #79e4d1;
+    --line: #ffffff35;
+    --unit: min(1vw, 1.72dvh);
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    place-content: center;
+    color: var(--ink);
+    font-size: var(--unit);
+    white-space: nowrap;
+    line-height: 1.1;
+}
+.glance-label {
+    text-transform: uppercase;
+    letter-spacing: .17em;
+    font-size: 1.8em;
+    font-weight: 580;
+    color: var(--soft);
+}
+.glance-city { grid-area: city; color: var(--highlight); }
+.glance-time {
+    grid-area: clock;
+    font-size: 16em;
+    letter-spacing: -.045em;
+    padding-right: .045em;
+    font-weight: 350;
+    line-height: 1;
+}
+.glance-time span { position: relative; top: -.07em; margin: 0 .025em; }
+.glance-date { grid-area: date; font-size: 3.2em; letter-spacing: -.025em; }
+.glance-date span { display: block; }
+.glance-date span + span { margin-top: .3em; color: var(--soft); }
+.glance-balance {
+    grid-area: balance;
+    width: 100%;
+    text-align: center;
+}
+.glance-amount {
+    margin-top: .14em;
+    font-size: min(7.6em, 63em / (var(--length) + 1));
+    font-weight: 450;
+    font-variant-numeric: proportional-nums;
+    letter-spacing: -.045em;
+    color: var(--highlight);
+    line-height: 1;
+}
+.glance-amount small { font-size: .62em; margin-inline: .05em; }
+.glance-weather {
+    grid-area: weather;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .8em;
+    font-size: 2.65em;
+    letter-spacing: -.025em;
+}
+.glance-reading { display: flex; align-items: center; gap: .48em; }
+.glance-reading .weather-art { width: 3.35em; }
+.glance-reading span { font-size: 2.35em; letter-spacing: -.055em; font-weight: 450; }
+.glance-reading small { font-size: .5em; margin-left: .04em; vertical-align: .6em; }
+.glance-details { font-weight: 500; }
+.glance-range { font-size: .81em; color: var(--soft); margin-top: .3em; font-weight: 400; }
+.glance-range b { font-weight: 550; color: var(--ink); }
+.glance-range span { margin-left: .45em; }
+.glance-stale { font-size: .75em; margin-top: .25em; color: var(--soft); }
+
+/* Nightstand */
+.glance-nightstand {
+    background: radial-gradient(ellipse at 50% 0%, #152f3b, #09151e 64%, #070f16);
+    grid-template:
+        "city city" 3em
+        "date date" 6em
+        "clock clock" 25em
+        "balance weather" 16em / 42em 46em;
+}
+.glance-nightstand .glance-date span { display: inline; }
+.glance-nightstand .glance-date span:first-child::after { content: ","; }
+.glance-nightstand .glance-time { font-size: 23em; font-weight: 260; margin-top: -.09em; }
+.glance-nightstand .glance-time span { color: var(--highlight); font-weight: 200; }
+.glance-nightstand .glance-balance { border-right: 1px solid var(--line); padding-right: 2em; }
+.glance-nightstand .glance-weather { padding-left: .85em; font-size: 2.5em; }
+
+/* Paper */
+.glance-paper {
+    --ink: #28261f;
+    --soft: #655d51;
+    --highlight: #ae3d26;
+    --line: #cfc2af;
+    background: #fbf4e6;
+    grid-template:
+        "date weather" 21em
+        "city balance" 5em
+        "clock balance" 16em / 50em 36em;
+}
+.glance-paper .glance-date, .glance-paper .glance-time, .glance-paper .glance-city {
+    justify-self: start;
+}
+.glance-paper .glance-date span:first-child {
+    color: var(--highlight);
+    font: 2.55em/1.1 Georgia, serif;
+    letter-spacing: -.055em;
+}
+.glance-paper .glance-date span + span { font-size: 1.1em; }
+.glance-paper .glance-city { align-self: end; }
+.glance-paper .glance-time { font-weight: 400; }
+.glance-paper .glance-weather { flex-direction: column; text-align: center; gap: .3em; }
+.glance-paper .glance-reading .weather-art { width: 4.15em; }
+.glance-paper .glance-reading span { font-size: 2.8em; }
+.glance-paper .glance-balance { border-top: 1px solid var(--line); padding-top: 4em; }
+.glance-paper .glance-amount { font: min(6.4em, 58em / (var(--length) + 1)) / 1.1 Georgia, serif; }
+main:has(.glance-paper) + nav button::after { color: #553c2a; filter: none; }
+
+/* Skyline */
+.glance-skyline {
+    --highlight: #ffd3ac;
+    --soft: #e6e7fc;
+    --horizon: 71%;
+    background: url("../bridge_houston.svg") center 67% / 100% 24% no-repeat,
+        linear-gradient(#121936, #333868 37%, #9b6789 53%, #feac7e var(--horizon), #10172b var(--horizon));
+    grid-template:
+        "city weather" 7%
+        "clock weather" 27%
+        "date weather" 9%
+        ". ." 31%
+        "balance balance" 14% / 52em 32em;
+}
+.glance-skyline .glance-date, .glance-skyline .glance-time, .glance-skyline .glance-city {
+    justify-self: start;
+}
+.glance-skyline .glance-date span { display: inline; }
+.glance-skyline .glance-date span:first-child::after { content: ","; }
+.glance-skyline .glance-date { font-size: 2.95em; }
+.glance-skyline .glance-weather { flex-direction: column; text-align: center; gap: .4em; }
+.glance-skyline .glance-reading .weather-art { width: 4.1em; }
+.glance-skyline .glance-reading span { font-size: 3.25em; }
+.glance-skyline .glance-balance { display: flex; align-items: center; justify-content: center; gap: 2.4em; }
+.glance-skyline .glance-amount { margin: 0; font-size: 6.3em; }
+
+/* Statement */
+.glance-statement {
+    --ink: #f8f5e9;
+    --soft: #c2cec7;
+    --highlight: #edce93;
+    --line: #edce9366;
+    background: #0d2422;
+    grid-template:
+        "date city" 3em
+        "date clock" 7em
+        "balance balance" 27em
+        "weather weather" 11em / 44em 40em;
+}
+.glance-statement .glance-date { justify-self: start; }
+.glance-statement .glance-date span:first-child { font: 1.52em/1 Georgia, serif; }
+.glance-statement .glance-date span + span { font-size: .85em; }
+.glance-statement .glance-time, .glance-statement .glance-city { justify-self: end; }
+.glance-statement .glance-time { font-size: 6.8em; font-weight: 420; }
+.glance-statement .glance-balance { border-bottom: 1px solid var(--line); padding-bottom: 3.2em; }
+.glance-statement .glance-balance .glance-label {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+    color: var(--highlight);
+}
+.glance-statement .glance-balance .glance-label::before,
+.glance-statement .glance-balance .glance-label::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--line);
+}
+.glance-statement .glance-amount { font: min(15em, 142em / (var(--length) + 1)) / 1.08 Georgia, serif; }
+.glance-statement .glance-details { display: flex; align-items: baseline; gap: 1em; }
+.glance-statement .glance-range { margin: 0; }
+
+@media (max-aspect-ratio: 11/10) {
+    .glance {
+        --unit: min(1.8vw, 1dvh);
+        grid-template:
+            "city" 5em
+            "clock" 22em
+            "date" 12em
+            "weather" 23em
+            "balance" 20em / 50em;
+        text-align: center;
+    }
+    .glance .glance-time { font-size: 17em; margin: 0; }
+    .glance .glance-date, .glance .glance-city, .glance .glance-time { justify-self: center; }
+    .glance .glance-date span { display: block; }
+    .glance .glance-date span:first-child::after { content: none; }
+    .glance .glance-date span:first-child { font-size: 1.5em; }
+    .glance .glance-balance { border: 0; padding: 0; }
+    .glance .glance-weather { flex-direction: column; gap: .45em; padding: 0; font-size: 2.65em; }
+    .glance .glance-reading span { font-size: 2.8em; }
+    .glance .glance-details { display: block; }
+    .glance .glance-range { margin-top: .4em; }
+    .glance .glance-amount { font-size: min(8.7em, 77em / (var(--length) + 1)); }
+    .glance-nightstand .glance-balance { border-top: 1px solid var(--line); padding-top: 5em; }
+    .glance-paper {
+        grid-template: "date" 20em "city" 6em "clock" 20em "weather" 23em "balance" 19em / 50em;
+    }
+    .glance-paper .glance-date span:first-child { font-size: 2.55em; }
+    .glance-paper .glance-balance { border-top: 1px solid var(--line); padding-top: 4em; }
+    .glance-skyline {
+        --horizon: 61.5%;
+        background-size: auto 17%, cover;
+        background-position: center 57%, center;
+        grid-template: "city" 6% "clock" 21% "date" 12% "." 24% "weather" 16% "balance" 14% / 50em;
+    }
+    .glance-skyline .glance-balance { display: block; }
+    .glance-skyline .glance-amount { margin-top: .2em; font-size: min(6.5em, 77em / (var(--length) + 1)); }
+    .glance-skyline .glance-weather { flex-direction: row; text-align: left; font-size: 2.4em; }
+    .glance-skyline .glance-reading .weather-art { width: 3em; }
+    .glance-statement {
+        grid-template: "date" 14em "city" 6em "clock" 20em "balance" 23em "weather" 20em / 50em;
+    }
+}
