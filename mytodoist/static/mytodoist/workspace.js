@@ -1,8 +1,8 @@
 import {dayInZone, defaultsFor, offset, relative} from "./tasks.js";
 import {icon, titleCase} from "./ui.js";
 import {fixedViews, key, pageMarkup, projectRows, searchResults, sideMarkup, toolbarMarkup} from "./lists.js";
-import {collectionFields, displayMarkup, editorMarkup, labelOption, projectAppearance, projectCaption} from "./editors.js";
-import {bindAppearance, bindIconSearch, projectValues, renameProject} from "./project-edit.js";
+import {collectionFields, displayMarkup, editorMarkup, labelOption, collectionAppearance, projectCaption} from "./editors.js";
+import {bindAppearance, bindIconSearch, collectionValues, renameCollection} from "./project-edit.js";
 import {enableQuickAdd} from "./quick-entry.js";
 import {firstDue, projectOptions} from "./quick-add.js";
 import {bindSuggestions} from "./suggestions.js";
@@ -27,7 +27,7 @@ let selection = null;
 let today = dayInZone(config.zone);
 let start = today;
 let data, view, display, editing, pending = false, timer;
-let savingProject;
+let savingCollection;
 
 function loadData(raw) {
     data = raw;
@@ -98,7 +98,7 @@ function redraw() {
         $("#project-list").innerHTML = projectRows(data, today, query);
         if (focused) $("#find-project").focus({preventScroll: true});
     }
-    const trigger = document.getElementById(menu.dataset.projectIcon);
+    const trigger = document.getElementById(menu.dataset.collectionIcon);
     if (trigger) trigger.popoverTargetElement = menu;
 }
 
@@ -154,12 +154,12 @@ function report(message) {
     } else notify(message);
 }
 
-function editingProject() {
-    return $("input.project-name:not([hidden]), #menu:popover-open .project-appearance");
+function editingCollection() {
+    return $("input.collection-name:not([hidden]), #menu:popover-open .collection-appearance");
 }
 
 const updates = refresher({
-    blocked: () => pending || editor.open || Boolean(selection) || Boolean(editingProject()),
+    blocked: () => pending || editor.open || Boolean(selection) || Boolean(editingCollection()),
     async read() {
         const response = await fetch(api.action, {headers: {Accept: "application/json"}, cache: "no-store"});
         if (response.status === 403) throw new Error("locked");
@@ -216,9 +216,9 @@ async function change(item, action, form = new FormData()) {
     }
 }
 
-function saveProject(project) {
-    savingProject = change(project, "save", projectValues(project)).finally(() => { savingProject = null; });
-    return savingProject;
+function saveCollection(item) {
+    savingCollection = change(item, "save", collectionValues(item)).finally(() => { savingCollection = null; });
+    return savingCollection;
 }
 
 async function check(item) {
@@ -244,7 +244,7 @@ async function check(item) {
 }
 
 function showMenu(anchor, html) {
-    clearProjectTrigger();
+    clearCollectionTrigger();
     menu.innerHTML = html;
     menu.showPopover();
     const box = anchor.getBoundingClientRect();
@@ -261,16 +261,16 @@ function showMenu(anchor, html) {
         }
     }
     const width = menu.offsetWidth, height = menu.offsetHeight;
-    const x = anchor.closest("#sidebar, .project-icon") ? box.left : box.right - width;
+    const x = anchor.closest("#sidebar, .collection-icon") ? box.left : box.right - width;
     const y = box.bottom + height + 12 > innerHeight ? box.top - height - 5 : box.bottom + 5;
     menu.style.left = Math.max(8, Math.min(x, innerWidth - width - 8)) + "px";
     menu.style.top = Math.max(8, y) + "px";
 }
 
-function clearProjectTrigger() {
-    const trigger = document.getElementById(menu.dataset.projectIcon);
+function clearCollectionTrigger() {
+    const trigger = document.getElementById(menu.dataset.collectionIcon);
     if (trigger) trigger.popoverTargetElement = null;
-    delete menu.dataset.projectIcon;
+    delete menu.dataset.collectionIcon;
 }
 
 function itemActions(item) {
@@ -489,7 +489,7 @@ function jump(day) {
 // Let the icon click finish the rename. Otherwise the blur save can redraw
 // the clicked button between pointer down and pointer up.
 document.addEventListener("pointerdown", event => {
-    if (event.target.closest(".project-icon") && document.activeElement.matches("input.project-name")) {
+    if (event.target.closest(".collection-icon") && document.activeElement.matches("input.collection-name")) {
         event.preventDefault();
     }
 });
@@ -509,11 +509,11 @@ document.addEventListener("click", async event => {
     }
     let button = event.target.closest("[data-action]");
     if (!button) return;
-    if (button.matches(".project-icon, .project-name")) {
+    if (button.matches(".collection-icon, .collection-name")) {
         event.preventDefault();
-        $("input.project-name:focus")?.blur();
-        while (savingProject) {
-            if (!await savingProject) return;
+        $("input.collection-name:focus")?.blur();
+        while (savingCollection) {
+            if (!await savingCollection) return;
             button = document.getElementById(button.id);
             if (!button) return;
         }
@@ -545,20 +545,20 @@ document.addEventListener("click", async event => {
             break;
         case "search": showSearch(); break;
         case "close-search": search.close(); break;
-        case "project-appearance":
+        case "collection-appearance":
             if (pending) break;
-            if (menu.dataset.projectIcon === button.id && menu.matches(":popover-open")) {
+            if (menu.dataset.collectionIcon === button.id && menu.matches(":popover-open")) {
                 menu.hidePopover();
                 break;
             }
-            showMenu(button, projectAppearance(item, config));
+            showMenu(button, collectionAppearance(item, config));
             button.popoverTargetElement = menu;
-            menu.dataset.projectIcon = button.id;
-            bindIconSearch(menu.querySelector("form"));
-            bindAppearance(menu.querySelector("form"), item, saveProject);
+            menu.dataset.collectionIcon = button.id;
+            if (item.kind === "project") bindIconSearch(menu.querySelector("form"));
+            bindAppearance(menu.querySelector("form"), item, saveCollection);
             break;
-        case "rename-project":
-            if (!pending) renameProject(button, item, saveProject, updates.resume);
+        case "rename-collection":
+            if (!pending) renameCollection(button, item, saveCollection, updates.resume);
             break;
         case "more": showMenu(button, itemActions(item)); break;
         case "view-menu":
@@ -614,7 +614,7 @@ document.addEventListener("click", async event => {
 
 menu.addEventListener("toggle", () => {
     if (menu.matches(":popover-open")) return;
-    clearProjectTrigger();
+    clearCollectionTrigger();
     updates.resume();
 });
 
@@ -676,8 +676,8 @@ search.addEventListener("keydown", event => {
 });
 
 document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && menu.dataset.projectIcon) {
-        document.getElementById(menu.dataset.projectIcon)?.focus({preventScroll: true});
+    if (event.key === "Escape" && menu.dataset.collectionIcon) {
+        document.getElementById(menu.dataset.collectionIcon)?.focus({preventScroll: true});
         return;
     }
     if (event.key === "Escape" && !editor.open && !search.open) closeSidebar();
@@ -718,7 +718,7 @@ for (const dialog of [search, editor, $("#copy-link")]) {
 
 function checkDay() {
     const now = dayInZone(config.zone);
-    if (today === now || selection || editor.open || editingProject()) return;
+    if (today === now || selection || editor.open || editingCollection()) return;
     if (start <= now) start = now;
     selection = null;
     today = now;

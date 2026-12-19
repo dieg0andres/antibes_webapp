@@ -138,10 +138,11 @@ function iconChoices(item, icons) {
         </div></fieldset>`;
 }
 
-export function projectAppearance(project, config) {
-    return `<form class="project-appearance" aria-label="Icon and color for ${esc(project.name)}">
-        ${iconChoices(project, config.icons)}
-        ${colorChoices(project, config.colors)}
+export function collectionAppearance(item, config) {
+    const project = item.kind === "project";
+    return `<form class="collection-appearance" aria-label="${project ? "Icon and color" : "Color"} for ${esc(item.name)}">
+        ${project ? iconChoices(item, config.icons) : ""}
+        ${colorChoices(item, config.colors)}
     </form>`;
 }
 

@@ -2,40 +2,99 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {fixedViews, pageMarkup, sideMarkup} from "../mytodoist/static/mytodoist/lists.js";
-import {collectionFields, projectAppearance} from "../mytodoist/static/mytodoist/editors.js";
-import {bindAppearance, matchingIcons, projectValues, renameProject} from "../mytodoist/static/mytodoist/project-edit.js";
+import {collectionFields, collectionAppearance} from "../mytodoist/static/mytodoist/editors.js";
+import {bindAppearance, matchingIcons, collectionValues, renameCollection} from "../mytodoist/static/mytodoist/project-edit.js";
 import {projectIcons} from "../mytodoist/static/mytodoist/project-icons.js";
 import {icon} from "../mytodoist/static/mytodoist/ui.js";
 
 const today = "2026-12-31";
 const work = {kind:"project", id:1, name:"Studio", icon:"work", color:"green", favorite:true};
 const label = {kind:"label", id:2, name:"Calls", color:"blue"};
-const filter = {kind:"filter", id:3, name:"Urgent", project_id:1, priority:1};
+const filter = {kind:"filter", id:3, name:"Urgent", color:"red", project_id:1, priority:1};
 const data = {tasks:[], projects:[work], labels:[label], filters:[filter]};
 const view = kind => fixedViews.find(v => v.kind === kind);
 
-test("Project icons edit independently of navigation and only project titles can be renamed", () => {
+test("Project icons edit independently of navigation and fixed headings are read-only", () => {
     const project = {...work, name: 'Workspace <img src="x">'};
     const sample = {...data, projects:[project]};
     const render = (view, selection) => pageMarkup({data:sample, today, view, selection, display:{}});
     for (const html of [sideMarkup(sample, project, today, new Set()), render(view("browse")), render(view("projects"))]) {
-        assert.match(html, /data-action="project-appearance" data-key="project\/1"/);
+        assert.match(html, /data-action="collection-appearance" data-key="project\/1"/);
         assert.match(html, /<\/button>\s*<a href="#project\/1"/);
-        assert.doesNotMatch(html, /<img|rename-project/);
+        assert.doesNotMatch(html, /<img|rename-collection/);
     }
     const heading = render(project);
-    assert.match(heading, /data-action="project-appearance" data-key="project\/1"/);
-    assert.match(heading, /data-action="rename-project" data-key="project\/1"/);
+    assert.match(heading, /data-action="collection-appearance" data-key="project\/1"/);
+    assert.match(heading, /data-action="rename-collection" data-key="project\/1"/);
     assert.match(heading, /aria-label="Project name" maxlength="80"/);
     assert.doesNotMatch(heading, /<img/);
-    for (const html of [render(view("inbox")), render(view("today")), render(filter), render(label), render(project, new Set())]) {
-        assert.doesNotMatch(html, /project-appearance|rename-project/);
+    for (const html of [render(view("inbox")), render(view("today")), render(project, new Set())]) {
+        assert.doesNotMatch(html, /collection-appearance|rename-collection/);
     }
+});
+
+test("Label and filter icons stay separate from navigation, even with matching IDs in Favorites", () => {
+    const saved = {...filter, id:1, favorite:true};
+    const tag = {...label, id:1, favorite:true, name:'Calls <img src="x">'};
+    const sample = {...data, labels:[tag], filters:[saved]};
+    const render = (view, selection) => pageMarkup({data:sample, today, view, selection, display:{}});
+    const sidebar = sideMarkup(sample, view("organize"), today, new Set());
+    for (const html of [render(view("browse")), render(view("organize"))]) {
+        const ids = [...(sidebar + html).matchAll(/id="([^"]+-icon-\d+)"/g)].map(m => m[1]);
+        assert.equal(new Set(ids).size, ids.length);
+        for (const item of [tag, saved]) {
+            for (const list of [sidebar, html]) {
+                assert.ok(list.includes(`data-action="collection-appearance" data-key="${item.kind}/1"`));
+                assert.ok(list.includes(`href="#${item.kind}/1"`));
+                assert.doesNotMatch(list, /<img|rename-collection/);
+            }
+        }
+    }
+    for (const item of [tag, saved]) {
+        const heading = render(item);
+        assert.ok(heading.includes(`title="Rename ${item.kind}"`));
+        assert.ok(heading.includes(`data-action="rename-collection" data-key="${item.kind}/1"`));
+        assert.match(heading, /title="Change color"/);
+        assert.doesNotMatch(heading, /<img/);
+        assert.doesNotMatch(render(item, new Set()), /collection-appearance|rename-collection/);
+        const palette = collectionAppearance(item, {colors:["red","blue"]});
+        assert.match(palette, /name="color"/);
+        assert.doesNotMatch(palette, /name="icon"|Search icons|<img/);
+    }
+});
+
+test("Quick label and filter edits keep favorites, conditions and Inbox without sending an icon", () => {
+    const fields = item => Object.fromEntries(collectionValues(item));
+    assert.deepEqual(fields(label), {name:"Calls", color:"blue"});
+    assert.deepEqual(fields({...filter, favorite:true, label_id:2, date:"week", keyword:"Sales & support"}), {
+        name:"Urgent", color:"red", favorite:"on", project:"1", label:"2", priority:"1",
+        date:"week", keyword:"Sales & support",
+    });
+    assert.deepEqual(fields({...filter, project_id:null, inbox:true, priority:null, label_id:null}), {
+        name:"Urgent", color:"red", inbox:"on",
+    });
+});
+
+test("Rapid filter color choices preserve the filter and use the last successful revision", async () => {
+    const color = {value:"teal"};
+    const form = {elements:{color}, querySelector: () => ({focus() {}})};
+    const submitted = [];
+    bindAppearance(form, {...filter, revision:2}, draft => {
+        submitted.push(draft);
+        return true;
+    });
+    const saved = form.onchange();
+    color.value = "mint_green";
+    await form.onchange();
+    await saved;
+    assert.deepEqual(submitted, [
+        {...filter, color:"teal", revision:2}, {...filter, color:"mint_green", revision:3},
+    ]);
 });
 
 test("The quick palette uses the project editor choices and saves only project fields", () => {
     const config = {colors:["green","teal"], icons:["work","star","credit-card"]};
-    const palette = projectAppearance({...work, name:'"><img>'}, config);
+    const palette = collectionAppearance({...work, name:'"><img>'}, config);
     assert.doesNotMatch(palette, /<img|name="(name|favorite)"/);
     for (const html of [palette, collectionFields(work, data, config)]) {
         assert.match(html, /value="work"[^>]*checked/);
@@ -46,15 +105,15 @@ test("The quick palette uses the project editor choices and saves only project f
         assert.match(html, /aria-label="Credit card"/);
         assert.ok(html.includes(projectIcons.get("credit-card")));
     }
-    assert.deepEqual(Object.fromEntries(projectValues(work)), {name:"Studio", icon:"work", color:"green", favorite:"on"});
-    assert.equal(projectValues({...work, favorite:false}).has("favorite"), false);
+    assert.deepEqual(Object.fromEntries(collectionValues(work)), {name:"Studio", icon:"work", color:"green", favorite:"on"});
+    assert.equal(collectionValues({...work, favorite:false}).has("favorite"), false);
 });
 
 test("Multiword color names are readable and selected consistently in the picker and editors", () => {
     const config = {colors:["mint_green","navy","charcoal"], icons:["work"], dates:[]};
     const project = {...work, color:"mint_green"};
     const editors = [project, label, filter].map(item => collectionFields({...item, color:"mint_green"}, data, config));
-    for (const html of [projectAppearance(project, config), ...editors]) {
+    for (const html of [collectionAppearance(project, config), ...editors]) {
         assert.match(html, /class="color-name"[^>]*>Mint green</);
         assert.match(html, /value="mint_green" aria-label="Mint green"\s+checked/);
         assert.match(html, /title="Navy"/);
@@ -63,7 +122,7 @@ test("Multiword color names are readable and selected consistently in the picker
     const blank = collectionFields({kind:"project"}, data, config);
     assert.match(blank, /value="charcoal"[^>]*checked/);
     assert.match(blank, /class="icons charcoal"/);
-    assert.match(projectAppearance(project, config), /class="icons mint_green"/);
+    assert.match(collectionAppearance(project, config), /class="icons mint_green"/);
 });
 
 test("Project icon search accepts names and topics and keeps the picker's order", () => {
@@ -106,7 +165,7 @@ test("Inline rename ignores composition, empty names and cancellation, and prese
     const input = {isConnected:true, focus() {}, select() {}};
     const button = {nextElementSibling:input, focus() {}, ownerDocument:{hasFocus: () => true}};
     const submitted = [];
-    const start = () => renameProject(button, work, draft => {
+    const start = () => renameCollection(button, work, draft => {
         submitted.push(draft);
         return draft.name !== "Inbox";
     }, () => {});

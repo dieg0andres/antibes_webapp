@@ -1,4 +1,4 @@
-import {esc, icon, symbol, themeToggle, tool} from "./ui.js";
+import {esc, icon, symbol, themeToggle, titleCase, tool} from "./ui.js";
 import {dashboardMarkup} from "./dashboard.js";
 import {formatDay, inView, matches, monday, offset, relative, searchTasks, sortTasks} from "./tasks.js";
 
@@ -21,18 +21,20 @@ function viewIcon(view, today) {
     return icon(view.icon, 19, today.slice(-2));
 }
 
-function projectIcon(project, place) {
-    return `<button type="button" id="${place}-icon-${project.id}" class="project-icon"
-        data-action="project-appearance" data-key="${key(project)}"
-        aria-label="Change icon and color for ${esc(project.name)}" title="Change icon and color"
-        aria-controls="menu">${symbol(project, place === "heading" ? 24 : 19)}</button>`;
+function collectionIcon(item, place) {
+    const action = item.kind === "project" ? "Change icon and color" : "Change color";
+    return `<button type="button" id="${place}-${item.kind}-icon-${item.id}" class="collection-icon"
+        data-action="collection-appearance" data-key="${key(item)}"
+        aria-label="${action} for ${esc(item.name)}" title="${action}"
+        aria-controls="menu">${symbol(item, place === "heading" ? 24 : 19)}</button>`;
 }
 
-function projectHeading(project) {
-    return `<h1 class="project-heading" aria-labelledby="rename-${project.id}">${projectIcon(project, "heading")}
-        <button type="button" id="rename-${project.id}" data-action="rename-project" data-key="${key(project)}"
-            title="Rename project" class="project-name">${esc(project.name)}</button>
-        <input class="project-name" aria-label="Project name" maxlength="80" autocomplete="off"
+function collectionHeading(item) {
+    const id = `rename-${item.kind}-${item.id}`;
+    return `<h1 class="collection-heading" aria-labelledby="${id}">${collectionIcon(item, "heading")}
+        <button type="button" id="${id}" data-action="rename-collection" data-key="${key(item)}"
+            title="Rename ${item.kind}" class="collection-name">${esc(item.name)}</button>
+        <input class="collection-name" aria-label="${titleCase(item.kind)} name" maxlength="80" autocomplete="off"
             enterkeyhint="done" hidden>
     </h1>`;
 }
@@ -47,11 +49,10 @@ export function sideMarkup(data, view, today, folded) {
         const current = key(item) === key(view);
         const n = open.filter(t => inView(t, item, today)).length;
         const count = item.kind === "upcoming" || item.kind === "organize" ? "" : n || "";
-        const project = item.kind === "project";
         return `<div class="nav-row ${current ? "selected" : ""}">
-            ${project ? projectIcon(item, "nav-" + category) : ""}
+            ${item.id ? collectionIcon(item, "nav-" + category) : ""}
             <a href="${href(item)}" ${current ? 'aria-current="page"' : ""}>
-                ${project ? "" : viewIcon(item, today)}<span class="truncate">${esc(item.name)}</span>
+                ${item.id ? "" : viewIcon(item, today)}<span class="truncate">${esc(item.name)}</span>
                 <span class="count">${count}</span>
             </a>${item.id ? rowMenu(item) : ""}
         </div>`;
@@ -108,12 +109,11 @@ export function toolbarMarkup(view, display) {
         ${view.id ? rowMenu(view) : ""}`;
 }
 
-function itemRow(item, tasks, today, place = "projects") {
+function itemRow(item, tasks, today, place = "list") {
     const count = tasks.filter(t => !t.completed && inView(t, item, today)).length;
-    const project = item.kind === "project";
     return `<div class="item-row">
-        ${project ? projectIcon(item, place) : ""}
-        <a href="${href(item)}">${project ? "" : symbol(item)}<span class="truncate">${esc(item.name)}</span>
+        ${item.id ? collectionIcon(item, place) : ""}
+        <a href="${href(item)}">${item.id ? "" : symbol(item)}<span class="truncate">${esc(item.name)}</span>
             <span class="count">${count || ""}</span></a>
         ${item.id ? rowMenu(item) : ""}</div>`;
 }
@@ -286,7 +286,7 @@ export function pageMarkup(context) {
     const {data, today, view, display} = context;
     if (view.kind === "dashboard") return dashboardMarkup(data, today);
     const back = view.kind === "plan" ? `<a class="back-dashboard" href="dashboard/">${icon("left", 16)} Dashboard</a>` : "";
-    const head = view.kind === "project" && !context.selection ? projectHeading(view) :
+    const head = view.id && !context.selection ? collectionHeading(view) :
         `${back}<h1>${!hasTasks(view) ? "" : viewIcon(view, today)}
         <span>${esc(view.name)}</span></h1>`;
     if (view.kind === "browse") return head + browse(data, today);

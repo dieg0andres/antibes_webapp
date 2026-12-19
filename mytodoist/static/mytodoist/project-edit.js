@@ -68,17 +68,26 @@ export function bindIconSearch(form) {
     });
 }
 
-// Both shortcuts use the same complete project form and revision as Edit project.
-export function projectValues({name, icon, color, favorite}) {
+// A save replaces the whole collection form. Carry every filter condition
+// through a name or color change using the original revision.
+export function collectionValues(item) {
     const form = new FormData();
-    form.set("name", name);
-    form.set("icon", icon);
-    form.set("color", color);
-    if (favorite) form.set("favorite", "on");
+    form.set("name", item.name);
+    form.set("color", item.color);
+    if (item.favorite) form.set("favorite", "on");
+    if (item.kind === "project") form.set("icon", item.icon);
+    if (item.kind === "filter") {
+        if (item.inbox) form.set("inbox", "on");
+        if (item.project_id) form.set("project", item.project_id);
+        if (item.label_id) form.set("label", item.label_id);
+        for (const field of ["priority", "date", "keyword"]) {
+            if (item[field]) form.set(field, item[field]);
+        }
+    }
     return form;
 }
 
-export function bindAppearance(form, project, save) {
+export function bindAppearance(form, item, save) {
     const {icon, color} = form.elements;
     let saving = false;
     form.onchange = async () => {
@@ -86,24 +95,25 @@ export function bindAppearance(form, project, save) {
         saving = true;
         // A second pick can arrive before the first save returns. Keep the
         // latest pair and submit it against the revision we just wrote.
-        while (project.icon !== icon.value || project.color !== color.value) {
-            const next = {...project, icon: icon.value, color: color.value};
+        while (item.color !== color.value || (icon && item.icon !== icon.value)) {
+            const next = {...item, color: color.value};
+            if (icon) next.icon = icon.value;
             if (!await save(next)) {
                 form.closest("[popover]")?.hidePopover();
                 return;
             }
-            project = {...next, revision: next.revision + 1};
+            item = {...next, revision: next.revision + 1};
         }
         saving = false;
     };
-    form.querySelector(".icons :checked").focus({preventScroll: true});
+    form.querySelector("input:checked").focus({preventScroll: true});
 }
 
-export function renameProject(button, project, save, resume) {
+export function renameCollection(button, item, save, resume) {
     const input = button.nextElementSibling;
     button.hidden = true;
     input.hidden = false;
-    input.value = project.name;
+    input.value = item.name;
     input.focus();
     input.select();
 
@@ -118,9 +128,9 @@ export function renameProject(button, project, save, resume) {
     async function commit(focus) {
         if (input.readOnly || !input.isConnected) return;
         const name = input.value.trim();
-        if (!name || name === project.name) return finish(focus);
+        if (!name || name === item.name) return finish(focus);
         input.readOnly = true;
-        const saved = await save({...project, name});
+        const saved = await save({...item, name});
         input.readOnly = false;
         if (saved) {
             // A successful save redraws the page, including this heading.
