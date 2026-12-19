@@ -1,3 +1,5 @@
+import {projectIcons} from "./project-icons.js";
+
 // Small, locally drawn line icons. All interactive icons have a text label.
 const paths = {
     dashboard: "M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z",
@@ -48,7 +50,7 @@ export function icon(name, size = 18, day = "") {
     const shape = name === "today"
         ? `<rect x="3" y="3" width="18" height="18" rx="4"/><text x="12" y="16" text-anchor="middle"
             stroke="none" fill="currentColor" font-size="10.5" font-weight="700">${Number(day)}</text>`
-        : `<path d="${paths[name] || paths.hash}"/>`;
+        : projectIcons.get(name) || `<path d="${paths[name] || paths.hash}"/>`;
     return `<svg aria-hidden="true" class="icon i-${esc(name)}" width="${size}" height="${size}"
         viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name === "more" ? 3 : 1.7}"
         stroke-linecap="round" stroke-linejoin="round">${shape}</svg>`;

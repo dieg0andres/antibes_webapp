@@ -2,7 +2,7 @@ import {dayInZone, defaultsFor, offset, relative} from "./tasks.js";
 import {icon, titleCase} from "./ui.js";
 import {fixedViews, key, pageMarkup, projectRows, searchResults, sideMarkup, toolbarMarkup} from "./lists.js";
 import {collectionFields, displayMarkup, editorMarkup, labelOption, projectAppearance, projectCaption} from "./editors.js";
-import {bindAppearance, projectValues, renameProject} from "./project-edit.js";
+import {bindAppearance, bindIconSearch, projectValues, renameProject} from "./project-edit.js";
 import {enableQuickAdd} from "./quick-entry.js";
 import {firstDue, projectOptions} from "./quick-add.js";
 import {bindSuggestions} from "./suggestions.js";
@@ -248,6 +248,18 @@ function showMenu(anchor, html) {
     menu.innerHTML = html;
     menu.showPopover();
     const box = anchor.getBoundingClientRect();
+    const icons = menu.querySelector(".icons");
+    if (icons) {
+        // Keep the color row in reach even when opening halfway down the sidebar.
+        const room = Math.max(box.top, innerHeight - box.bottom) - 14;
+        const overflow = menu.offsetHeight - room;
+        if (overflow > 0) {
+            const first = icons.querySelector("label");
+            const row = first.offsetHeight + parseFloat(getComputedStyle(icons).rowGap);
+            const rows = Math.floor((icons.clientHeight - overflow - first.offsetTop) / row);
+            icons.style.maxHeight = Math.max(2, rows) * row + first.offsetTop + "px";
+        }
+    }
     const width = menu.offsetWidth, height = menu.offsetHeight;
     const x = anchor.closest("#sidebar, .project-icon") ? box.left : box.right - width;
     const y = box.bottom + height + 12 > innerHeight ? box.top - height - 5 : box.bottom + 5;
@@ -314,6 +326,7 @@ function openEditor(item, action = "save") {
     }
     editor.className = action === "save" && item.kind === "task" ? "task-editor" : "";
     if (!editor.open) editor.showModal();
+    if (item.kind === "project" && action === "save") bindIconSearch($("#edit-form"));
     const title = editor.querySelector('textarea[name="title"]');
     if (title) {
         const fit = () => {
@@ -398,6 +411,7 @@ function enableProjectPicker(form) {
         projectForm.hidden = false;
         picker.setAttribute("aria-label", "Add project");
         projectForm.querySelector(".form-body").innerHTML = `<h2>Add project</h2>${collectionFields({kind: "project"}, data, config)}`;
+        bindIconSearch(projectForm);
         projectForm.elements.namedItem("name").focus();
     });
     projectForm.addEventListener("submit", async event => {
@@ -549,6 +563,7 @@ document.addEventListener("click", async event => {
             showMenu(button, projectAppearance(item, config));
             button.popoverTargetElement = menu;
             menu.dataset.projectIcon = button.id;
+            bindIconSearch(menu.querySelector("form"));
             bindAppearance(menu.querySelector("form"), item, saveProject);
             break;
         case "rename-project":

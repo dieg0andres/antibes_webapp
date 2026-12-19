@@ -239,6 +239,19 @@ class WorkspaceTests(TestCase):
         self.send("task", task, "delete")
         self.assertFalse(Task.objects.exists())
 
+    def test_project_icons_share_the_model_choices_and_reject_unknown_values(self):
+        icons = self.client.get(self.url).context["options"]["icons"]
+        self.assertEqual(list(icons), [key for key, _ in Project._meta.get_field("icon").choices])
+        self.assertGreaterEqual(len(set(icons)), 128)
+        self.assertEqual(tuple(icons[:8]), ("hash", "work", "home", "book", "leaf", "heart", "plane", "star"))
+        self.send("project", self.work, name="Example", icon="warehouse", color="purple", favorite="on")
+        self.work.refresh_from_db()
+        self.send("project", self.work, name="Example", icon="unknown", color="red", expected=400)
+        self.work.refresh_from_db()
+        self.assertEqual((self.work.icon, self.work.color, self.work.favorite, self.work.revision),
+                         ("warehouse", "purple", True, 2))
+        self.assertEqual(self.client.get(self.url).context["data"]["projects"][0]["icon"], "warehouse")
+
     def test_favorites_and_saved_filters_survive_rename(self):
         result = self.send("filter", name="Next", project=self.work.id, priority=1, date="day-after",
                            label=self.label.id, color="green", favorite="on")

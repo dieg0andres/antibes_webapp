@@ -121,9 +121,17 @@ function colorChoices(item, colors) {
 }
 
 function iconChoices(item, icons) {
-    return `<fieldset><legend>Icon</legend><div class="icons">
-        ${icons.map(key => `<label title="${titleCase(key)}"><input type="radio" name="icon" aria-label="${titleCase(key)}"
-            value="${key}" ${(item.icon || "hash") === key ? "checked" : ""}>${icon(key)}</label>`).join("")}
+    return `<fieldset class="icon-picker"><legend class="sr">Icon</legend>
+        <div class="icon-filter">${icon("search", 17)}
+            <input type="search" aria-label="Search icons" placeholder="Search ${icons.length} icons" autocomplete="off">
+        </div>
+        <div class="icons">
+        ${icons.map(key => {
+            const name = titleCase(key.replaceAll("-", " "));
+            return `<label title="${name}"><input type="radio" name="icon" aria-label="${name}"
+                value="${key}" ${(item.icon || "hash") === key ? "checked" : ""}>${icon(key, 21)}</label>`;
+        }).join("")}
+        <p role="status" class="muted" hidden>No matching icons</p>
         </div></fieldset>`;
 }
 

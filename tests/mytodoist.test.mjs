@@ -7,7 +7,9 @@ import {
 import {fixedViews, pageMarkup, searchResults, sideMarkup, toolbarMarkup} from "../mytodoist/static/mytodoist/lists.js";
 import {batchMarkup, dockMarkup, phoneToolbar, selectionTools, viewLink, viewMenu} from "../mytodoist/static/mytodoist/phone.js";
 import {collectionFields, editorMarkup, labelOption, projectAppearance} from "../mytodoist/static/mytodoist/editors.js";
-import {bindAppearance, projectValues, renameProject} from "../mytodoist/static/mytodoist/project-edit.js";
+import {bindAppearance, matchingIcons, projectValues, renameProject} from "../mytodoist/static/mytodoist/project-edit.js";
+import {projectIcons} from "../mytodoist/static/mytodoist/project-icons.js";
+import {icon} from "../mytodoist/static/mytodoist/ui.js";
 import {completionRange, projectOptions, recognize, resolveFields, suggest, withoutTokens} from "../mytodoist/static/mytodoist/quick-add.js";
 import {bindSuggestions, optionMarkup} from "../mytodoist/static/mytodoist/suggestions.js";
 import {dashboardMarkup, planView} from "../mytodoist/static/mytodoist/dashboard.js";
@@ -223,7 +225,7 @@ test("Project icons edit independently of navigation and only project titles can
 });
 
 test("The quick palette uses the project editor choices and saves only project fields", () => {
-    const config = {colors:["green","teal"], icons:["work","star"]};
+    const config = {colors:["green","teal"], icons:["work","star","credit-card"]};
     const palette = projectAppearance({...work, name:'"><img>'}, config);
     assert.doesNotMatch(palette, /<img|name="(name|favorite)"/);
     for (const html of [palette, collectionFields(work, data, config)]) {
@@ -231,9 +233,25 @@ test("The quick palette uses the project editor choices and saves only project f
         assert.match(html, /value="green"[^>]*checked/);
         assert.match(html, /value="star"/);
         assert.match(html, /value="teal"/);
+        assert.match(html, /aria-label="Search icons"/);
+        assert.match(html, /aria-label="Credit card"/);
+        assert.ok(html.includes(projectIcons.get("credit-card")));
     }
     assert.deepEqual(Object.fromEntries(projectValues(work)), {name:"Studio", icon:"work", color:"green", favorite:"on"});
     assert.equal(projectValues({...work, favorite:false}).has("favorite"), false);
+});
+
+test("Project icon search accepts names and topics and keeps the picker's order", () => {
+    const keys = ["hash","work","cat","plane","luggage","school","savings","credit-card","warehouse","shield"];
+    assert.deepEqual(matchingIcons(keys, "  "), keys);
+    assert.deepEqual(matchingIcons(keys, " travel "), ["plane","luggage"]);
+    assert.deepEqual(matchingIcons(keys, "FINANCE"), ["savings","credit-card"]);
+    assert.deepEqual(matchingIcons(keys, "Credit card"), ["credit-card"]);
+    assert.deepEqual(matchingIcons(keys, "cat"), ["cat"]);
+    assert.deepEqual(matchingIcons(keys, "supply chain"), ["warehouse"]);
+    assert.deepEqual(matchingIcons(keys, "unknown"), []);
+    for (const [key, shape] of projectIcons) assert.ok(icon(key).includes(shape), key);
+    assert.equal(new Set(projectIcons.values()).size, projectIcons.size);
 });
 
 test("Rapid icon and color picks save the last pair against consecutive project revisions", async () => {

@@ -192,6 +192,10 @@ h2 { font-size: clamp(18px, 4.9vw, 21px); font-weight: 680; letter-spacing: -.02
 .display-panel label { min-height: 44px; margin-block: 2px; }
 .display-panel select { height: 40px; font-size: 16px; }
 .display-panel .text-action, .text-action { min-height: 40px; font-size: 15px; }
+.icon-filter input { height: 40px; font-size: 16px; }
+@media (max-width: 360px) {
+    .icons { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
 dialog, dialog.task-editor, #search {
     width: min(520px, calc(100vw - 16px)); max-width: calc(100vw - 16px);
     margin: calc(var(--top) + 12px) auto auto; max-height: calc(100dvh - var(--top) - var(--bottom) - 24px);

@@ -22,8 +22,10 @@ in another tab, review the latest version before saving again. Checking
   Renaming a project or label preserves its saved filters. Update dependent
   filters before deleting the project or label.
 - Click a project icon in the sidebar, **Browse**, **My Projects** or the
-  project heading to change its icon and color. Each choice saves immediately.
-  Click outside the picker or press **Escape** to close it.
+  project heading. Scroll through 128 icons or search by name or topic,
+  such as `warehouse`, `travel` or `finance`. The color choices stay below
+  the grid. Each pick saves immediately. Click outside to close the picker.
+  The same icons are available when adding or editing a project.
 - Click a project name in a list to open it. Click the title at the top of
   the project to rename it. Press **Enter** or click away to save, or press
   **Escape** to cancel. Clearing the title keeps the original name.

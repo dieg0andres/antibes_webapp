@@ -2,7 +2,25 @@ from django.db import models
 
 
 COLORS = ("charcoal", "red", "orange", "green", "teal", "blue", "purple", "pink")
-ICONS = ("hash", "work", "home", "book", "leaf", "heart", "plane", "star")
+# The original eight stay first. Keep related symbols together in the picker.
+ICONS = (
+    "hash", "work", "home", "book", "leaf", "heart", "plane", "star",
+    "folder", "clipboard", "calendar", "clock", "target", "flag", "idea", "rocket",
+    "team", "person", "handshake", "presentation", "chart", "office", "laptop", "mail",
+    "phone", "chat", "video", "globe", "link", "code", "database", "server",
+    "wallet", "money", "coins", "credit-card", "bank", "receipt", "savings", "stocks",
+    "cart", "shopping", "basket", "package", "truck", "warehouse", "factory", "ship",
+    "car", "bike", "bus", "train", "airplane", "luggage", "compass", "map",
+    "location", "mountain", "tent", "sunset", "hotel", "sailboat", "forest", "palm",
+    "family", "baby", "dog", "cat", "pets", "key", "sofa", "bed",
+    "tools", "hammer", "paint", "plug", "laundry", "bath", "trash", "lock",
+    "coffee", "pizza", "cooking", "apple", "dining", "cake", "wine", "carrot",
+    "gym", "activity", "medicine", "doctor", "hospital", "first-aid", "water", "brain",
+    "graduation", "school", "notebook", "pencil", "bookmark", "library", "backpack", "languages",
+    "camera", "music", "headphones", "film", "art", "games", "microphone", "guitar",
+    "gift", "party", "trophy", "medal", "ticket", "dice", "smile", "diamond",
+    "sun", "moon", "cloud", "umbrella", "flower", "fire", "lightning", "shield",
+)
 PRIORITIES = [(i, f"P{i}") for i in range(1, 5)]
 DATE_FILTERS = [
     ("today", "Today"), ("tomorrow", "Tomorrow"), ("day-after", "Day after tomorrow"),
@@ -23,8 +41,12 @@ class Collection(models.Model):
         return self.name
 
 
+def project_icon_choices():
+    return [(name, name.replace("-", " ").title()) for name in ICONS]
+
+
 class Project(Collection):
-    icon = models.CharField(max_length=16, choices=[(i, i.title()) for i in ICONS], default="hash")
+    icon = models.CharField(max_length=16, choices=project_icon_choices, default="hash")
 
 
 class Label(Collection):
