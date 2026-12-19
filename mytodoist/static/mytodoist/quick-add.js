@@ -122,7 +122,7 @@ function namedAt(text, data) {
 
 // Match at word boundaries only. Email addresses, URL fragments and unknown
 // project/label names must round-trip as ordinary text.
-export function recognize(text, data, today) {
+export function recognize(text, data, today, {namesOnly = false} = {}) {
     const tokens = [];
     let end = 0;
     for (const word of text.matchAll(/\S+/g)) {
@@ -131,6 +131,7 @@ export function recognize(text, data, today) {
         const rest = text.slice(start);
         let match;
         if (/^[#@]/.test(rest)) match = namedAt(rest, data);
+        else if (namesOnly) continue;
         else if (/^p[1-4]/i.test(rest)) match = {field: "priority", value: Number(rest[1]), length: 2};
         else match = repeatAt(rest) || dateAt(rest, today) || timeAt(rest);
         if (!match || !endsWord(rest, match.length)) continue;
@@ -152,6 +153,36 @@ export function withoutTokens(text, tokens) {
         }
     }
     return (result + text.slice(cursor)).trim();
+}
+
+// Match only text entered in this edit. Mask saved words with a non-name
+// character, preserving offsets and the separators used by withoutTokens.
+const savedChar = "\0";
+
+export function editTitle(original) {
+    let previous = original;
+    let search = original.replace(/[^\s,;.!?)]/g, savedChar);
+    return {
+        update(text, caret = text.length) {
+            if (text === previous) return search;
+            // An input event replaces a contiguous range. Use the caret to
+            // disambiguate inserting an identical word before a saved one.
+            const limit = Math.min(previous.length, text.length);
+            const beforeCaret = Math.min(caret, caret - (text.length - previous.length));
+            let start = 0, tail = 0;
+            while (start < beforeCaret && previous[start] === text[start]) start++;
+            while (tail < Math.min(limit - start, text.length - caret) && previous.at(-1 - tail) === text.at(-1 - tail)) tail++;
+            search = search.slice(0, start) + text.slice(start, text.length - tail) + search.slice(previous.length - tail);
+            previous = text;
+            return search;
+        },
+        remove(tokens) {
+            // A manual picker change can remove several nonadjacent shortcuts.
+            search = withoutTokens(search, tokens);
+            previous = withoutTokens(previous, tokens);
+            return previous;
+        },
+    };
 }
 
 export function resolveFields(defaults, tokens, today) {
@@ -189,13 +220,13 @@ export function projectOptions(data, name) {
 export function suggest(text, caret, data) {
     const before = text.slice(0, caret);
     const match = before.match(/(?:^|\s)([#@])([^\s#@]*(?:\s+[^#@]*)?)$/);
-    if (!match) return null;
+    if (!match || match[2].includes(savedChar)) return null;
     const [, prefix, raw] = match;
     const name = raw.trimStart();
     const term = name.toLowerCase();
     // Offer creation for one complete word. Keep matching existing multiword
     // names, and leave punctuation such as the comma in "#Work," in the title.
-    const canCreate = !/\s|[,;.!?)]$/.test(name) && endsWord(text, caret);
+    const canCreate = !/\s|[,;.!?)]$/.test(name) && (text[caret] === savedChar || endsWord(text, caret));
     const items = namedOptions(prefix, data, name, canCreate);
     if (!items.length) return null;
     return {prefix, start: caret - raw.length - 1, term, items};
@@ -203,8 +234,10 @@ export function suggest(text, caret, data) {
 
 export function completionRange(text, caret, start, tokens) {
     const existing = tokens.find(t => t.start === start);
-    const remaining = text.slice(caret).match(/^[^\s,;.!?)]*/)[0];
+    // Complete the typed word up to any saved text, even from its middle.
+    const typed = text.slice(caret).split(savedChar, 1)[0];
+    const remaining = typed.match(/^[^\s,;.!?)]*/)[0];
     const end = Math.max(existing?.end ?? 0, caret + remaining.length);
-    const space = end === text.length;
+    const space = end === text.length || text[end] === savedChar;
     return {end, space};
 }

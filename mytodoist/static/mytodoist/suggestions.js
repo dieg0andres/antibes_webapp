@@ -26,7 +26,7 @@ export function bindSuggestions(input, list, accept, {inline = false} = {}) {
     function close() {
         items = [];
         list.hidden = true;
-        input.setAttribute("aria-expanded", "false");
+        if (input.tagName !== "TEXTAREA") input.setAttribute("aria-expanded", "false");
         input.removeAttribute("aria-activedescendant");
     }
 
@@ -77,7 +77,7 @@ export function bindSuggestions(input, list, accept, {inline = false} = {}) {
         items = options;
         list.innerHTML = items.map((item, i) => optionMarkup(item, list.id, i, current)).join("");
         list.hidden = false;
-        input.setAttribute("aria-expanded", "true");
+        if (input.tagName !== "TEXTAREA") input.setAttribute("aria-expanded", "true");
         highlight(input.value ? 0 : Math.max(0, items.findIndex(item => item.id === current)));
     };
 }

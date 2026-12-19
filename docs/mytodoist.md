@@ -52,6 +52,10 @@ other words set the date, time, project, label and priority.
 - Type `#` for projects or `@` for labels. Choose an existing item with the
   mouse or use the arrow keys and Tab or Enter. Space accepts an exact
   name. You can use several labels. Plain project names stay in the title.
+- When editing a task, type a new `#` or `@` shortcut in the title to select
+  or create a project or label. **Save** applies it to the task. Text already
+  in the title stays literal. Use the date, time, repeat and priority fields
+  to change those details on an existing task.
 - To start a project, type a shortcut such as `#Renovation` and choose
   **Create project “Renovation”** with a click or Enter. Escape dismisses
   the suggestion and keeps an unknown hashtag in the title.
@@ -69,7 +73,7 @@ other words set the date, time, project, label and priority.
   uses its next occurrence. Times include `9am`, `3:30pm` and `15:30`.
 - Select the × on a recognized detail to keep those words in the title.
   Changing a field manually replaces the corresponding shortcut.
-  Existing task names and descriptions are never parsed.
+  Descriptions are never parsed.
 
 ## Scheduling and repeats
 

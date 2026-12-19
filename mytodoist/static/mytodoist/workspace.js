@@ -286,22 +286,13 @@ function openEditor(item, action = "save") {
     menu.hidePopover();
     editing = {item, action};
     editor.innerHTML = editorMarkup(item, action, data, config, today, phone.matches);
+    editor.className = action === "save" && item.kind === "task" ? "task-editor" : "";
+    if (!editor.open) editor.showModal();
     if (item.kind === "task" && action === "save") {
         const form = $("#edit-form");
         enableProjectPicker(form);
-        if (item.id) form.addEventListener("change", syncTaskFields);
-        else editing.quickTitle = enableQuickAdd(form, () => data, () => today, syncTaskFields, createCollection);
-    }
-    editor.className = action === "save" && item.kind === "task" ? "task-editor" : "";
-    if (!editor.open) editor.showModal();
-    const title = editor.querySelector('textarea[name="title"]');
-    if (title) {
-        const fit = () => {
-            title.style.height = "auto";
-            title.style.height = title.scrollHeight + "px";
-        };
-        fit();
-        title.addEventListener("input", fit);
+        editing.quickTitle = enableQuickAdd(form, () => data, () => today, syncTaskFields, createCollection,
+            {existing: Boolean(item.id)});
     }
     editor.querySelector("[autofocus]")?.focus();
 }
@@ -572,7 +563,7 @@ editor.addEventListener("change", ({target}) => {
         time.value = "";
         editor.querySelector("[name=recurrence]").value = "";
     }
-    if (target.name === "recurrence" && target.value && !editing.quickTitle && target.value !== editing.item.recurrence) {
+    if (target.name === "recurrence" && target.value && editing.item.id && target.value !== editing.item.recurrence) {
         const due = editor.querySelector("[name=due]");
         due.value = firstDue(target.value, due.value || today);
     }

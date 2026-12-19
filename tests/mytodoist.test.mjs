@@ -7,7 +7,7 @@ import {
 import {fixedViews, pageMarkup, searchResults, sideMarkup, toolbarMarkup} from "../mytodoist/static/mytodoist/lists.js";
 import {batchMarkup, dockMarkup, phoneToolbar, selectionTools, viewLink, viewMenu} from "../mytodoist/static/mytodoist/phone.js";
 import {collectionFields, editorMarkup, labelOption} from "../mytodoist/static/mytodoist/editors.js";
-import {completionRange, projectOptions, recognize, resolveFields, suggest, withoutTokens} from "../mytodoist/static/mytodoist/quick-add.js";
+import {completionRange, editTitle, projectOptions, recognize, resolveFields, suggest, withoutTokens} from "../mytodoist/static/mytodoist/quick-add.js";
 import {bindSuggestions, optionMarkup} from "../mytodoist/static/mytodoist/suggestions.js";
 import {dashboardMarkup, planView} from "../mytodoist/static/mytodoist/dashboard.js";
 import {dateChoices} from "../mytodoist/static/mytodoist/tasks.js";
@@ -401,8 +401,72 @@ test("Removing shortcuts restores defaults and literal words survive submission"
     const keepDate = all.filter(t => t.field !== "due");
     assert.equal(withoutTokens(title, keepDate), "Buy tomorrow");
     assert.equal(resolveFields(original, keepDate, today).due, original.due);
-    assert.match(editorMarkup({kind:"task", labels:[]}, "save", data, {}, today), /id="suggestions" role="listbox"/);
-    assert.doesNotMatch(editorMarkup(plan, "save", data, {}, today), /id="suggestions"/);
+});
+
+test("New and existing task names share suggestions on desktop and phone", () => {
+    for (const phone of [false, true]) {
+        for (const task of [plan, {...plan, id:undefined}]) {
+            const html = editorMarkup(task, "save", data, {}, today, phone);
+            assert.match(html, /name="title"[^>]*aria-controls="suggestions"/);
+            assert.match(html, /id="suggestions" role="listbox"/);
+            assert.match(html, /class="detected" aria-live="polite"/);
+            assert.doesNotMatch(html, /name="description"[^>]*aria-controls/);
+        }
+    }
+    assert.doesNotMatch(editorMarkup(plan, "schedule", data, {}, today), /id="suggestions"/);
+    assert.doesNotMatch(editorMarkup(plan, "delete", data, {}, today), /id="suggestions"/);
+});
+
+const editTokens = (text, source = data) => recognize(text, source, today, {namesOnly:true});
+
+test("Editing preserves saved references and only interprets newly entered projects and labels", () => {
+    const title = "Review tomorrow p1 at 8am #Studio @Calls";
+    const edit = editTitle(title);
+    assert.deepEqual(editTokens(edit.update(title)), []);
+    assert.equal(suggest(edit.update(title), title.length, data), null);
+    const amended = title + " every Monday 10am today p2";
+    const text = amended + " #Studio @Calls";
+    const tokens = editTokens(edit.update(text));
+    assert.deepEqual(tokens.map(t => t.text), ["#Studio", "@Calls"]);
+    assert.equal(withoutTokens(text, tokens), amended);
+    const original = {project:5, labels:[10]};
+    assert.deepEqual(resolveFields(original, tokens, today), {project:1, labels:new Set([10, 2])});
+    assert.deepEqual(resolveFields(original, editTokens(edit.update(amended)), today), {project:5, labels:new Set([10])});
+    assert.deepEqual(editTokens(edit.update(amended + " #Inbox")).map(t => t.value), [null]);
+});
+
+test("Saved text remains literal when the same names are created from an edit", () => {
+    const title = "Read #Garden @Quote";
+    const edit = editTitle(title);
+    const text = title + " #Garden @Quote";
+    const search = edit.update(text);
+    const choices = [text.lastIndexOf(" @"), text.length].map(caret => suggest(search, caret, data).items[0]);
+    assert.deepEqual(choices, [{create:true, kind:"project", name:"Garden"}, {create:true, kind:"label", name:"Quote"}]);
+    assert.deepEqual(editTokens(search), []);
+    const source = {projects:[{id:4, name:"Garden"}], labels:[{id:8, name:"Quote"}]};
+    const tokens = editTokens(search, source);
+    assert.equal(withoutTokens(text, tokens), title);
+    assert.deepEqual(tokens.map(t => t.value), [4, 8]);
+});
+
+test("Inserting a shortcut before a saved word and overriding it cannot consume the original title", () => {
+    const title = "Read #Studio notes @Calls";
+    const edit = editTitle(title);
+    const start = title.indexOf("notes");
+    const insert = prefix => title.slice(0, start) + prefix + title.slice(start);
+    const caret = start + 4;
+    const search = edit.update(insert("#Stu"), caret);
+    assert.equal(suggest(search, caret, data).items[0].id, work.id);
+    assert.deepEqual(completionRange(search, caret, start, []), {end:caret, space:true});
+    assert.deepEqual(completionRange(search, caret - 1, start, []), {end:caret, space:true});
+    const text = insert("#Studio ");
+    const tokens = editTokens(edit.update(text, start + 8));
+    assert.deepEqual(tokens.map(t => t.start), [start]);
+    assert.equal(edit.remove(tokens), title);
+    assert.deepEqual(editTokens(edit.update(title)), []);
+    const before = "@Calls " + title;
+    const pasted = edit.update(before, 7);
+    assert.equal(withoutTokens(before, editTokens(pasted)), title);
 });
 
 test("Phone tabs, Search, Quick Add and active views", () => {
