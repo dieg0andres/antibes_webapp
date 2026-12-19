@@ -1,7 +1,7 @@
 import {dayInZone, defaultsFor, offset, relative} from "./tasks.js";
-import {esc, icon, titleCase} from "./ui.js";
+import {icon, titleCase} from "./ui.js";
 import {fixedViews, key, pageMarkup, projectRows, searchResults, sideMarkup, toolbarMarkup} from "./lists.js";
-import {collectionFields, displayMarkup, editorMarkup, projectCaption} from "./editors.js";
+import {collectionFields, displayMarkup, editorMarkup, labelOption, projectCaption} from "./editors.js";
 import {enableQuickAdd} from "./quick-entry.js";
 import {firstDue, projectOptions} from "./quick-add.js";
 import {bindSuggestions} from "./suggestions.js";
@@ -290,7 +290,7 @@ function openEditor(item, action = "save") {
         const form = $("#edit-form");
         enableProjectPicker(form);
         if (item.id) form.addEventListener("change", syncTaskFields);
-        else editing.quickTitle = enableQuickAdd(form, () => data, () => today, syncTaskFields, createProject);
+        else editing.quickTitle = enableQuickAdd(form, () => data, () => today, syncTaskFields, createCollection);
     }
     editor.className = action === "save" && item.kind === "task" ? "task-editor" : "";
     if (!editor.open) editor.showModal();
@@ -313,18 +313,32 @@ function syncTaskFields() {
     $("#selected-labels").textContent = selected.map(box => find("label/" + box.value)?.name).filter(Boolean).join(", ") || "Labels";
 }
 
-async function createProject(input, name, values = new FormData()) {
+function addMissingLabels(input) {
+    // The save response may also include labels created in another tab.
+    // Every @shortcut needs a checkbox so it survives task submission.
+    const list = $("#edit-form .pick-list");
+    const ids = new Set([...list.querySelectorAll("input")].map(box => Number(box.value)));
+    const added = data.labels.filter(label => !ids.has(label.id));
+    if (!added.length) return;
+    list.insertAdjacentHTML("beforeend", added.map(label => labelOption(label)).join(""));
+    const search = $("#find-label");
+    if (input === search) search.value = "";
+    search.dispatchEvent(new Event("input", {bubbles: true}));
+}
+
+async function createCollection(input, {kind, name}, values = new FormData()) {
     if (pending) return;
     const dialog = input.closest("dialog");
     values.set("name", name);
     if (!values.has("color")) values.set("color", "charcoal");
-    if (!values.has("icon")) values.set("icon", "hash");
+    if (kind === "project" && !values.has("icon")) values.set("icon", "hash");
     input.readOnly = true;
-    const result = await change({kind: "project"}, "save", values);
+    const result = await change({kind}, "save", values);
     input.readOnly = false;
     if (!result || !dialog.open || !input.isConnected) return;
     dialog.querySelector(".error").hidden = true;
-    return find("project/" + result.id);
+    addMissingLabels(input);
+    return find(kind + "/" + result.id);
 }
 
 function enableProjectPicker(form) {
@@ -341,7 +355,7 @@ function enableProjectPicker(form) {
         picker.close();
     }
     const show = bindSuggestions(input, $("#project-options"), async item => {
-        select(item.create ? await createProject(input, item.name) : item);
+        select(item.create ? await createCollection(input, item) : item);
     });
     function filter() {
         picker.querySelector(".error").hidden = true;
@@ -370,7 +384,7 @@ function enableProjectPicker(form) {
         event.preventDefault();
         event.stopPropagation();
         const name = projectForm.elements.namedItem("name");
-        select(await createProject(name, name.value.trim(), new FormData(projectForm)));
+        select(await createCollection(name, {kind: "project", name: name.value.trim()}, new FormData(projectForm)));
     });
     picker.addEventListener("click", closeOutside);
 }
@@ -383,17 +397,12 @@ async function newLabel() {
         input.focus();
         return;
     }
-    const values = new FormData();
-    values.set("name", name);
-    values.set("color", "charcoal");
-    const result = await change({kind: "label"}, "save", values);
-    if (!result) return;
-    $(".pick-list").insertAdjacentHTML("beforeend", `<label><input type="checkbox" checked name="labels"
-        value="${result.id}">${icon("label", 16)}<span>${esc(name)}</span></label>`);
-    $("#editor .error").hidden = true;
-    input.value = "";
-    input.dispatchEvent(new Event("input", {bubbles:true}));
-    $(".pick-list label:last-child input").dispatchEvent(new Event("change", {bubbles:true}));
+    const label = await createCollection(input, {kind: "label", name});
+    if (!label) return;
+    // Manual selections persist even if a matching @shortcut is removed.
+    const box = input.form.querySelector(`[name="labels"][value="${label.id}"]`);
+    box.checked = true;
+    box.dispatchEvent(new Event("change", {bubbles: true}));
 }
 
 async function submitEditor(event) {

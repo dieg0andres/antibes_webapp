@@ -31,6 +31,11 @@ export function projectCaption(project = inboxProject) {
     return `${symbol(project, 17)}<span class="truncate">${esc(project.name)}</span>${icon("down", 15)}`;
 }
 
+export function labelOption(label, checked = false) {
+    return `<label><input type="checkbox" value="${label.id}" name="labels" ${checked ? "checked" : ""}>
+        ${symbol(label, 16)}<span>${esc(label.name)}</span></label>`;
+}
+
 function projectPicker() {
     return `<dialog id="project-picker" aria-label="Select a project">
         <div id="project-choices">
@@ -90,9 +95,7 @@ function taskEditor(task, data, today, phone) {
             <summary>${icon("label", 16)}<span id="selected-labels">${esc(selected.map(l => l.name).join(", ") || "Labels")}</span>${icon("down", 15)}</summary>
             <input type="search" aria-label="Find a label" placeholder="Find or create a label" maxlength="80" id="find-label">
             <div class="pick-list">
-            ${data.labels.map(l => `<label><input type="checkbox" value="${l.id}" name="labels"
-                ${task.labels.includes(l.id) ? "checked" : ""}><span class="tone ${esc(l.color)}">${icon("label", 16)}</span>
-                <span>${esc(l.name)}</span></label>`).join("")}
+            ${data.labels.map(l => labelOption(l, task.labels.includes(l.id))).join("")}
             </div>
             <button type="button" class="text-action" data-action="inline-label">${icon("plus", 16)} New label</button>
         </details>`;

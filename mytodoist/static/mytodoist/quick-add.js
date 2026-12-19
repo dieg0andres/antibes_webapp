@@ -169,20 +169,20 @@ export function resolveFields(defaults, tokens, today) {
     return result;
 }
 
-function matching(items, term) {
+function namedOptions(prefix, data, name, allowCreate) {
+    const term = name.toLowerCase();
     const rank = name => name === term ? -1 : name.indexOf(term);
-    return items
+    const items = choices(prefix, data)
         .filter(i => i.name.toLowerCase().includes(term))
         .sort((a, b) => rank(a.name.toLowerCase()) - rank(b.name.toLowerCase()));
-}
-
-export function projectOptions(data, name, allowCreate = true) {
-    const term = name.toLowerCase();
-    const items = matching(choices("#", data), term);
     if (allowCreate && name && name.length <= 80 && items[0]?.name.toLowerCase() !== term) {
-        items.push({create: true, name});
+        items.push({create: true, kind: prefix === "@" ? "label" : "project", name});
     }
     return items;
+}
+
+export function projectOptions(data, name) {
+    return namedOptions("#", data, name, true);
 }
 
 // Suggestions follow the caret, including when correcting the middle of a task.
@@ -196,7 +196,7 @@ export function suggest(text, caret, data) {
     // Offer creation for one complete word. Keep matching existing multiword
     // names, and leave punctuation such as the comma in "#Work," in the title.
     const canCreate = !/\s|[,;.!?)]$/.test(name) && endsWord(text, caret);
-    const items = prefix === "#" ? projectOptions(data, name, canCreate) : matching(data.labels, term);
+    const items = namedOptions(prefix, data, name, canCreate);
     if (!items.length) return null;
     return {prefix, start: caret - raw.length - 1, term, items};
 }
