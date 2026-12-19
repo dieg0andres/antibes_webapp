@@ -254,6 +254,38 @@ class WorkspaceTests(TestCase):
         self.send("task", task, "delete")
         self.assertFalse(Task.objects.exists())
 
+    def test_projects_labels_and_filters_share_the_extended_palette(self):
+        colors = self.client.get(self.url).context["options"]["colors"]
+        self.assertGreaterEqual(len(set(colors)), 24)
+        self.assertEqual(len(colors), len(set(colors)))
+        self.assertTrue({"charcoal", "red", "orange", "green", "teal", "blue", "purple", "pink"} <= set(colors))
+        for kind, model, color, fields in [
+            ("project", Project, "mint_green", {"icon": "work", "favorite": "on"}),
+            ("label", Label, "berry_red", {}),
+            ("filter", SavedFilter, "sky_blue", {"project": self.work.id}),
+        ]:
+            with self.subTest(kind=kind):
+                choices = model._meta.get_field("color").choices
+                self.assertEqual(list(colors), [key for key, _ in choices])
+                saved = self.send(kind, name="Palette", color=color, **fields)
+                item = model.objects.get(pk=saved["id"])
+                self.send(kind, item, name="Palette", color="unknown", expected=400, **fields)
+                item.refresh_from_db()
+                self.assertEqual((item.color, item.revision), (color, 1))
+
+    def test_project_icons_share_the_model_choices_and_reject_unknown_values(self):
+        icons = self.client.get(self.url).context["options"]["icons"]
+        self.assertEqual(list(icons), [key for key, _ in Project._meta.get_field("icon").choices])
+        self.assertGreaterEqual(len(set(icons)), 128)
+        self.assertEqual(tuple(icons[:8]), ("hash", "work", "home", "book", "leaf", "heart", "plane", "star"))
+        self.send("project", self.work, name="Example", icon="warehouse", color="purple", favorite="on")
+        self.work.refresh_from_db()
+        self.send("project", self.work, name="Example", icon="unknown", color="red", expected=400)
+        self.work.refresh_from_db()
+        self.assertEqual((self.work.icon, self.work.color, self.work.favorite, self.work.revision),
+                         ("warehouse", "purple", True, 2))
+        self.assertEqual(self.client.get(self.url).context["data"]["projects"][0]["icon"], "warehouse")
+
     def test_favorites_and_saved_filters_survive_rename(self):
         result = self.send("filter", name="Next", project=self.work.id, priority=1, date="day-after",
                            label=self.label.id, color="green", favorite="on")

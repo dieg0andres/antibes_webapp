@@ -21,6 +21,15 @@ in another tab, review the latest version before saving again. Checking
   priority, relative date and text. All selected conditions must match.
   Renaming a project or label preserves its saved filters. Update dependent
   filters before deleting the project or label.
+- Click a project icon in the sidebar, **Browse**, **My Projects** or the
+  project heading. Scroll through 128 icons or search by name or topic,
+  such as `warehouse`, `travel` or `finance`. Choose from 24 colors below
+  the grid. Each pick saves immediately. Click outside to close the picker.
+  When adding or editing a project, choose a color to preview the icons
+  before saving. Labels and filters use the same palette.
+- Click a project name in a list to open it. Click the title at the top of
+  the project to rename it. Press **Enter** or click away to save, or press
+  **Escape** to cancel. Clearing the title keeps the original name.
 - Use **…** on a project, filter or label to add it to Favorites or edit it.
 - The sun and moon switch at the top changes between light and dark mode.
   Both pages remember the same preference in this browser.
@@ -131,5 +140,5 @@ From the worktree root, run the local tests with
 source .venv/bin/activate
 unset SQLITE_PATH
 python manage.py test
-node --experimental-default-type=module --test tests/mytodoist.test.mjs
+node --experimental-default-type=module --test tests/mytodoist*.test.mjs
 ```

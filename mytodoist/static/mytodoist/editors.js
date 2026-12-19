@@ -111,19 +111,46 @@ function filterFields(item, data, config) {
     <label>Contains<input name="keyword" maxlength="160" placeholder="Words in the name or description" value="${esc(item.keyword)}"></label>`;
 }
 
+function colorChoices(item, colors) {
+    const selected = item.color || "charcoal";
+    const name = color => titleCase(color.replaceAll("_", " "));
+    return `<fieldset class="color-picker">
+        <legend>Color <span class="color-name" aria-hidden="true">${esc(name(selected))}</span></legend>
+        <div class="swatches">
+        ${colors.map(color => `<label class="tone ${color}" title="${name(color)}">
+            <input type="radio" name="color" value="${color}" aria-label="${name(color)}"
+                ${selected === color ? "checked" : ""}>${icon("check", 16)}</label>`).join("")}
+        </div></fieldset>`;
+}
+
+function iconChoices(item, icons) {
+    return `<fieldset class="icon-picker"><legend class="sr">Icon</legend>
+        <div class="icon-filter">${icon("search", 17)}
+            <input type="search" aria-label="Search icons" placeholder="Search ${icons.length} icons" autocomplete="off">
+        </div>
+        <div class="icons ${esc(item.color || "charcoal")}">
+        ${icons.map(key => {
+            const name = titleCase(key.replaceAll("-", " "));
+            return `<label title="${name}"><input type="radio" name="icon" aria-label="${name}"
+                value="${key}" ${(item.icon || "hash") === key ? "checked" : ""}>${icon(key, 21)}</label>`;
+        }).join("")}
+        <p role="status" class="muted" hidden>No matching icons</p>
+        </div></fieldset>`;
+}
+
+export function projectAppearance(project, config) {
+    return `<form class="project-appearance" aria-label="Icon and color for ${esc(project.name)}">
+        ${iconChoices(project, config.icons)}
+        ${colorChoices(project, config.colors)}
+    </form>`;
+}
+
 export function collectionFields(item, data, config) {
     const kind = item.kind;
     return `<label>Name<input name="name" maxlength="80" required autofocus value="${esc(item.name)}"></label>
         ${kind === "filter" ? filterFields(item, data, config) : ""}
-        <fieldset><legend>Color</legend><div class="swatches">
-        ${config.colors.map(color => `<label class="tone ${color}" title="${titleCase(color)}">
-            <input type="radio" name="color" value="${color}" aria-label="${titleCase(color)}"
-                ${(item.color || "charcoal") === color ? "checked" : ""}>${icon("check", 16)}</label>`).join("")}
-        </div></fieldset>
-        ${kind === "project" ? `<fieldset><legend>Icon</legend><div class="icons">
-        ${config.icons.map(key => `<label title="${titleCase(key)}"><input type="radio" name="icon" aria-label="${titleCase(key)}"
-            value="${key}" ${(item.icon || "hash") === key ? "checked" : ""}>${icon(key)}</label>`).join("")}
-        </div></fieldset>` : ""}
+        ${colorChoices(item, config.colors)}
+        ${kind === "project" ? iconChoices(item, config.icons) : ""}
         <label class="check-line"><input type="checkbox" name="favorite" ${item.favorite ? "checked" : ""}>Add to favorites</label>`;
 }
 

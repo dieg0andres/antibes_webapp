@@ -57,6 +57,10 @@ h1 {
     color: var(--ink); line-height: 1.12; font-weight: 730;
 }
 h1 > .icon, h1 > .tone, .summary .icon, .task .row-actions { display: none; }
+h1.project-heading { display: flex; margin-top: 0; }
+.project-heading .project-icon { width: 44px; height: 44px; margin-left: -8px; }
+.project-heading .icon { width: 28px; height: 28px; }
+.project-name { min-height: 44px; }
 .summary {
     font-size: 17px; line-height: 23px; height: auto;
     font-weight: 500; color: var(--muted); margin: 3px 0 0 4px;
@@ -167,6 +171,7 @@ h2 { font-size: clamp(18px, 4.9vw, 21px); font-weight: 680; letter-spacing: -.02
 .item-row:not(:has(.tool)) .count { margin-right: 15px; }
 .item-row:is(:hover,:focus-within):has(.tool) .count { opacity: 1; }
 .item-row .tone svg { width: 21px; height: 21px; }
+.item-row .project-icon { width: 40px; height: 44px; margin-left: -8px; }
 .selecting #toolbar {
     pointer-events: auto; background: var(--paper); justify-content: space-between;
     color: var(--blue); border-bottom: 1px solid var(--line); font-size: 16px;
@@ -187,6 +192,10 @@ h2 { font-size: clamp(18px, 4.9vw, 21px); font-weight: 680; letter-spacing: -.02
 .display-panel label { min-height: 44px; margin-block: 2px; }
 .display-panel select { height: 40px; font-size: 16px; }
 .display-panel .text-action, .text-action { min-height: 40px; font-size: 15px; }
+.icon-filter input { height: 40px; font-size: 16px; }
+@media (max-width: 360px) {
+    .icons { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
 dialog, dialog.task-editor, #search {
     width: min(520px, calc(100vw - 16px)); max-width: calc(100vw - 16px);
     margin: calc(var(--top) + 12px) auto auto; max-height: calc(100dvh - var(--top) - var(--bottom) - 24px);

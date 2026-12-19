@@ -1,7 +1,8 @@
 import {dayInZone, defaultsFor, offset, relative} from "./tasks.js";
 import {icon, titleCase} from "./ui.js";
 import {fixedViews, key, pageMarkup, projectRows, searchResults, sideMarkup, toolbarMarkup} from "./lists.js";
-import {collectionFields, displayMarkup, editorMarkup, labelOption, projectCaption} from "./editors.js";
+import {collectionFields, displayMarkup, editorMarkup, labelOption, projectAppearance, projectCaption} from "./editors.js";
+import {bindAppearance, bindIconSearch, projectValues, renameProject} from "./project-edit.js";
 import {enableQuickAdd} from "./quick-entry.js";
 import {firstDue, projectOptions} from "./quick-add.js";
 import {bindSuggestions} from "./suggestions.js";
@@ -26,6 +27,7 @@ let selection = null;
 let today = dayInZone(config.zone);
 let start = today;
 let data, view, display, editing, pending = false, timer;
+let savingProject;
 
 function loadData(raw) {
     data = raw;
@@ -86,8 +88,18 @@ function drawSide() {
 function redraw() {
     view = find(key(view)) || find("today");
     if (display.label_id && !find("label/" + display.label_id)) display.label_id = "";
+    const projectSearch = $("#find-project");
+    const query = projectSearch?.value;
+    const focused = projectSearch && document.activeElement === projectSearch;
     drawSide();
     drawPage();
+    if (projectSearch && $("#find-project")) {
+        $("#find-project").value = query;
+        $("#project-list").innerHTML = projectRows(data, today, query);
+        if (focused) $("#find-project").focus({preventScroll: true});
+    }
+    const trigger = document.getElementById(menu.dataset.projectIcon);
+    if (trigger) trigger.popoverTargetElement = menu;
 }
 
 function closeSidebar() {
@@ -142,8 +154,12 @@ function report(message) {
     } else notify(message);
 }
 
+function editingProject() {
+    return $("input.project-name:not([hidden]), #menu:popover-open .project-appearance");
+}
+
 const updates = refresher({
-    blocked: () => pending || editor.open || Boolean(selection),
+    blocked: () => pending || editor.open || Boolean(selection) || Boolean(editingProject()),
     async read() {
         const response = await fetch(api.action, {headers: {Accept: "application/json"}, cache: "no-store"});
         if (response.status === 403) throw new Error("locked");
@@ -155,18 +171,10 @@ const updates = refresher({
     },
     apply(snapshot) {
         checkDay();
-        const projectSearch = $("#find-project");
-        const query = projectSearch?.value;
-        const focused = projectSearch && document.activeElement === projectSearch;
         menu.hidePopover();
         loadData(snapshot);
         redraw();
         if (search.open) updateSearch();
-        if (projectSearch && $("#find-project")) {
-            $("#find-project").value = query;
-            $("#project-list").innerHTML = projectRows(data, today, query);
-            if (focused) $("#find-project").focus({preventScroll: true});
-        }
     },
     failed(error) {
         notify(error.message === "locked" ? "Unlock Antibes again to refresh." :
@@ -208,6 +216,11 @@ async function change(item, action, form = new FormData()) {
     }
 }
 
+function saveProject(project) {
+    savingProject = change(project, "save", projectValues(project)).finally(() => { savingProject = null; });
+    return savingProject;
+}
+
 async function check(item) {
     if (!item) return;
     const action = item.completed ? "reopen" : "complete";
@@ -231,14 +244,33 @@ async function check(item) {
 }
 
 function showMenu(anchor, html) {
+    clearProjectTrigger();
     menu.innerHTML = html;
     menu.showPopover();
     const box = anchor.getBoundingClientRect();
+    const icons = menu.querySelector(".icons");
+    if (icons) {
+        // Keep the color row in reach even when opening halfway down the sidebar.
+        const room = Math.max(box.top, innerHeight - box.bottom) - 14;
+        const overflow = menu.offsetHeight - room;
+        if (overflow > 0) {
+            const first = icons.querySelector("label");
+            const row = first.offsetHeight + parseFloat(getComputedStyle(icons).rowGap);
+            const rows = Math.floor((icons.clientHeight - overflow - first.offsetTop) / row);
+            icons.style.maxHeight = Math.max(2, rows) * row + first.offsetTop + "px";
+        }
+    }
     const width = menu.offsetWidth, height = menu.offsetHeight;
-    const x = anchor.closest("#sidebar") ? box.left : box.right - width;
+    const x = anchor.closest("#sidebar, .project-icon") ? box.left : box.right - width;
     const y = box.bottom + height + 12 > innerHeight ? box.top - height - 5 : box.bottom + 5;
     menu.style.left = Math.max(8, Math.min(x, innerWidth - width - 8)) + "px";
     menu.style.top = Math.max(8, y) + "px";
+}
+
+function clearProjectTrigger() {
+    const trigger = document.getElementById(menu.dataset.projectIcon);
+    if (trigger) trigger.popoverTargetElement = null;
+    delete menu.dataset.projectIcon;
 }
 
 function itemActions(item) {
@@ -295,6 +327,7 @@ function openEditor(item, action = "save") {
             {existing: Boolean(item.id)});
     }
     editor.querySelector("[autofocus]")?.focus();
+    if (item.kind === "project" && action === "save") bindIconSearch($("#edit-form"));
 }
 
 function syncTaskFields() {
@@ -369,6 +402,7 @@ function enableProjectPicker(form) {
         projectForm.hidden = false;
         picker.setAttribute("aria-label", "Add project");
         projectForm.querySelector(".form-body").innerHTML = `<h2>Add project</h2>${collectionFields({kind: "project"}, data, config)}`;
+        bindIconSearch(projectForm);
         projectForm.elements.namedItem("name").focus();
     });
     projectForm.addEventListener("submit", async event => {
@@ -452,6 +486,14 @@ function jump(day) {
     window.scrollTo(0, 0);
 }
 
+// Let the icon click finish the rename. Otherwise the blur save can redraw
+// the clicked button between pointer down and pointer up.
+document.addEventListener("pointerdown", event => {
+    if (event.target.closest(".project-icon") && document.activeElement.matches("input.project-name")) {
+        event.preventDefault();
+    }
+});
+
 document.addEventListener("click", async event => {
     const link = event.target.closest("a");
     if (link) {
@@ -465,8 +507,17 @@ document.addEventListener("click", async event => {
         }
         return;
     }
-    const button = event.target.closest("[data-action]");
+    let button = event.target.closest("[data-action]");
     if (!button) return;
+    if (button.matches(".project-icon, .project-name")) {
+        event.preventDefault();
+        $("input.project-name:focus")?.blur();
+        while (savingProject) {
+            if (!await savingProject) return;
+            button = document.getElementById(button.id);
+            if (!button) return;
+        }
+    }
     const {action, kind, group, date, priority, project} = button.dataset;
     const item = button.dataset.key ? find(button.dataset.key) : null;
     if (button.closest("#menu")) menu.hidePopover();
@@ -494,6 +545,21 @@ document.addEventListener("click", async event => {
             break;
         case "search": showSearch(); break;
         case "close-search": search.close(); break;
+        case "project-appearance":
+            if (pending) break;
+            if (menu.dataset.projectIcon === button.id && menu.matches(":popover-open")) {
+                menu.hidePopover();
+                break;
+            }
+            showMenu(button, projectAppearance(item, config));
+            button.popoverTargetElement = menu;
+            menu.dataset.projectIcon = button.id;
+            bindIconSearch(menu.querySelector("form"));
+            bindAppearance(menu.querySelector("form"), item, saveProject);
+            break;
+        case "rename-project":
+            if (!pending) renameProject(button, item, saveProject, updates.resume);
+            break;
         case "more": showMenu(button, itemActions(item)); break;
         case "view-menu":
             showMenu(button, viewMenu(view, Boolean($("#page .task")), view.id ? itemActions(view) : ""));
@@ -546,6 +612,12 @@ document.addEventListener("click", async event => {
     }
 });
 
+menu.addEventListener("toggle", () => {
+    if (menu.matches(":popover-open")) return;
+    clearProjectTrigger();
+    updates.resume();
+});
+
 menu.addEventListener("change", ({target}) => {
     if (!target.closest(".display-panel")) return;
     const {name, value} = target;
@@ -571,6 +643,11 @@ editor.addEventListener("change", ({target}) => {
 
 document.addEventListener("change", ({target}) => {
     if (target.id === "jump") jump(target.value);
+    if (target.name === "color") {
+        target.form.querySelector(".color-name").textContent = target.getAttribute("aria-label");
+        const icons = target.form.querySelector(".icons");
+        if (icons) icons.className = "icons " + target.value;
+    }
 });
 
 document.addEventListener("input", ({target}) => {
@@ -597,6 +674,10 @@ search.addEventListener("keydown", event => {
 });
 
 document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && menu.dataset.projectIcon) {
+        document.getElementById(menu.dataset.projectIcon)?.focus({preventScroll: true});
+        return;
+    }
     if (event.key === "Escape" && !editor.open && !search.open) closeSidebar();
     if (document.querySelector("dialog[open]")) {
         if (event.target.id === "find-label" && event.key === "Enter") event.preventDefault();
@@ -635,7 +716,7 @@ for (const dialog of [search, editor, $("#copy-link")]) {
 
 function checkDay() {
     const now = dayInZone(config.zone);
-    if (today === now || selection || editor.open) return;
+    if (today === now || selection || editor.open || editingProject()) return;
     if (start <= now) start = now;
     selection = null;
     today = now;
