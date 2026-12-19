@@ -32,6 +32,7 @@ PREVIEW = {
     "mytodoist_task": ("id title project_id priority completed due time recurrence repeat_anchor "
                        "description revision"),
     "mytodoist_task_labels": "id task_id label_id",
+    "mytodoist_taskreminder": "id task_id at interval every clock before dismissed",
 }
 
 
