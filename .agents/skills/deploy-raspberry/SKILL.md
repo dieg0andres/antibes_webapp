@@ -1,6 +1,6 @@
 ---
 name: deploy-raspberry
-description: Publish approved Antibes master from the MacBook Pro to GitHub and Raspberry Pi 5 (P1), install requirements, collect static files, restart the systemd Gunicorn service, and verify the website and assets.
+description: Deploy approved Antibes master from the MacBook Pro through GitHub to Raspberry Pi 5 (P1). Assess database impact, handle separately approved changes, restart Gunicorn through systemd and verify the site and assets.
 ---
 
 # Deploy Antibes to P1
@@ -11,13 +11,10 @@ For a restart of existing code use [restart-raspberry](../restart-raspberry/SKIL
 
 ## 1. Confirm scope
 
-Ask whether this deployment requires database changes or migrations unless
-the user already answered for this release. Stop if yes or uncertain until
-the database work is separately defined. Do not apply migrations or change
-data in this workflow. For a separately approved database change, take a
-[manual SQLite backup](../../../docs/database_backup.md#manual-backups)
-immediately beforehand and verify that it succeeded. Manual copies stay
-outside daily rotation.
+Determine database impact yourself. Never ask the user to classify a release
+or confirm that no migration is needed. A deployment request alone does not
+authorize database changes. Coordinate with other agents to avoid overlapping
+merges, releases or restarts.
 
 Check the approved diff for operational changes. A Git pull alone never
 installs systemd files, kiosk launchers, SSH readers or private configuration.
@@ -37,6 +34,7 @@ git ls-files --error-unmatch requirements.txt
 git rev-parse HEAD
 source .venv/bin/activate
 unset SQLITE_PATH
+python manage.py makemigrations --check --dry-run
 python manage.py test
 ```
 
@@ -77,6 +75,35 @@ of the root, Bridge and a representative JavaScript file using bounded HTTPS
 requests. Run `ops/verify-webapp --assets` if already installed. Resolve an
 unavailable baseline or uncertain target with the user before a release.
 
+### Assess database impact before publishing
+
+On the Mac, review the full diff from P1's starting commit to the tested
+commit. Inspect models, migration operations and dependencies, custom SQL,
+data conversions, imports and backfills. Resolve missing or conflicting
+migrations on the Mac and retest. Never generate migrations on P1.
+
+On P1, verify the project's `.env` selects the expected mounted database,
+then inspect the current checkout's migration history.
+
+```bash
+source .venv/bin/activate
+unset SQLITE_PATH
+python manage.py showmigrations --list
+```
+
+Compare that history with the release's migrations, including replacements.
+The Mac dry run detects model changes missing migration files. Only P1's
+history tells you which migrations it has applied. Count one-time data work
+separately from ordinary application writes.
+
+- **No database work** — continue without asking for database approval.
+- **Database work required** — explain the specific migrations or data
+  operations, affected records, potential loss, downtime and recovery plan.
+  Include any need to pause writers. Wait for explicit approval before
+  publishing. Do not ask again for the same release and approved scope.
+- **Inconclusive or failed checks** — investigate and stop if unresolved.
+  Report the blocker. Approval cannot substitute for a successful assessment.
+
 ## 3. Publish and update
 
 On the Mac confirm the same clean, tested commit on master, then publish and verify the remote hash.
@@ -88,6 +115,10 @@ git ls-remote github refs/heads/master
 
 The remote hash must equal the tested commit. Before a pull, reconfirm the
 production branch, commit, clean tree, correct remote and published hash.
+If the update is incompatible with running code, follow the approved
+maintenance plan. Pause affected writers through systemd before the pull
+and record which services to resume. Fleet writes independently of Gunicorn.
+
 On P1 in the verified production directory use the repository's configured
 pull behavior.
 
@@ -105,12 +136,13 @@ conflicts during a deployment.
 ## 4. Prepare the new release
 
 Keep the existing process running while preparing compatible updates.
-Use one shell in the P1 checkout. Activate the environment again for each
-new shell. Respect P1's production database settings.
+Use one shell in the P1 checkout. In each new shell activate the environment
+and unset inherited `SQLITE_PATH` so Django and the backup use P1's `.env`.
 
 ```bash
 cd /home/diegogalindo/my_stuff/01_Projects/antibes_webapp
 source .venv/bin/activate
+unset SQLITE_PATH
 command -v python
 command -v gunicorn
 ```
@@ -120,10 +152,44 @@ each step for a successful exit before continuing.
 
 ```bash
 python -m pip install -r requirements.txt
+python manage.py migrate --plan
+```
+
+### Match the actual plan to the assessment
+
+Read the plan even when the command succeeds. If it differs from the
+assessment, stop before any database write or restart. Resolve unrelated
+pending migrations separately. If the release needs additional work,
+explain it and wait for approval of the changed scope. Rerun the plan
+after resolving any discrepancy and proceed only when the full plan matches.
+
+With an empty plan and no one-time data changes, go directly to **Finish
+preparation** without asking, taking a manual backup or writing to SQLite.
+
+### Apply only explicitly approved database work
+
+1. Confirm the exact commit, database, approved operations and writer state.
+   Immediately before the change, take a
+   [manual SQLite backup](../../../docs/database_backup.md#manual-backups).
+   Run `.venv/bin/python -B tools/backup_database.py manual` and require a
+   successful exit and a verified snapshot path. Record the path. Stop on
+   failure, even if a daily backup exists.
+2. Run `python manage.py migrate --noinput` only for a nonempty plan whose
+   entire contents are approved. Perform any approved one-time data work in
+   the agreed order. Skip the migration command for data-only changes.
+3. Verify the intended schema and data effects, SQLite integrity and foreign
+   keys. On failure stop, report any partial changes and the backup path,
+   and leave recovery to a separately approved decision.
+
+### Finish preparation for every release
+
+```bash
+python manage.py migrate --check
 python manage.py collectstatic --noinput
 gunicorn --check-config -c gunicorn_conf.py config.wsgi:application
 ```
 
+Stop before restarting if any migration remains pending or any check fails.
 Do not upgrade pip, recreate the environment, clear static files or make
 unrequested version changes. Config validation exits without starting a
 listener. If any step fails, report partial changes and check the old
@@ -131,7 +197,8 @@ service. Never assume the previous release is intact after a pull.
 
 ## 5. Restart once and verify
 
-Reconfirm the intended supervisor and expected listener. Systemd starts
+Reconfirm the intended supervisor and expected listener. If maintenance
+stopped the web app, confirm the port is free. Systemd starts
 the foreground master with its own configured executable and working
 directory. It handles graceful shutdown. Do not run a second copy manually.
 
@@ -144,19 +211,23 @@ systemctl show antibes-webapp -p ActiveState -p SubState -p MainPID -p NRestarts
 Check exit status after each step. The [verification script](../../../ops/verify-webapp)
 checks for a stable master with workers, the Unlock Antibes page, Bridge
 Enhanced and representative JavaScript during the first 30 seconds.
-Verify release-specific content separately, including access restrictions
-and changed assets. If the collector changed, check a fresh sample after
-its authorized restart.
+Verify release-specific content separately, including access restrictions,
+changed assets and any affected database features. Resume any other services
+paused for the release. If Fleet was paused or its restart authorized,
+confirm a fresh sample.
 
 ## Failure and handoff
 
 Stop at a failed prerequisite or deployment step. If the connection drops,
-reconnect and inspect the checkout, dependencies, static files and service
-state before taking action again. Do not blindly retry or roll back. Check
+reconnect and inspect the checkout, migration history, data changes,
+dependencies, static files and services before taking action again.
+Do not blindly retry or roll back. Check
 `sudo -n journalctl -u antibes-webapp -n 50 --no-pager` locally as needed.
 Keep credentials, cookies and private log data out of reports.
 
-Report the Mac, GitHub and P1 commits, dependency and static collection
-results, restart, app and asset checks, any operational updates and
-remaining work. Distinguish process availability from public website
-availability. A healthy Nginx endpoint alone cannot verify Django.
+Report the Mac, GitHub and P1 commits, database assessment, any verified
+backup path and changes applied, dependency and static collection results,
+restart, app and asset checks, operational updates and remaining work.
+Identify any services still paused.
+Distinguish process availability from public website availability.
+A healthy Nginx endpoint alone cannot verify Django.
