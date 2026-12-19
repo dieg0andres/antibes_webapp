@@ -11,7 +11,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from .models import Label, Project, SavedFilter, Task
-from .views import ASSET_ROOT
+from .views import ASSET_ROOT, _workspace_assets
 
 
 @override_settings(
@@ -110,6 +110,21 @@ class WorkspaceTests(TestCase):
                     asset = root / name
                     asset.write_bytes(asset.read_bytes() + b"/* updated */")
                     self.assertNotEqual(version(), before, name)
+
+    def test_release_urls_change_when_nginx_receives_the_new_label_styles(self):
+        with TemporaryDirectory() as directory:
+            source = copytree(ASSET_ROOT, Path(directory) / "source")
+            collected = copytree(source, Path(directory) / "mytodoist")
+            with patch("mytodoist.views.ASSET_ROOT", source), self.settings(STATIC_ROOT=directory):
+                original = _workspace_assets()
+                css = source / "workspace.css"
+                css.write_bytes(css.read_bytes() + b"/* new label styles */")
+                preview = _workspace_assets()
+                self.assertNotEqual(preview["version"], original["version"])
+                with self.settings(DEBUG=False):
+                    self.assertEqual(_workspace_assets(), original)
+                    (collected / css.name).write_bytes(css.read_bytes())
+                    self.assertEqual(_workspace_assets(), preview)
 
     @patch("requests.sessions.Session.request", side_effect=AssertionError("External request"))
     @patch("django.utils.timezone.localdate", return_value=date(2026, 12, 18))

@@ -123,10 +123,14 @@ def edit(data):
 
 def _workspace_assets():
     """Keep the task editor, its imports and its styles on the same release."""
-    scripts = sorted(ASSET_ROOT.glob("*.js"))
+    # Between git pull and collectstatic, Nginx still serves the previous files.
+    # Do not let a browser cache those bytes under the incoming release's URLs.
+    collected = Path(settings.STATIC_ROOT) / "mytodoist"
+    root = collected if not settings.DEBUG and collected.is_dir() else ASSET_ROOT
+    scripts = sorted(root.glob("*.js"))
     digest = sha256()
-    for asset in [*scripts, *sorted(ASSET_ROOT.glob("*.css"))]:
-        digest.update(asset.name.encode())
+    for asset in [*scripts, *sorted(root.glob("*.css"))]:
+        digest.update(f"mytodoist/{asset.name}\0".encode())
         digest.update(asset.read_bytes())
     version = digest.hexdigest()[:16]
 
