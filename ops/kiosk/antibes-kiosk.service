@@ -1,0 +1,10 @@
+[Unit]
+Description=Antibes Bridge full-screen display
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=%h/.local/lib/antibes-kiosk/start-bridge.sh
+Restart=always
+RestartSec=10
+UMask=0077
