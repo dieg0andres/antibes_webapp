@@ -7,10 +7,11 @@ See [Fleet recovery](recovery.md) for the other machines.
 
 ## After a power outage
 
-At installation, automatic power recovery was enabled on macOS 15.6.
-Choosing Shut Down still leaves the Mac off. [FileVault](https://support.apple.com/guide/security/volume-encryption-with-filevault-sec4c6dc1b6e/1/web/1)
-was on, so a cold boot can wait for an authorized user to unlock the Mac.
-Screen Sharing and the tunnel are unavailable during that wait.
+On macOS 15.6, we verified automatic power recovery is on, FileVault is
+off and macOS reports automatic login for Diego Galindo (`diegogalindo`).
+The Mac should return to that administrator desktop after power is restored
+if it was running when power failed. Choosing Shut Down still leaves it off.
+These checks confirmed the settings. A cold boot has yet to be tested.
 
 The system [LaunchDaemon](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/as-a-service/macos/)
 `com.cloudflare.cloudflared` starts the connector when macOS boots, even at
@@ -18,17 +19,17 @@ the login window. It restarts after an unsuccessful exit. A clean exit can
 leave it stopped. Once the network, tunnel and P1 recover, the displays
 retry [Bridge Enhanced](https://app.antibesln.com/bridge/enhanced/).
 
-## One-time user authorization for unattended desktop login
+## Desktop login and security
 
-**Pending at installation.** Turning off FileVault removes password
-protection for the disk key at startup. The separate automatic login setting
+[Turning off FileVault](https://support.apple.com/guide/security/volume-encryption-with-filevault-sec4c6dc1b6e/1/web/1)
+removes password protection for the disk key at startup. The separate automatic login setting
 gives anyone who can restart this Mac access to Diego Galindo's administrator
 desktop. Apple [warns against automatic administrator login](https://support.apple.com/guide/mac-help/a-login-window-start-mac-mchlp1158/mac).
 The tunnel itself requires only that macOS finish booting.
 
-On the Mac mini, locally or through its existing Screen Sharing session,
-enter passwords only in macOS prompts. Keep passwords and recovery keys
-out of scripts and chat.
+If these settings need to be restored, use the Mac mini directly or its
+existing Screen Sharing session. Enter passwords only in macOS prompts.
+Keep passwords and recovery keys out of scripts and chat.
 
 1. Open **Apple menu → System Settings → Privacy & Security → FileVault**.
    [Turn off FileVault](https://support.apple.com/guide/mac-help/turn-off-filevault-on-mac-mchlp2560/mac),
@@ -40,8 +41,7 @@ out of scripts and chat.
    Leave the lock-screen password policy in place.
 3. Reopen both panes. Verify FileVault is off and the selected account is
    Diego Galindo. At the next planned restart, check that the desktop opens
-   without credential entry and that Bridge returns. No cold boot was tested
-   during installation.
+   without credential entry and that Bridge returns.
 
 To undo, set **Automatically log in as** to **Off**, then turn FileVault on
 and secure the recovery method. Verify both panes again. Expect the
@@ -50,13 +50,15 @@ FileVault prompt on the next cold boot.
 ## Read-only checks on the Mac mini
 
 Use a local terminal or a verified SSH connection over Tailscale. Cloudflare
-SSH to this Mac depends on the same connector. Check the power settings
-(`autorestart 1`, `sleep 0`), FileVault, the running job and its numeric PID.
-The final two commands should print `true` and `false`, respectively.
+SSH to this Mac depends on the same connector. Expect `autorestart 1`,
+`sleep 0`, `FileVault is Off.` and `Automatic login user: diegogalindo`.
+Check that the job is running with a numeric PID. The final two commands
+should print `true` and `false`, respectively.
 
 ```sh
 /usr/bin/pmset -g custom | /usr/bin/awk '$1 == "sleep" || $1 == "autorestart"'
 /usr/bin/fdesetup status
+/usr/sbin/sysadminctl -autologin status
 /bin/launchctl print system/com.cloudflare.cloudflared |
   /usr/bin/awk '$1=="state" || $1=="pid" {print $1,$3}'
 plist=/Library/LaunchDaemons/com.cloudflare.cloudflared.plist
@@ -88,8 +90,8 @@ Repeat both checks. If the process is running but unready, verify network
 connectivity and Cloudflare connector status before considering a restart.
 Keep independent access open during maintenance.
 
-The startup policy, tunnel, DNS and system plist were left in place. The
-Mac-side monitoring change only updates the [Fleet reader](fleet.md). To
+The tunnel, DNS and system plist were left in place. The Mac-side
+monitoring change only updates the [Fleet reader](fleet.md). To
 roll back that change, restore the previous verified reader at
 `~/.local/share/antibes-fleet/read.py` as the same owner with mode 0600.
 The pre-monitoring copy is `read.py.before-services-766e34e1` in the same
