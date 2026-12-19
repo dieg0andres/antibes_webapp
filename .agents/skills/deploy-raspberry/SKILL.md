@@ -14,7 +14,10 @@ For a restart of existing code use [restart-raspberry](../restart-raspberry/SKIL
 Ask whether this deployment requires database changes or migrations unless
 the user already answered for this release. Stop if yes or uncertain until
 the database work is separately defined. Do not apply migrations or change
-data in this workflow.
+data in this workflow. For a separately approved database change, take a
+[manual SQLite backup](../../../docs/database_backup.md#manual-backups)
+immediately beforehand and verify that it succeeded. Manual copies stay
+outside daily rotation.
 
 Check the approved diff for operational changes. A Git pull alone never
 installs systemd files, kiosk launchers, SSH readers or private configuration.

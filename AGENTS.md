@@ -66,6 +66,9 @@ Follow the appropriate skill for the full procedure.
 - **Deploy new code** using [deploy-raspberry](.agents/skills/deploy-raspberry/SKILL.md).
   Confirm whether the release requires database changes or migrations before
   deploying. The standard deployment procedure does not run migrations.
+- Before a separately approved database change on P1, take a verified
+  [manual SQLite backup](docs/database_backup.md#manual-backups). Manual copies
+  stay outside the rotation of eight daily backups.
 - **Restart the existing application** using [restart-raspberry](.agents/skills/restart-raspberry/SKILL.md).
   Use the code already on P1. Do not pull changes or reboot the Pi.
 
