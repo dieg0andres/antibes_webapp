@@ -18,9 +18,21 @@ merges, releases or restarts.
 
 Check the approved diff for operational changes. A Git pull alone never
 installs systemd files, kiosk launchers, SSH readers or private configuration.
-Plan any such work separately with the user. A normal deployment leaves
-Nginx, the Fleet collector, desktops and Mac tunnel running. A collector
-code update needs a separate `antibes-fleet` restart when authorized.
+Plan any such work separately with the user. Leave Nginx, desktops and the
+Mac tunnel running during normal deployments.
+
+Decide Fleet's scope from the full diff between P1 and the tested commit.
+Gunicorn and the [Fleet collector](../../../docs/fleet.md#production-collector-on-p1)
+share a virtual environment but run as independent systemd services.
+
+- For web-only changes to Bridge, mytodoist or the Fleet dashboard, restart
+  Gunicorn only. Leave the collector running.
+- If the release changes collector code or a dependency the collector uses,
+  plan to restart both services. Confirm the Fleet restart is explicitly
+  authorized before publishing. Honor approval already given for this scope.
+- For a roster-only change, skip the web release and follow step 6 for the
+  authorized Fleet restart. Handle installed reader updates separately as
+  described in the Fleet guide.
 
 ## 2. Check both repositories and the running site
 
@@ -30,7 +42,7 @@ Run on the MacBook Pro from the main checkout after approved integration.
 cd /Users/diegogalindo/my_stuff/01_Projects/antibes_webapp
 git status --short --branch
 git remote get-url github
-git ls-files --error-unmatch requirements.txt
+git ls-files --error-unmatch requirements.txt fleet_agent/requirements.txt
 git rev-parse HEAD
 source .venv/bin/activate
 unset SQLITE_PATH
@@ -129,9 +141,9 @@ git status --short --branch
 ```
 
 Check each command and stop on failure. Verify the clean checkout matches
-the intended commit and has `requirements.txt`, `manage.py`, `.venv/bin/activate`,
-`gunicorn_conf.py` and `ops/verify-webapp`. Do not resolve unexpected
-conflicts during a deployment.
+the intended commit and has `requirements.txt`, `fleet_agent/requirements.txt`,
+`manage.py`, `.venv/bin/activate`, `gunicorn_conf.py` and `ops/verify-webapp`.
+Do not resolve unexpected conflicts during a deployment.
 
 ## 4. Prepare the new release
 
@@ -151,7 +163,7 @@ Both executables must belong to this checkout's virtual environment. Check
 each step for a successful exit before continuing.
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.txt -r fleet_agent/requirements.txt
 python manage.py migrate --plan
 ```
 
@@ -195,7 +207,7 @@ unrequested version changes. Config validation exits without starting a
 listener. If any step fails, report partial changes and check the old
 service. Never assume the previous release is intact after a pull.
 
-## 5. Restart once and verify
+## 5. Restart Gunicorn and verify the website
 
 Reconfirm the intended supervisor and expected listener. If maintenance
 stopped the web app, confirm the port is free. Systemd starts
@@ -212,9 +224,36 @@ Check exit status after each step. The [verification script](../../../ops/verify
 checks for a stable master with workers, the Unlock Antibes page, Bridge
 Enhanced and representative JavaScript during the first 30 seconds.
 Verify release-specific content separately, including access restrictions,
-changed assets and any affected database features. Resume any other services
-paused for the release. If Fleet was paused or its restart authorized,
-confirm a fresh sample.
+changed assets and any affected database features. Resume any paused
+services according to the maintenance plan, using step 6 for Fleet.
+
+## 6. Restart or resume Fleet only when authorized
+
+Skip this step for an unaffected collector. If maintenance paused Fleet,
+resume it with `sudo -n systemctl start antibes-fleet.service`. Otherwise,
+for an explicitly authorized restart, run
+`sudo -n systemctl restart antibes-fleet.service`. Never run both commands.
+
+After the command succeeds, record P1's `date +%s` once. From the P1 checkout,
+repeat this read-only check every five seconds for up to 120 seconds.
+
+```bash
+source .venv/bin/activate && unset SQLITE_PATH &&
+systemctl is-active antibes-fleet.service &&
+python manage.py shell -v 0 -c '
+from fleet.configuration import configuration
+from fleet.models import Machine
+local = configuration()["local"]
+stamp = Machine.objects.filter(pk=local).values_list("latest_at", flat=True).first()
+print(int(stamp.timestamp()) if stamp else "pending")
+'
+```
+
+Pass only when the unit is active and P1's local sample timestamp is greater
+than the recorded time. Keep polling for `pending` or a timestamp at or before
+that time. Ignore other machines' readings. On command failure or timeout,
+report Fleet verification as failed separately from website status. Do not
+launch another collector or repeat the restart.
 
 ## Failure and handoff
 
@@ -228,6 +267,7 @@ Keep credentials, cookies and private log data out of reports.
 Report the Mac, GitHub and P1 commits, database assessment, any verified
 backup path and changes applied, dependency and static collection results,
 restart, app and asset checks, operational updates and remaining work.
-Identify any services still paused.
+Report whether Fleet was left running, restarted or resumed, the local
+sample verification result when applicable, and any services still paused.
 Distinguish process availability from public website availability.
 A healthy Nginx endpoint alone cannot verify Django.
