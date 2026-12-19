@@ -56,6 +56,9 @@ ADMIN_LABELS = {
     "password_change": "Change password", "password_change_done": "Password changed",
     "jsi18n": "JavaScript translations", "app_list": "App index",
     "auth_user_password_change": "Change user password",
+    "database": "Database overview", "database_table": "Table details",
+    "media": "Media browser", "media_collection": "Media collection", "media_preview": "Image preview",
+    "fleet_machine_change": "View machine", "fleet_sample_change": "View sample",
 }
 ADMIN_INPUTS = {
     "logout": "POST only",
@@ -63,6 +66,13 @@ ADMIN_INPUTS = {
     "search": "Search term",
     "app_list": "App name",
     "view_on_site": "Content type & object ID",
+    "database_table": "Table name",
+    "media_collection": "Collection",
+    "media_preview": "Collection & image ID",
+    "fleet_machine_add": "Disabled",
+    "fleet_machine_delete": "Disabled",
+    "fleet_sample_add": "Disabled",
+    "fleet_sample_delete": "Disabled",
 }
 
 

@@ -13,6 +13,7 @@ from main.private_access import private_view
 from .forms import FilterForm, LabelForm, ProjectForm, ScheduleForm, TaskForm
 from .models import COLORS, DATE_FILTERS, ICONS, Label, Project, SavedFilter, Task
 from .recurrence import next_due
+from .revisions import StaleEdit, reserve
 
 
 FORMS = {"task": TaskForm, "project": ProjectForm, "filter": FilterForm, "label": LabelForm}
@@ -34,20 +35,6 @@ def snapshot():
             for row in Task.objects.order_by("id").values()
         ],
     }
-
-
-class StaleEdit(Exception):
-    pass
-
-
-def reserve(model, pk, revision, **changes):
-    if not all(s.isdecimal() and len(s) <= 19 and 0 < int(s) < 2**63 for s in (pk, revision)):
-        raise ValidationError("Invalid item or revision.")
-    # Check and reserve each revision in a single SQL statement. The caller's
-    # transaction rolls back the whole selection if even one item is stale.
-    updated = model.objects.filter(pk=pk, revision=revision).update(revision=F("revision") + 1, **changes)
-    if not updated:
-        raise StaleEdit
 
 
 def complete(task, today):

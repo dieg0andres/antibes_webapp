@@ -1,8 +1,11 @@
 # mytodoist
 
 Open `/mytodoist/` to manage a single personal task list. The Antibes homepage
-password protects the page and every edit. The Mac preview uses the project's
-usual loopback-only access. See [Private pages](private_access.md).
+password protects the workspace and its edits. The Mac preview uses the project's
+usual loopback-only access. [Django administration](private_access.md#django-administration)
+provides a separate login for managing the same records. If a record changes
+in another tab, review the latest version before saving again. Checking
+**Completed** on a repeating task advances it to the next occurrence.
 
 ## Daily use
 

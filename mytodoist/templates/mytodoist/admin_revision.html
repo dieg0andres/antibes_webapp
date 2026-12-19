@@ -1,0 +1,3 @@
+{% if original %}
+    <input type="hidden" name="revision" value="{% if request.method == 'POST' %}{{ request.POST.revision }}{% else %}{{ original.revision }}{% endif %}">
+{% endif %}

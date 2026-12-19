@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'main/css/admin_inspect.css' %}">
+{% endblock %}
+
+{% block content %}
+    <div class="inspector">
+        <header class="inspector-bar">
+            <div class="inspector-summary">{% block summary %}{% endblock %}</div>
+            <span class="inspector-lock">
+                <span class="material-symbols-outlined" aria-hidden="true">lock</span>Read only
+            </span>
+        </header>
+        {% block inspection %}{% endblock %}
+        {% if page.has_other_pages %}
+            <nav class="inspector-pages" aria-label="Pagination">
+                {% if page.has_previous %}
+                    <a href="{% querystring page=page.previous_page_number %}">Previous</a>
+                {% endif %}
+                <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+                {% if page.has_next %}
+                    <a href="{% querystring page=page.next_page_number %}">Next</a>
+                {% endif %}
+            </nav>
+        {% endif %}
+    </div>
+{% endblock %}

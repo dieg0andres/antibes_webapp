@@ -1,0 +1,40 @@
+{% extends "main/admin/inspect.html" %}
+
+{% block summary %}
+    <strong>{{ tables|length }} table{{ tables|length|pluralize }}</strong>
+    <span>{{ database_size|filesizeformat }} in SQLite</span>
+{% endblock %}
+
+{% block inspection %}
+    <div class="inspector-scroll">
+        <table aria-label="SQLite tables">
+            <thead>
+                <tr>
+                    <th scope="col">Table</th>
+                    <th scope="col" class="numeric">Records</th>
+                    <th scope="col" class="numeric">Storage</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in tables %}
+                    <tr>
+                        <th scope="row">
+                            <a href="{% url 'admin:database_table' item.name %}">{{ item.name }}</a>
+                        </th>
+                        <td class="numeric">{{ item.records }}</td>
+                        <td class="numeric">
+                            {% if item.size != None %}{{ item.size|filesizeformat }}{% else %}Unavailable{% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="inspector-note">
+        {% if sizes_available %}
+            Table sizes include indexes. The database total also includes free space and SQLite’s internal pages.
+        {% else %}
+            This SQLite build does not report storage by table.
+        {% endif %}
+    </p>
+{% endblock %}

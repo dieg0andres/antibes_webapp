@@ -92,8 +92,8 @@ CSRF_TRUSTED_ORIGINS = [
 # Application definition
 
 INSTALLED_APPS = [
-    'unfold',
-    'django.contrib.admin',
+    'unfold.apps.BasicAppConfig',
+    'config.apps.AntibesAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -103,6 +103,8 @@ INSTALLED_APPS = [
     'fleet',
     'mytodoist',
 ]
+
+UNFOLD = {"SITE_TITLE": "Antibes", "SITE_HEADER": "Antibes"}
 
 FLEET_CONFIG = BASE_DIR / 'secret_store' / 'fleet.json'
 # Agents can only submit to an explicitly configured private HTTPS host or local development.

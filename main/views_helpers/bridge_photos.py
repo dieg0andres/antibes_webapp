@@ -27,9 +27,9 @@ HOUSTON = ZoneInfo("America/Chicago")
 
 
 @contextmanager
-def _album():
+def media_folder(path=None):
     # Pin the actual folder for each read, even if files are moving during a sync.
-    album = settings.BRIDGE_PHOTO_DIR or settings.BASE_DIR / "bridge_photos"
+    album = path or settings.BRIDGE_PHOTO_DIR or settings.BASE_DIR / "bridge_photos"
     directory = os.open(album, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         yield directory
@@ -37,7 +37,7 @@ def _album():
         os.close(directory)
 
 
-def _photo_id(name, info):
+def media_id(name, info):
     version = f"{info.st_ino}:{info.st_size}:{info.st_mtime_ns}"
     return sha256(os.fsencode(name) + b"\0" + version.encode()).hexdigest()[:32]
 
@@ -47,7 +47,7 @@ def _open_image(folder, name, photo_id):
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
     with os.fdopen(fd, "rb") as source:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or _photo_id(name, info) != photo_id:
+        if not stat.S_ISREG(info.st_mode) or media_id(name, info) != photo_id:
             raise ValueError("Photo changed during sync")
         with Image.open(source, formats=("JPEG", "PNG", "WEBP", "GIF")) as image:
             if image.width * image.height > 50_000_000:
@@ -81,7 +81,7 @@ def _photos(today):
     """Index once per Houston day. Individual slides never rescan the album."""
     photos = {}
     try:
-        with _album() as folder, os.scandir(folder) as entries:
+        with media_folder() as folder, os.scandir(folder) as entries:
             for entry in sorted(entries, key=lambda item: item.name.casefold()):
                 if entry.name.startswith(".") or Path(entry.name).suffix.lower() not in EXTENSIONS:
                     continue
@@ -90,7 +90,7 @@ def _photos(today):
                 except OSError:
                     continue
                 if stat.S_ISREG(info.st_mode) and info.st_size:
-                    key = _photo_id(entry.name, info)
+                    key = media_id(entry.name, info)
                     photos[key] = (entry.name, _memory(folder, entry.name, key, today))
     except OSError:
         # A disconnected external drive must not cache an empty album all day.
@@ -103,10 +103,15 @@ def _photos(today):
 @lru_cache(maxsize=4)
 def _jpeg(name, photo_id):
     # Only cache compressed previews in memory. No second photo library on the Pi.
-    with _album() as folder, _open_image(folder, name, photo_id) as image:
+    with media_folder() as folder:
+        return jpeg_preview(folder, name, photo_id, SCREEN)
+
+
+def jpeg_preview(folder, name, photo_id, size):
+    with _open_image(folder, name, photo_id) as image:
         # Resize before rotating to let Pillow downsample large JPEGs on decode.
         rotated = image.getexif().get(274) in (5, 6, 7, 8)
-        image.thumbnail(SCREEN[::-1] if rotated else SCREEN, Image.Resampling.LANCZOS)
+        image.thumbnail(size[::-1] if rotated else size, Image.Resampling.LANCZOS)
         ImageOps.exif_transpose(image, in_place=True)
         image.info.clear()
         output = BytesIO()
@@ -147,9 +152,9 @@ def photo_image(request, photo_id):
             return HttpResponseNotFound()
         name, _ = photo
         # Even an in-memory preview must disappear when its original is removed.
-        with _album() as folder:
+        with media_folder() as folder:
             info = os.stat(name, dir_fd=folder, follow_symlinks=False)
-        if not stat.S_ISREG(info.st_mode) or _photo_id(name, info) != photo_id:
+        if not stat.S_ISREG(info.st_mode) or media_id(name, info) != photo_id:
             return HttpResponseNotFound()
         data = _jpeg(name, photo_id)
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):

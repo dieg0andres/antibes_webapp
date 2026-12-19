@@ -10,6 +10,27 @@ unlocking. Private data requests without a valid cookie receive HTTP 403.
 Django admin keeps its own login. Bridge, its balance screen, photos and remote,
 GioTube, Tag 2.0 and media keep their existing access.
 
+## Django administration
+
+Sign in at `/admin/` with an active Django staff account. Locking the
+directory and signing out of Django admin are separate actions.
+
+- **MyTodoist** uses Django's model permissions for tasks, projects, labels
+  and saved filters. Edits affect the same records as the personal workspace.
+  Delete one record at a time after reviewing the confirmation.
+- **Fleet** lets staff with view access inspect machines and their samples.
+  Even superusers cannot add, edit or delete these records in admin.
+- **Media** at `/admin/media/` lets superusers search Bridge photos, GioTube
+  videos and thumbnails by filename. Photo previews omit embedded metadata.
+  Videos open through GioTube's existing media URLs. Admin has no upload,
+  rename or delete controls.
+- **Database overview** at `/admin/database/` lets superusers inspect SQLite
+  tables, row counts, sizes and columns. Sizes include indexes when SQLite
+  provides `dbstat`. Row previews show up to 25 records per page and exclude
+  password hashes, session keys and session data. New tables show their
+  structure until preview columns are selected in
+  [admin_database.py](../main/admin_database.py).
+
 ## Set or change the password
 
 Generate a fresh hash in a private terminal on the Mac. Use a unique password
