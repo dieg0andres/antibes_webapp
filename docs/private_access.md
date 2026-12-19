@@ -68,6 +68,11 @@ installing. If the connector moves, update that address before switching
 traffic. Nginx accepts the forwarded HTTPS scheme only from that peer and
 overwrites the upstream header. Gunicorn trusts only Nginx on P1's address.
 Check both addresses before changing the proxy or Gunicorn listener.
+The [single Cloudflare connector](macmini-recovery.md) runs on the Mac mini.
+Keep this trust limited to its verified LAN address. Changing the Gunicorn
+supervisor to [systemd](recovery.md) leaves the trust boundary, public host,
+authentication and TLS behavior intact. The Nginx recovery drop-in sets only
+the process restart policy.
 
 Nginx redirects HTTP reads across the site, including media and static files,
 and refuses plain HTTP writes. The Pi's internal IP health check remains

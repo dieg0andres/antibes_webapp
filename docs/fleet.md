@@ -12,6 +12,28 @@ Open **Fleet** in the private Antibes directory. The web page reads a snapshot f
 - Memory uses the system's available memory and binary gigabytes. Storage and transfer use decimal units. Disk usage reflects space unavailable to the current user on the selected filesystem. This includes space shared with other APFS volumes. Attached drives can appear in inventory independently of that meter.
 - Raw samples expire after nine days at the collector's daily cleanup. Completed week summaries are cached for up to two minutes. Latest inventory and last-seen metadata remain in the private database. Removing a roster entry hides its history. Give a replacement device a new key.
 
+## Services
+
+In **Now**, scroll below the machine list for **Services**, or select a
+machine to see just its services. The summary counts running services out
+of all configured checks. Each machine has a separate check time.
+
+| Displayed check | What the collector measures |
+| --- | --- |
+| Gunicorn, Nginx, Fleet collector | P1 systemd state and main PID for each installed unit |
+| Cloudflare tunnel | A system-owned `cloudflared` process launched by macOS on the Mac mini |
+| Bridge · Chromium | The main process in the display user's dedicated kiosk unit |
+
+**Waiting for Bridge** means the launcher is waiting for the correct page
+before opening Chromium. **Starting** includes automatic restart delays.
+**Stopped** means a check confirmed the process was down. **Unknown**
+appears on missing, unavailable or expired checks and disconnected machines.
+The collector writes only the latest states to the shared file cache. They
+expire after three minutes. A stopped collector therefore leads to unknown
+states. There is no service history or new database table. A process check
+alone cannot verify the rendered page or an end-to-end tunnel connection.
+See [recovery](recovery.md) for checks independent of the dashboard.
+
 ## Mac development
 
 Work in the task worktree. The local task has its own ignored `.env`, `db.sqlite3`, cache and `secret_store/fleet.json`. The shared Django environment is read-only. Web views do not import psutil. The collector uses the version listed in `fleet_agent/requirements.txt`. If missing, install both requirements files into a separate task environment.
@@ -35,7 +57,11 @@ python manage.py fleet_collect --loop
 
 The preview uses `/fleet/`. Development-only `/fleet/?demo=1` generates examples in memory. Examples never enter the database. The live API at `/fleet/data/` and page use [Antibes private access](private_access.md). The password-free development exception requires DEBUG, the local directory flag, a loopback host and a loopback client. Keep the development server on loopback.
 
-The Mac preview uses two windows in a separate tmux session. Check them with `tmux -L antibes-fleet-dev list-windows -t fleet`. The `web` window serves the site and `collector` records readings. Attach with `tmux -L antibes-fleet-dev attach -t fleet`. Detach with Ctrl+B followed by D. A reboot ends the session. From the task root, the following recreates it when absent.
+The optional Mac development preview uses two windows in a separate tmux session.
+Production P1 uses systemd. Check the preview with `tmux -L antibes-fleet-dev list-windows -t fleet`.
+The `web` window serves the site and `collector` records readings. Attach with
+`tmux -L antibes-fleet-dev attach -t fleet`. Detach with Ctrl+B followed by D.
+A reboot ends the session. From the task root, the following recreates it when absent.
 
 ```sh
 tmux -L antibes-fleet-dev -f /dev/null new-session -d -s fleet -n web -c "$PWD" 'source .venv/bin/activate && unset SQLITE_PATH && exec python -u manage.py runserver 127.0.0.1:8876 --noreload'
@@ -89,6 +115,27 @@ The development VPS uses the dedicated `fleet-mac` account and a root-owned [fix
 To revoke access, stop polling this device, then have the VPS administrator remove only the matching public key line from `/var/lib/fleet-mac/.ssh/authorized_keys`. Confirm termination of the existing session as well. If the Pi later becomes collector, authorize a separate key scoped to the Pi’s address. No Pi access is needed for the Mac preview.
 
 ## Production collector on P1
+
+Set the optional `services` list on each relevant entry in P1's private
+roster. The allowed identifiers are fixed. No user-defined command runs.
+Omit this property on devices without checks. The deployed mapping is below.
+
+| Roster key | Services |
+| --- | --- |
+| `antibes` | `["gunicorn", "nginx", "collector"]` |
+| `mini` | `["cloudflared"]` |
+| `pi500`, `display` | `["chromium"]` |
+
+Update the three desktop copies of `~/.local/share/antibes-fleet/read.py`
+with the exact concatenation of `fleet_agent/system.py` and
+`fleet_agent/native.py`, in that order. Back up the existing matching file,
+verify the new checksum and sample using the installed flags, then replace
+atomically as the desktop owner with mode 0600 in its 0700 folder. Keep
+forced commands, keys and the separate VPS reader unchanged. Only fixed
+service identifiers and states leave the desktop for these checks. No
+window names, browser URLs or command arguments are reported. Restart
+the collector after the approved update so persistent SSH sessions pick
+up the new reader. Verify fresh readings without exposing the raw roster.
 
 P1 owns its own private roster and database. Set `local` to its own stable machine key, remove any `ssh` entry on that machine and leave local activity off. Keep the private credentials for each installation separate. Use a fresh Home Assistant grant and a separate identity per SSH reader. An entry such as the following accepts idle status only on a desktop and only if the remote reader supplies it.
 

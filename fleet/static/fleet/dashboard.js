@@ -1,7 +1,7 @@
 import {icon, logo, svgDefs, wave} from "./icons.js";
 import {current, weekly, status, html, span} from "./metrics.js";
 import {dateLabel, drawTrend} from "./charts.js";
-import {grid, details} from "./components.js";
+import {grid, details} from "./components.js?v=2";
 
 const root = document.getElementById("fleet-machine-profile");
 const el = root.querySelector(".af-app");

@@ -8,6 +8,8 @@ from datetime import date
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
+from .services import SERVICE_IDS
+
 KINDS = {"laptop", "mini", "screen", "server", "home", "cloud", "keyboard"}
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,49}")
 HOST_KEY = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,252}")
@@ -32,6 +34,12 @@ def configuration():
                     or not isinstance(m["name"], str) or not m["name"].strip()):
                 raise ValueError
             if not isinstance(m.get("hostname", ""), str):
+                raise ValueError
+            services = m.get("services", [])
+            if (not isinstance(services, list)
+                    or any(not isinstance(s, str) or s not in SERVICE_IDS for s in services)
+                    or len(services) != len(set(services))
+                    or (services and key != cfg.get("local") and "ssh" not in m)):
                 raise ValueError
             specs = m.get("specs", {})
             if specs.keys() - SPECS or any(not isinstance(s, str) for s in specs.values()):

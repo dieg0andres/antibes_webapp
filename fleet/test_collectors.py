@@ -11,12 +11,14 @@ from urllib.parse import urlencode
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from fleet_agent.native import cpu_percent, mac_active, memory, traffic
 from .configuration import configuration
 from .models import Sample
+from .history import snapshot
+from .services import remember_services, service_snapshot
 from .sources import HomeAssistant
 from .ssh import SSHSource, online_addresses, read_reply, ssh_command
 
@@ -127,6 +129,10 @@ class CollectorTests(TestCase):
 
     def test_private_ssh_configuration_and_single_writer(self):
         self.assertEqual(configuration()["machines"]["station"], NODE)
+        for values in [["anything.service"], "gunicorn", ["nginx", "nginx"], [{}]]:
+            self.file.write_text(json.dumps({"machines": {"station": dict(NODE, services=values)}}))
+            with self.assertRaises(ImproperlyConfigured):
+                configuration()
         for opts in [dict(SSH, identity="../other"), dict(SSH, host_key="other\nHost test"),
                      dict(SSH, user="-t"), dict(SSH, command="printf"), dict(SSH, restricted=True),
                      dict(SSH, activity="false")]:
@@ -166,6 +172,36 @@ class CollectorTests(TestCase):
         source.return_value.sample.assert_called_once_with(IP)
         source.return_value.close.assert_called_once()
         self.assertEqual(Sample.objects.get().machine_id, "station")
+
+    @override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
+    @patch("fleet.management.commands.fleet_collect.status")
+    @patch("fleet.management.commands.fleet_collect.SSHSource")
+    @patch("fleet.management.commands.fleet_collect.Sampler")
+    @patch("fleet.services.unit_state", return_value="running")
+    def test_fleet_services_are_local_to_the_machine_and_expire(self, probe, sampler, source, status):
+        now = timezone.now()
+        roster = {"station": dict(NODE, services=["chromium", "cloudflared"]),
+                  "server": {"name": "Server", "kind": "server", "services": ["gunicorn"]}}
+        self.file.write_text(json.dumps({"machines": roster, "local": "server"}))
+        status.return_value = {"Self": {"ID": "self"}, "Peer": {
+            "peer": {"ID": "id1", "Online": True, "TailscaleIPs": [IP]}}}
+        payload = {"timestamp": int(now.timestamp()), "metrics": {"cpu": 3}}
+        sampler.return_value.sample.return_value = payload
+        source.return_value.sample.return_value = dict(payload, services={
+            "chromium": "waiting", "cloudflared": {"unsafe": "value"}, "gunicorn": "stopped",
+        })
+        call_command("fleet_collect", stdout=StringIO())
+        station, server = snapshot(roster)["machines"]
+        self.assertEqual(station["services"], {"chromium": "waiting", "cloudflared": None})
+        self.assertEqual(server["services"], {"gunicorn": "running"})
+        probe.assert_called_once_with("antibes-webapp.service")
+        self.assertIsNotNone(server["services_at"])
+        for connected, when in [(True, now + timedelta(minutes=4)), (False, now)]:
+            stale = service_snapshot("server", ["gunicorn"], when, connected)
+            self.assertEqual(stale, {"services": {"gunicorn": None}, "services_at": None})
+        remember_services("server", ["gunicorn"], None, now)
+        self.assertIsNone(service_snapshot("server", ["gunicorn"], now, True)["services"]["gunicorn"])
+        self.assertEqual(service_snapshot("server", [], now, True), {})
 
     @patch("fleet.sources.requests.post")
     def test_home_assistant_uses_only_the_authorized_origin(self, post):
