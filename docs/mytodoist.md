@@ -52,10 +52,11 @@ other words set the date, time, project, label and priority.
 - Type `#` for projects or `@` for labels. Choose an existing item with the
   mouse or use the arrow keys and Tab or Enter. Space accepts an exact
   name. You can use several labels. Plain project names stay in the title.
-- When editing a task, type a new `#` or `@` shortcut in the title to select
-  or create a project or label. **Save** applies it to the task. Text already
-  in the title stays literal. Use the date, time, repeat and priority fields
-  to change those details on an existing task.
+- The same shortcuts work when editing a task. For example, append `tomorrow p1`
+  to the task name and choose **Save** to set tomorrow as the due date and
+  Priority 1. Use `p1` through `p4` for priorities. Text already in the saved
+  title stays literal. For a repeating task, changing the date moves the
+  current occurrence and keeps the repeat schedule.
 - To start a project, type a shortcut such as `#Renovation` and choose
   **Create project “Renovation”** with a click or Enter. Escape dismisses
   the suggestion and keeps an unknown hashtag in the title.

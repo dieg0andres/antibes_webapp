@@ -558,12 +558,14 @@ menu.addEventListener("change", ({target}) => {
 editor.addEventListener("submit", submitEditor);
 editor.addEventListener("close", () => updates.resume());
 editor.addEventListener("change", ({target}) => {
+    // Quick Add handles both manual choices and typed shortcuts in the full editor.
+    if (editing.action !== "schedule") return;
     const time = editor.querySelector("[name=time]");
     if (target.name === "due" && !target.value && time) {
         time.value = "";
         editor.querySelector("[name=recurrence]").value = "";
     }
-    if (target.name === "recurrence" && target.value && editing.item.id && target.value !== editing.item.recurrence) {
+    if (target.name === "recurrence" && target.value && target.value !== editing.item.recurrence) {
         const due = editor.querySelector("[name=due]");
         due.value = firstDue(target.value, due.value || today);
     }

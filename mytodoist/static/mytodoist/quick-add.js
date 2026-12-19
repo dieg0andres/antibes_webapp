@@ -122,7 +122,7 @@ function namedAt(text, data) {
 
 // Match at word boundaries only. Email addresses, URL fragments and unknown
 // project/label names must round-trip as ordinary text.
-export function recognize(text, data, today, {namesOnly = false} = {}) {
+export function recognize(text, data, today) {
     const tokens = [];
     let end = 0;
     for (const word of text.matchAll(/\S+/g)) {
@@ -131,7 +131,6 @@ export function recognize(text, data, today, {namesOnly = false} = {}) {
         const rest = text.slice(start);
         let match;
         if (/^[#@]/.test(rest)) match = namedAt(rest, data);
-        else if (namesOnly) continue;
         else if (/^p[1-4]/i.test(rest)) match = {field: "priority", value: Number(rest[1]), length: 2};
         else match = repeatAt(rest) || dateAt(rest, today) || timeAt(rest);
         if (!match || !endsWord(rest, match.length)) continue;
@@ -163,12 +162,14 @@ export function editTitle(original) {
     let previous = original;
     let search = original.replace(/[^\s,;.!?)]/g, savedChar);
     return {
-        update(text, caret = text.length) {
-            if (text === previous) return search;
+        update(text, caret = text.length, inserted = "") {
+            if (text === previous && !inserted) return search;
             // An input event replaces a contiguous range. Use the caret to
             // disambiguate inserting an identical word before a saved one.
             const limit = Math.min(previous.length, text.length);
-            const beforeCaret = Math.min(caret, caret - (text.length - previous.length));
+            // A replacement can start with the same letters as the selection
+            // (e.g. typing p1 over p2). Count the whole insertion as new text.
+            const beforeCaret = caret - Math.max(inserted.length, text.length - previous.length);
             let start = 0, tail = 0;
             while (start < beforeCaret && previous[start] === text[start]) start++;
             while (tail < Math.min(limit - start, text.length - caret) && previous.at(-1 - tail) === text.at(-1 - tail)) tail++;
@@ -185,7 +186,7 @@ export function editTitle(original) {
     };
 }
 
-export function resolveFields(defaults, tokens, today) {
+export function resolveFields(defaults, tokens, today, savedRecurrence = "") {
     const result = {...defaults, labels: new Set(defaults.labels)};
     for (const {field, value} of tokens) {
         if (field === "labels") result.labels.add(value);
@@ -195,7 +196,10 @@ export function resolveFields(defaults, tokens, today) {
             if (result.recurrence) result.recurrence = "";
         }
     }
-    if (result.recurrence) result.due = firstDue(result.recurrence, result.due || today);
+    // As in ScheduleForm, a one-off reschedule keeps its date and repeat anchor.
+    if (result.recurrence && (!result.due || result.recurrence.toLowerCase() !== savedRecurrence.toLowerCase())) {
+        result.due = firstDue(result.recurrence, result.due || today);
+    }
     if (result.time && !result.due) result.due = today;
     return result;
 }

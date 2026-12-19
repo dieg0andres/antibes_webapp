@@ -426,22 +426,61 @@ test("New and existing task names share suggestions on desktop and phone", () =>
     assert.doesNotMatch(editorMarkup(plan, "delete", data, {}, today), /id="suggestions"/);
 });
 
-const editTokens = (text, source = data) => recognize(text, source, today, {namesOnly:true});
+const editTokens = (text, source = data) => recognize(text, source, today);
 
-test("Editing preserves saved references and only interprets newly entered projects and labels", () => {
+test("Editing keeps saved shortcuts literal and applies new dates, priorities, projects and labels", () => {
     const title = "Review tomorrow p1 at 8am #Studio @Calls";
     const edit = editTitle(title);
     assert.deepEqual(editTokens(edit.update(title)), []);
     assert.equal(suggest(edit.update(title), title.length, data), null);
-    const amended = title + " every Monday 10am today p2";
-    const text = amended + " #Studio @Calls";
+    const text = title + " tomorrow p1 at 8am #Studio @Calls";
     const tokens = editTokens(edit.update(text));
-    assert.deepEqual(tokens.map(t => t.text), ["#Studio", "@Calls"]);
-    assert.equal(withoutTokens(text, tokens), amended);
-    const original = {project:5, labels:[10]};
-    assert.deepEqual(resolveFields(original, tokens, today), {project:1, labels:new Set([10, 2])});
-    assert.deepEqual(resolveFields(original, editTokens(edit.update(amended)), today), {project:5, labels:new Set([10])});
-    assert.deepEqual(editTokens(edit.update(amended + " #Inbox")).map(t => t.value), [null]);
+    assert.deepEqual(tokens.map(t => t.text), ["tomorrow", "p1", "at 8am", "#Studio", "@Calls"]);
+    assert.equal(withoutTokens(text, tokens), title);
+    const original = {project:5, labels:[10], due:today, time:"15:30", priority:3};
+    assert.deepEqual(resolveFields(original, tokens, today), {
+        project:1, labels:new Set([10, 2]), due:"2027-01-01", time:"08:00", priority:1,
+    });
+    assert.deepEqual(resolveFields(original, editTokens(edit.update(title)), today), {...original, labels:new Set([10])});
+    assert.deepEqual(editTokens(edit.update(title + " #Inbox")).map(t => t.value), [null]);
+});
+
+test("Replacing selected text can reuse the beginning of a saved word", () => {
+    const edit = editTitle("Review today p2");
+    const first = "Review tomorrow p2";
+    const date = edit.update(first, first.indexOf(" p2"), "tomorrow");
+    assert.deepEqual(editTokens(date).map(t => t.text), ["tomorrow"]);
+    edit.update("Review tomorrow p", 17, "p");
+    const text = "Review tomorrow p1";
+    const tokens = editTokens(edit.update(text, text.length, "1"));
+    assert.deepEqual(tokens.map(t => t.text), ["tomorrow", "p1"]);
+    assert.equal(edit.remove(tokens.filter(t => t.field === "due")), "Review p1");
+    assert.equal(withoutTokens("Review p1", editTokens(edit.update("Review p1"))), "Review");
+});
+
+test("Editing matches Quick Add for calendar phrases, times, priorities and unrecognized text", () => {
+    const title = "Review every Monday tomorrow p1";
+    const fields = {...base, due:today, time:"15:30", priority:3};
+    for (const phrase of ["tomorrow p1", "Jan 5 at noon P2", "in 2 weeks p3", "next Friday P4",
+        "every weekday at 8am", "tomorrowland p12", "no date", "p1 p2"]) {
+        const text = title + " " + phrase;
+        const tokens = editTokens(editTitle(title).update(text));
+        const draft = parse("Review " + phrase, data, fields);
+        const result = resolveFields(fields, tokens, today);
+        assert.deepEqual({...result, labels:[...result.labels], title:withoutTokens(text, tokens)},
+            {...draft, title:draft.title.replace("Review", title)}, phrase);
+    }
+});
+
+test("Editing one occurrence preserves its off-cycle date unless a new date or rule is supplied", () => {
+    const saved = {...base, due:today, time:"15:30", recurrence:"every Monday", labels:new Set([2])};
+    const edit = editTitle("Review");
+    const apply = phrase => resolveFields(saved, editTokens(edit.update("Review" + phrase)), today, saved.recurrence);
+    assert.deepEqual(apply(" p1"), {...saved, priority:1});
+    assert.deepEqual(apply(" tomorrow P2"), {...saved, due:"2027-01-01", priority:2});
+    assert.deepEqual(apply(" every Tuesday"), {...saved, recurrence:"every Tuesday", due:"2027-01-05"});
+    assert.deepEqual(apply(" no date"), {...saved, due:"", time:"", recurrence:""});
+    assert.deepEqual(apply(""), saved);
 });
 
 test("Saved text remains literal when the same names are created from an edit", () => {
