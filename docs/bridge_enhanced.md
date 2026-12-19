@@ -1,5 +1,12 @@
 # Enhanced Bridge
 
+Both household displays open [the live dashboard](https://app.antibesln.com/bridge/enhanced/)
+on desktop login. See [kiosk setup and recovery](kiosk.md) for the dedicated
+Chromium profiles, startup retries, maintenance and repair. The [Mac mini
+tunnel](macmini-recovery.md) and [P1 web service](recovery.md) must both be
+available. Pair each phone once with each new display profile. A phone
+connected to a previous window can still control that older window.
+
 Open [Enhanced Bridge](http://127.0.0.1:8000/bridge/enhanced/) on the Mac running Django.
 New Mac worktrees created with `./tools/task` set `DJANGO_DEBUG=True` in their
 ignored `.env`. Use the same setting in existing Mac checkouts for local previews

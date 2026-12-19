@@ -1,0 +1,27 @@
+[Unit]
+Description=Antibes web application (Gunicorn)
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/mnt/data/sqlite /home/diegogalindo/my_stuff/01_Projects/antibes_webapp
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+User=diegogalindo
+WorkingDirectory=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PATH=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp/.venv/bin:/usr/local/bin:/usr/bin:/bin
+# A missing external drive must never create a second, empty SQLite database.
+ExecStartPre=/usr/bin/mountpoint -q /mnt/data
+ExecStartPre=/usr/bin/test -s /mnt/data/sqlite/db.sqlite3
+ExecStart=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp/.venv/bin/gunicorn -c gunicorn_conf.py config.wsgi:application
+Restart=always
+RestartSec=10
+KillMode=mixed
+TimeoutStopSec=45
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

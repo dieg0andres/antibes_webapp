@@ -64,6 +64,36 @@ function mobileSummary(d, week, days) {
   }).join(""));
 }
 
+const serviceNames = new Map([
+  ["gunicorn","Gunicorn"], ["nginx","Nginx"], ["collector","Fleet collector"],
+  ["chromium","Bridge · Chromium"], ["cloudflared","Cloudflare tunnel"],
+]);
+const serviceStates = new Map([
+  ["running","Running"], ["starting","Starting"], ["waiting","Waiting for Bridge"], ["stopped","Stopped"],
+]);
+
+function servicePanel(machines, now) {
+  let running = 0, total = 0;
+  const groups = machines.map(d => {
+    const checks = Object.entries(d.services || {}).filter(([name]) => serviceNames.has(name));
+    if (!checks.length) return "";
+    const rows = checks.map(([name, state]) => {
+      total++;
+      const known = serviceStates.has(state) && d.services_at && d.online !== false;
+      if (known && state === "running") running++;
+      return `<div><dt>${serviceNames.get(name)}</dt><dd class="af-svc-${known ? state : "unknown"}">
+        ${known ? serviceStates.get(state) : "Unknown"}</dd></div>`;
+    }).join("");
+    const stamp = d.online === false ? "Offline" :
+      d.services_at ? age(now - d.services_at) : "No recent check";
+    return `<div class="af-service-group"><h3>${html(d.name)}<small>${stamp}</small></h3><dl>${rows}</dl></div>`;
+  }).join("");
+  if (!total) return "";
+  return `<section class="af-panel af-services" aria-label="Services">
+    <header><h2>Services</h2><span>${running} of ${total} running</span></header>
+    <div class="af-service-list">${groups}</div></section>`;
+}
+
 export function grid(data, week) {
   const {days, machines, as_of: now} = data;
   const hour = !machines.some(m => m.trend.slice(0, -4).some(Boolean));
@@ -98,7 +128,8 @@ export function grid(data, week) {
       ${ident(d, week)}${cells}${tail}${span("mobile",(week ? "" : d.now ? stamp : connection) + arrow)}${brief}</button>`;
   }).join("");
   const title = week ? "Last seven complete days" : "Current readings";
-  return `<div class="af-panel af-grid" role="group" aria-label="${title}">${head}${rows}</div>`;
+  return `<div class="af-panel af-grid" role="group" aria-label="${title}">${head}${rows}</div>` +
+    (week ? "" : servicePanel(machines, now));
 }
 
 function profile(d) {
@@ -161,5 +192,6 @@ export function details(data, d, week, selected, hour) {
   const chart = week ? weeklyChart(d,selected,days) : trendPanel(d,selected,hour);
   return `<div class="af-split">${rail(data.machines,d)}
     <div class="af-panel af-detail">${heading}${profile(d)}
-    <div class="af-metrics">${tiles}</div><div class="af-trend" aria-live="polite">${chart}</div></div></div>`;
+    <div class="af-metrics">${tiles}</div><div class="af-trend" aria-live="polite">${chart}</div></div></div>` +
+    (week ? "" : servicePanel([d], now));
 }

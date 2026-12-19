@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from .configuration import SPECS
 from .models import Machine, Sample
+from .services import service_snapshot
 
 FRESH = timedelta(minutes=3)
 BINS = 96
@@ -132,6 +133,7 @@ def snapshot(roster, now=None):
             "active_today": active if tracked else None,
             "today": today if seconds else None, "today_seconds": round(seconds),
             "week": [totals.get((key, d["date"])) for d in days],
+            **service_snapshot(key, config.get("services"), now, connected),
         }
         # Only a provider measurement for this billing month is a quota reading.
         quota = config.get("quota", {})

@@ -136,6 +136,46 @@ class Desktop:
         return self.active
 
 
+def unit_state(unit, *, kiosk=False):
+    """Inspect a fixed unit. A launcher waiting for the site is not Chromium."""
+    scope = ["--user"] if kiosk else []
+    output = command("/usr/bin/systemctl", *scope, "show", unit,
+                     "--property=LoadState,ActiveState,MainPID", timeout=2)
+    fields = dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
+    if fields.get("LoadState") != "loaded":
+        return None
+    state = fields.get("ActiveState")
+    if state in ("failed", "inactive", "deactivating"):
+        return "stopped"
+    if state == "activating":
+        return "starting"
+    pid = fields.get("MainPID", "")
+    if state not in ("active", "reloading") or not pid.isdecimal() or pid == "0":
+        return None
+    if kiosk:
+        process = read(f"/proc/{pid}/comm")
+        if process == "start-bridge.sh":
+            return "waiting"
+        if process not in ("chromium", "chromium-browse"):
+            return None
+    return "running"
+
+
+def desktop_services():
+    # Only send fixed labels and states, never browser URLs or launch arguments.
+    if platform.system() == "Darwin":
+        try:
+            result = subprocess.run(
+                ["/usr/bin/pgrep", "-x", "-P", "1", "-u", "root", "cloudflared"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+            )
+            state = {0: "running", 1: "stopped"}.get(result.returncode)
+        except (OSError, subprocess.SubprocessError):
+            state = None
+        return {"cloudflared": state}
+    return {"chromium": unit_state("antibes-kiosk.service", kiosk=True)}
+
+
 class NativeSampler:
     def __init__(self, activity=False):
         self.previous = None
@@ -168,6 +208,7 @@ class NativeSampler:
         self.previous_time = time.time()
         self.previous = current
         return {"timestamp": int(self.previous_time), "metrics": metrics, "inventory": inventory,
+                "services": desktop_services(),
                 "interface": interface, "counters": counters, "counter_time": self.previous_time}
 
     def close(self):
