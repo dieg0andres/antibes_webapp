@@ -26,15 +26,14 @@ function chip(token, index, today) {
 export function enableQuickAdd(form, getData, getToday, syncFields, createCollection, {existing = false} = {}) {
     const input = form.elements.namedItem("title");
     const edit = existing ? editTitle(input.value) : null;
-    const matchText = () => edit ? edit.update(input.value, input.selectionStart) : input.value;
+    const matchText = inserted => edit ? edit.update(input.value, input.selectionStart, inserted) : input.value;
     const mirror = form.querySelector(".title-highlights");
     const detected = form.querySelector(".detected");
     const show = bindSuggestions(input, form.querySelector("#suggestions"), accept, {inline: true});
     const boxes = () => [...form.querySelectorAll('[name="labels"]')];
-    // Leave scheduling and priority entirely under manual control on edits,
-    // including tasks rescheduled away from their normal repeat day.
-    const fields = existing ? ["project"] : ["due", "time", "project", "priority", "recurrence"];
+    const fields = ["due", "time", "project", "priority", "recurrence"];
     const defaults = Object.fromEntries(fields.map(name => [name, form.elements[name].value]));
+    const savedRecurrence = existing ? defaults.recurrence : "";
     defaults.labels = new Set(boxes().filter(box => box.checked).map(box => Number(box.value)));
     const literal = new Set();
     let tokens = [], choices;
@@ -57,14 +56,14 @@ export function enableQuickAdd(form, getData, getToday, syncFields, createCollec
         input.style.height = input.scrollHeight + "px";
     }
 
-    function refresh() {
+    function refresh(inserted) {
         const today = getToday();
-        const all = recognize(matchText(), getData(), today, {namesOnly: existing});
+        const all = recognize(matchText(inserted), getData(), today);
         for (const word of literal) {
             if (!all.some(t => t.text === word)) literal.delete(word);
         }
         tokens = all.filter(t => !literal.has(t.text));
-        const values = resolveFields(defaults, tokens, today);
+        const values = resolveFields(defaults, tokens, today, savedRecurrence);
         for (const field of fields) form.elements[field].value = values[field] ?? "";
         for (const box of boxes()) box.checked = values.labels.has(Number(box.value));
         syncFields();
@@ -101,10 +100,10 @@ export function enableQuickAdd(form, getData, getToday, syncFields, createCollec
     fitTitle();
     input.addEventListener("input", event => {
         if (event.isComposing) return;
-        refresh();
+        refresh(event.data || "");
         showSuggestions();
     });
-    input.addEventListener("compositionend", refresh);
+    input.addEventListener("compositionend", event => refresh(event.data || ""));
     input.addEventListener("scroll", syncScroll);
     input.addEventListener("click", showSuggestions);
     detected.addEventListener("click", event => {
