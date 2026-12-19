@@ -62,12 +62,11 @@ function projectPicker() {
 function taskEditor(task, data, today, phone) {
     const selected = data.labels.filter(l => task.labels.includes(l.id));
     const project = data.projects.find(p => p.id === task.project_id);
-    const name = phone && task.id
-        ? `<textarea name="title" aria-label="Task name" placeholder="Task name" autofocus required
-                maxlength="500" rows="1">${esc(task.title)}</textarea>`
-        : `<input name="title" aria-label="Task name" placeholder="Task name" autofocus required maxlength="500"
-                ${task.id ? "" : 'role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions" autocomplete="off"'}
-                value="${esc(task.title)}">`;
+    const titleAttrs = `name="title" aria-label="Task name" placeholder="Task name" autofocus required maxlength="500"
+        aria-autocomplete="list" aria-controls="suggestions" autocomplete="off"`;
+    const name = task.id && (phone || /[\r\n]/.test(task.title))
+        ? `<textarea ${titleAttrs} aria-haspopup="listbox" rows="1">${esc(task.title)}</textarea>`
+        : `<input ${titleAttrs} role="combobox" aria-expanded="false" value="${esc(task.title)}">`;
     return `<h2 class="sr" id="editor-title">${task.id ? "Edit" : "Add"} task</h2>
         <div class="task-entry">
             <div class="task-name">
@@ -76,9 +75,9 @@ function taskEditor(task, data, today, phone) {
                     ${name}
                 </div>
                 ${close}
+                <div id="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
             </div>
-            ${task.id ? "" : `<div id="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
-                <div class="detected" aria-live="polite" hidden></div>`}
+            <div class="detected" aria-live="polite" hidden></div>
         </div>
         <textarea name="description" aria-label="Description" placeholder="Description" maxlength="10000" rows="2">${esc(task.description)}</textarea>
         ${dateControls(task, today)}

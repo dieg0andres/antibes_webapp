@@ -268,13 +268,13 @@ dialog h2 { font-size: 17px; }
 .form-body p { overflow-wrap: anywhere; }
 .remove-copy { max-height: 120px; overflow: auto; font-weight: 600; }
 .task-name input, #editor textarea { border: none; outline: none; width: 100%; padding: 0; }
-.task-entry, .title-input { position: relative; min-width: 0; }
+.task-name, .title-input { position: relative; min-width: 0; }
 .title-input { flex: 1; }
 .task-name input, .title-highlights {
     font: inherit; font-size: 18px; font-weight: 600; line-height: 28px; min-width: 0;
     white-space: pre; height: 28px;
 }
-.task-name input { position: relative; display: block; background: transparent; }
+.task-name :is(input, textarea) { position: relative; display: block; background: transparent; }
 .title-highlights {
     position: absolute; inset: 0; overflow: hidden; color: transparent;
     pointer-events: none; user-select: none;
@@ -289,7 +289,7 @@ dialog h2 { font-size: 17px; }
 .detected .i-close { color: var(--muted); }
 .detected button:hover { background: var(--hover); }
 #suggestions {
-    position: absolute; z-index: 3; top: 32px; left: -5px; right: -5px;
+    position: absolute; z-index: 3; top: calc(100% + 4px); left: -5px; right: -5px;
     padding: 4px; max-height: min(235px, 42dvh); overflow-y: auto;
     background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow);
     border-radius: 9px; overscroll-behavior: contain;
@@ -313,6 +313,11 @@ dialog h2 { font-size: 17px; }
 #project-picker .error { padding-top: 8px; }
 .task-name input::placeholder { color: #999; font-weight: 500; }
 #editor textarea { resize: vertical; line-height: 1.55; min-height: 48px; max-height: 29vh; }
+#editor .task-name textarea, #editor .title-input:has(textarea) .title-highlights {
+    font-size: 18px; line-height: 1.35; font-weight: 600; padding-top: 6px;
+    white-space: pre-wrap; overflow-wrap: break-word; height: auto; min-height: 33px; max-height: 32dvh;
+}
+#editor .task-name:has(textarea) { align-items: flex-start; }
 #editor label:not(.check-line), legend { font-size: 13px; font-weight: 550; min-width: 0; }
 #editor label > input:not([type=radio], [type=checkbox]), select, #find-label, #project-button {
     display: block; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; background: var(--paper);
