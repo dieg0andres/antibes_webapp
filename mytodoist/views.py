@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from main.private_access import private_view
+from . import reminders
 from .forms import FilterForm, LabelForm, ProjectForm, ScheduleForm, TaskForm
 from .models import COLORS, DATE_FILTERS, ICONS, Label, Project, SavedFilter, Task
 from .recurrence import next_due
@@ -32,12 +33,13 @@ def snapshot():
     labels = {}
     for task_id, label_id in Task.labels.through.objects.values_list("task_id", "label_id"):
         labels.setdefault(task_id, []).append(label_id)
+    alerts = reminders.by_task()
     return {
         "projects": list(Project.objects.order_by("id").values()),
         "labels": list(Label.objects.order_by("id").values()),
         "filters": list(SavedFilter.objects.order_by("id").values()),
         "tasks": [
-            {**row, "labels": labels.get(row["id"], [])}
+            {**row, "labels": labels.get(row["id"], []), "reminders": alerts.get(row["id"], [])}
             for row in Task.objects.order_by("id").values()
         ],
     }
@@ -104,7 +106,10 @@ def edit(data):
         form = form_class(data, instance=item)
         if not form.is_valid():
             raise ValidationError([str(error) for errors in form.errors.values() for error in errors])
-        return form.save().pk
+        saved = form.save()
+        if kind == "task" and action == "save" and "reminders" in data:
+            reminders.replace(saved, data["reminders"])
+        return saved.pk
     if action == "delete":
         item.delete()
         return None
@@ -162,6 +167,9 @@ def workspace_context(data):
 def workspace(request):
     if request.method == "POST":
         try:
+            if request.POST.get("kind") == "reminder" and request.POST.get("action") == "dismiss":
+                reminders.dismiss(request.POST.get("id", ""), request.POST.get("trigger"))
+                return JsonResponse({"ok": True})
             item_id = edit(request.POST)
         except StaleEdit:
             return JsonResponse({"error": "This item changed. Reload the page before editing it."}, status=409)
@@ -174,5 +182,7 @@ def workspace(request):
         return JsonResponse({"id": item_id, "data": snapshot()})
 
     if request.headers.get("Accept") == "application/json":
+        if request.GET.get("reminders") == "due":
+            return JsonResponse({"reminders": reminders.due()})
         return JsonResponse({"data": snapshot()})
     return render(request, "mytodoist/workspace.html", workspace_context(snapshot()))

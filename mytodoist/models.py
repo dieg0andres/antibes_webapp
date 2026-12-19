@@ -91,3 +91,15 @@ class Task(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class TaskReminder(models.Model):
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="reminders")
+    # A fixed trigger or the starting instant for an independent repeat.
+    at = models.DateTimeField(null=True)
+    interval = models.PositiveIntegerField(null=True)
+    every = models.CharField(max_length=120, blank=True)
+    clock = models.TimeField(null=True)
+    # Relative reminders follow the current occurrence, even after rescheduling.
+    before = models.PositiveIntegerField(null=True)
+    dismissed = models.DateTimeField(null=True)
