@@ -1,10 +1,10 @@
 import {esc, icon, symbol} from "./ui.js";
 
 export function optionMarkup(item, id, index, current) {
-    const caption = item.create ? `Create project “${esc(item.name)}”` : esc(item.name);
+    const caption = item.create ? `Create ${esc(item.kind)} “${esc(item.name)}”` : esc(item.name);
     const checked = !item.create && item.id === current;
     return `<div role="option" id="${id}-${index}" data-index="${index}"
-        ${item.create ? 'class="create-project"' : ""} ${checked ? 'aria-checked="true"' : ""}>
+        ${item.create ? 'class="create-option"' : ""} ${checked ? 'aria-checked="true"' : ""}>
         ${item.create ? icon("plus") : symbol(item)}<span>${caption}</span>
         ${checked ? icon("check", 16) : ""}
     </div>`;

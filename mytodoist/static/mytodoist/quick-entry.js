@@ -24,7 +24,7 @@ function chip(token, index, today) {
 
 // Only attach to a new draft. The browser keeps its normal input, caret,
 // selection, paste and undo behavior. The mirror paints just the highlights.
-export function enableQuickAdd(form, getData, getToday, syncFields, createProject) {
+export function enableQuickAdd(form, getData, getToday, syncFields, createCollection) {
     const input = form.elements.namedItem("title");
     const mirror = form.querySelector(".title-highlights");
     const detected = form.querySelector(".detected");
@@ -81,7 +81,7 @@ export function enableQuickAdd(form, getData, getToday, syncFields, createProjec
         if (length > input.maxLength) return;
         const space = addSpace && length < input.maxLength ? " " : "";
         if (item.create) {
-            if (!await createProject(input, item.name)) return;
+            if (!await createCollection(input, item)) return;
             // A manual date or priority change can remove a shortcut during the save.
             if (input.value !== text) return refresh();
         }

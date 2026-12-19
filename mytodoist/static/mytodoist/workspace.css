@@ -299,8 +299,8 @@ dialog h2 { font-size: 17px; }
     cursor: pointer; border-radius: 5px; overflow-wrap: anywhere;
 }
 #editor [role="option"][aria-selected="true"], #editor [role="option"]:hover { background: var(--hover); }
-#editor .create-project { color: var(--accent); font-weight: 550; }
-#editor .create-project:not(:first-child) { border-top: 1px solid var(--line); margin-top: 4px; }
+#editor .create-option { color: var(--accent); font-weight: 550; }
+#editor .create-option:not(:first-child) { border-top: 1px solid var(--line); margin-top: 4px; }
 #project-picker { width: min(360px, calc(100vw - 24px)); margin-top: min(25dvh, 210px); }
 #project-picker .query { padding: 8px 10px 8px 15px; }
 #project-options { padding: 5px; max-height: min(320px, 48dvh); overflow-y: auto; overscroll-behavior: contain; }

@@ -55,6 +55,10 @@ other words set the date, time, project, label and priority.
 - To start a project, type a shortcut such as `#Renovation` and choose
   **Create project “Renovation”** with a click or Enter. Escape dismisses
   the suggestion and keeps an unknown hashtag in the title.
+- Type a new label such as `@FollowUp` and choose **Create label “FollowUp”**
+  with a click or Enter. This saves the label immediately and adds it to
+  the draft alongside your other labels. Escape keeps an unknown `@word`
+  in the title. For a name with spaces, use **Labels → New label**.
 - For a name with spaces, open **Project** and type the full name in the
   search box. Choose **Create project** or use **New project** from the
   unfiltered list to pick a color, icon and favorite status. This also works
