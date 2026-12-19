@@ -326,7 +326,6 @@ function openEditor(item, action = "save") {
     }
     editor.className = action === "save" && item.kind === "task" ? "task-editor" : "";
     if (!editor.open) editor.showModal();
-    if (item.kind === "project" && action === "save") bindIconSearch($("#edit-form"));
     const title = editor.querySelector('textarea[name="title"]');
     if (title) {
         const fit = () => {
@@ -337,6 +336,7 @@ function openEditor(item, action = "save") {
         title.addEventListener("input", fit);
     }
     editor.querySelector("[autofocus]")?.focus();
+    if (item.kind === "project" && action === "save") bindIconSearch($("#edit-form"));
 }
 
 function syncTaskFields() {

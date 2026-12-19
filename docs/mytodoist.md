@@ -136,5 +136,5 @@ From the worktree root, run the local tests with
 source .venv/bin/activate
 unset SQLITE_PATH
 python manage.py test
-node --experimental-default-type=module --test tests/mytodoist.test.mjs
+node --experimental-default-type=module --test tests/mytodoist*.test.mjs
 ```
