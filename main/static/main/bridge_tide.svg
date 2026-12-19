@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 360" preserveAspectRatio="none">
+  <!-- Two headlands on the far shore -->
+  <path fill="#9bcfc9" d="M0 73Q56 80 104 111T223 137q55-2 129 51H0ZM1440 111q-57-26-108 7t-90 29q-53-12-148 43h346Z"/>
+  <path fill="#60b2b4" d="M0 122q68-12 150 38t107 46H0Zm1440 13q-32 0-77 25t-97 34h174Z"/>
+  <path fill="#7bd4ce" d="M0 174Q161 156 362 178T754 173Q926 157 1155 174T1440 166V360H0Z"/>
+  <!-- Mainsail and jib -->
+  <g transform="translate(874 21)">
+    <path stroke="#104858" stroke-width="4" d="M0 0v171"/>
+    <path fill="#fb714b" d="M-5 8Q-70 104-105 131L-5 142Z"/>
+    <path fill="#fffdf1" d="M5 32q13 46 86 118L5 141Z"/>
+    <path fill="#104858" d="M-107 151q92 9 213 5l-20 27h-170Z"/>
+    <path fill="#fb714b" d="M0 0h40L0 11Z"/>
+  </g>
+  <g fill="none" stroke="#226776" stroke-width="4" stroke-linecap="round">
+    <path d="M424 97q18 1 26 15 6-17 23-20m-97 45q11-3 21 5 2-11 15-15m81 11q9 0 15 7 4-10 13-12"/>
+  </g>
+  <!-- Breaking lines along each wave -->
+  <path fill="#2da8ad" d="M0 205Q168 169 394 208T797 203Q1024 175 1211 214T1440 207V360H0Z"/>
+  <path fill="#168495" d="M0 217q149 67 377 21T794 237Q1008 271 1238 221T1440 226V360H0Z"/>
+  <path stroke="#a8f2e8" stroke-width="3" stroke-linecap="round" fill="none" d="M250 187h90m26 5h19m325 22h90m54-4h61m-99 12h41m242-21h83m-42 10h75M93 261h54m19 4h30"/>
+  <path fill="#0c6076" d="M0 253Q194 232 398 278T842 269Q1076 226 1273 269T1440 271V360H0Z"/>
+  <path fill="#093f50" d="M0 271q167 64 394 33t388 6q238 29 457-16 126-26 201-10v76H0Z"/>
+</svg>

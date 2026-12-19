@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 640" preserveAspectRatio="xMinYMin slice">
+  <defs>
+    <path id="petal" d="M0 0C-29-12-57-109 0-108S29-11 0 0Z"/>
+    <g id="daisy">
+      <use href="#petal"/><use href="#petal" transform="rotate(45)"/>
+      <use href="#petal" transform="rotate(90)"/><use href="#petal" transform="rotate(135)"/>
+      <use href="#petal" transform="rotate(180)"/><use href="#petal" transform="rotate(225)"/>
+      <use href="#petal" transform="rotate(270)"/><use href="#petal" transform="rotate(315)"/>
+      <circle r="28" fill="#60173c"/><circle r="14" fill="#ffbb40"/>
+    </g>
+    <path id="leaf" d="M0 0Q-3-87 95-86Q75 1 0 0Z"/>
+  </defs>
+  <g fill="#3b6951">
+    <use href="#leaf" transform="translate(52 133) rotate(24) scale(1.24)"/>
+    <use href="#leaf" transform="translate(145 61) rotate(-4)"/>
+    <use href="#leaf" transform="translate(-12 390) rotate(-14) scale(.92)"/>
+    <use href="#leaf" transform="translate(20 411) rotate(41) scale(.78)"/>
+    <use href="#leaf" transform="translate(-11 578) rotate(-8) scale(.83)"/>
+    <path d="M8 435q43-35 93-28-86 13-108 60zm8 175Q1 481-8 448q61 20 24 162Z"/>
+  </g>
+  <use href="#daisy" fill="#ff635d" transform="translate(42 52) rotate(14) scale(1.18)"/>
+  <use href="#daisy" fill="#d12966" transform="translate(20 231) rotate(20) scale(.85)"/>
+  <use href="#daisy" fill="#9771ce" transform="translate(15 475) rotate(-9) scale(.5)"/>
+  <use href="#daisy" fill="#ff8e41" transform="translate(7 659) rotate(20) scale(.91)"/>
+  <path fill="#a83663" d="M174 93q-5 23-25 24 24 4 25 26 3-23 26-26-21-1-26-24M107 286q-1 17-16 19 14 1 16 17 2-16 17-17-17-4-17-19"/>
+  <g fill="#e94e78"><circle cx="121" cy="191" r="7"/><circle cx="159" cy="169" r="4"/><circle cx="111" cy="542" r="6"/></g>
+</svg>

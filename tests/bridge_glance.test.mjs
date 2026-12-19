@@ -20,10 +20,43 @@ function glance(time, balance, forecast, index = 0) {
 }
 
 test("each layout has just the balance, Houston clock and calendar, and current conditions", () => {
-    assert.deepEqual(glanceViews, ["Nightstand", "Paper", "Skyline", "Statement"]);
+    assert.deepEqual(glanceViews, [
+        "Nightstand", "Paper", "Skyline", "Statement",
+        "Bare", "Volt", "Tide", "Orbit", "Cobalt", "Blocks", "Arcade", "Bloom",
+    ]);
     for (const index of glanceViews.keys()) {
         const text = glance(now, reading, weather, index);
         assert.equal(text, "Houston 23:59 Monday December 31, 2029 Balance $1,234.56K 58°F Rain High 70° Low 46°");
+    }
+});
+
+test("each bookmark has a matching layout and preserves notices for older readings", () => {
+    for (const [index, view] of glanceViews.entries()) {
+        const screen = {};
+        renderGlance(screen, index, now, {...reading, asOf: "2029-12-28"}, {...weather, stale: true});
+        assert.ok(screen.innerHTML.includes(`class="glance glance-${view.toLowerCase()}"`));
+        assert.match(screen.innerHTML, /class="glance-label">Balance · Dec 28/);
+        assert.match(screen.innerHTML, /As of 23:50/);
+    }
+});
+
+test("Orbit places the planets at the Houston hour and minute, including half hours", () => {
+    const screen = {};
+    const index = glanceViews.indexOf("Orbit");
+    renderGlance(screen, index, new Date("2030-01-01T03:30:00Z"));
+    assert.match(screen.innerHTML, /datetime="21:30"/);
+    assert.match(screen.innerHTML, /<g transform="rotate\(285\)">/);
+    assert.match(screen.innerHTML, /<g transform="rotate\(180\)">/);
+});
+
+test("Arcade keeps the leading zero and lights the correct number of bars for each digit", () => {
+    const screen = {};
+    const index = glanceViews.indexOf("Arcade");
+    const counts = [6, 2, 5, 5, 4, 5, 6, 3, 7, 6];
+    for (let minute = 0; minute < 10; minute++) {
+        renderGlance(screen, index, new Date(Date.UTC(2030, 0, 1, 6, minute)));
+        assert.ok(screen.innerHTML.includes(`<span>00:0${minute}</span>`));
+        assert.equal(screen.innerHTML.match(/opacity="1"/g).length, 3 * counts[0] + counts[minute]);
     }
 });
 

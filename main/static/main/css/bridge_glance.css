@@ -218,3 +218,370 @@ main:has(.glance-paper) + nav button::after { color: #553c2a; filter: none; }
         grid-template: "date" 14em "city" 6em "clock" 20em "balance" 23em "weather" 20em / 50em;
     }
 }
+
+/* Text-only faces retain the location and currency label for screen readers.
+   Stale and unavailable balances always keep their visible labels. */
+:is(.glance-bare, .glance-cobalt) :is(.glance-city, .glance-current),
+.glance-arcade .glance-time span {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+:is(.glance-bare, .glance-cobalt, .glance-volt, .glance-arcade) .glance-reading svg {
+    display: none;
+}
+:is(.glance-bare, .glance-arcade, .glance-bloom) .glance-date span { display: inline; }
+:is(.glance-bare, .glance-arcade, .glance-bloom) .glance-date span:first-child {
+    font-size: 1em;
+}
+:is(.glance-bare, .glance-arcade, .glance-bloom) .glance-date span:first-child::after { content: ","; }
+:is(.glance-bare, .glance-arcade, .glance-bloom) .glance-weather {
+    flex-direction: row;
+    gap: .65em;
+}
+:is(.glance-bare, .glance-arcade, .glance-bloom) .glance-details {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: .25em .7em;
+}
+:is(.glance-bare, .glance-arcade, .glance-bloom) .glance-range { margin: 0; }
+.glance .glance-stale { flex-basis: 100%; }
+main:has(.glance-blocks, .glance-bloom) + nav button::after,
+main:has(.glance-volt) + nav #right::after,
+main:has(.glance-tide) + nav #up::after { color: #162030; filter: none; }
+
+/* Bare */
+.glance-bare {
+    --ink: #fff;
+    --soft: #ddd;
+    --highlight: #fff;
+    background: #000;
+    grid-template: "clock" 23em "date" 7em "balance" 9em "weather" 7em / 75em;
+    justify-items: start;
+    font-weight: 350;
+}
+.glance-bare .glance-time { font-size: 20em; font-weight: 230; margin-left: -.055em; }
+.glance-bare .glance-date { font-size: 4.1em; }
+.glance-bare .glance-balance { text-align: left; display: flex; align-items: center; gap: 1.6em; }
+.glance-bare .glance-amount { margin: 0; font-size: 5.5em; font-weight: 400; }
+.glance-bare .glance-weather { font-size: 3.2em; }
+.glance-bare .glance-reading span { font-size: 1.3em; }
+.glance-bare .glance-reading small { font-size: .8em; vertical-align: .12em; }
+.glance-bare .glance-details { font-weight: 350; }
+
+/* Volt */
+.glance-volt {
+    --ink: #f9f9fa;
+    --highlight: #d2ff27;
+    --soft: var(--ink);
+    background: linear-gradient(107deg, #101112 52%, var(--highlight) 52.1%);
+    grid-template:
+        "city weather" 7em
+        "clock weather" 14em
+        "clock balance" 4em
+        "date balance" 14em / 45em 34em;
+    column-gap: 10em;
+}
+.glance-volt .glance-city, .glance-volt .glance-time, .glance-volt .glance-date { justify-self: start; }
+.glance-volt .glance-city { font-weight: 850; font-style: italic; }
+.glance-volt .glance-city::before {
+    display: inline-block;
+    content: "";
+    width: 2.1em;
+    height: .85em;
+    margin-right: .6em;
+    transform: skew(-17deg);
+    background: repeating-linear-gradient(90deg, currentColor 0 .49em, transparent .49em .75em);
+}
+.glance-volt .glance-time {
+    font-weight: 950;
+    font-size: 16em;
+    letter-spacing: -.04em;
+    transform: skew(-9deg) scaleX(.91);
+    transform-origin: left;
+}
+.glance-volt .glance-date { font-size: 2.7em; }
+.glance-volt .glance-date span:first-child {
+    font-weight: 900;
+    font-style: italic;
+    font-size: 1.49em;
+    text-transform: uppercase;
+    letter-spacing: -.045em;
+}
+.glance-volt .glance-weather, .glance-volt .glance-balance {
+    --soft: #101112;
+    --ink: #101112;
+    --highlight: #101112;
+    color: var(--ink);
+    text-align: right;
+    justify-self: end;
+}
+.glance-volt .glance-weather { flex-direction: column; gap: .15em; align-items: end; }
+.glance-volt .glance-reading span { font-weight: 900; font-size: 3.5em; letter-spacing: -.03em; }
+.glance-volt .glance-details { font-weight: 700; }
+.glance-volt .glance-balance { width: 92%; border-top: .5em solid; padding-top: 2.6em; }
+.glance-volt .glance-label { font-weight: 850; }
+.glance-volt .glance-amount { font-size: min(7em, 52em / (var(--length) + 1)); font-weight: 900; letter-spacing: -.025em; }
+
+/* Tide */
+.glance-tide {
+    --ink: #093f50;
+    --soft: #216375;
+    --highlight: var(--ink);
+    background: url("../bridge_tide.svg") center 54% / 100% 40% no-repeat,
+        linear-gradient(#c3edf0, #fff1d2 54%, #093f50 54%);
+    grid-template:
+        "city date" 5%
+        "clock date" 24%
+        ". ." 39%
+        "weather balance" 23% / 46em 40em;
+}
+.glance-tide .glance-city { align-self: end; }
+.glance-tide .glance-time { font-size: 13.2em; font-weight: 500; }
+.glance-tide .glance-date { text-align: center; font-size: 2.9em; }
+.glance-tide .glance-date span:first-child { font: italic 2.15em/1.1 Georgia, serif; letter-spacing: -.055em; }
+.glance-tide .glance-balance, .glance-tide .glance-weather {
+    --soft: #a8e3df;
+    --ink: #fffaf2;
+    --highlight: var(--ink);
+    color: var(--ink);
+}
+.glance-tide .glance-weather { font-size: 2.5em; }
+.glance-tide .glance-amount { font-size: min(6.5em, 65em / (var(--length) + 1)); }
+
+/* Orbit */
+.glance-orbit {
+    --highlight: #ffb28a;
+    --soft: #c7c3eb;
+    grid-template: "clock date" 15em "clock balance" 14em "clock weather" 16em / 49em 39em;
+    column-gap: 2em;
+    background:
+        radial-gradient(circle at 30% 50%, #44286588, transparent 42%),
+        radial-gradient(ellipse at 70% 130%, #28235e, transparent 70%), #0e0b24;
+}
+.glance-orbit .glance-time {
+    position: relative;
+    font-size: 8.8em;
+    font-weight: 350;
+    letter-spacing: -.06em;
+}
+.glance-orbit .glance-time svg {
+    position: absolute;
+    width: 5.6em;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+}
+.glance-orbit .glance-city { grid-area: clock; translate: 0 3.95em; color: #94def4; font-size: 1.65em; }
+.glance-orbit .glance-date { text-align: center; font-size: 2.9em; }
+.glance-orbit .glance-date span:first-child { font-size: 1.86em; font-weight: 540; letter-spacing: -.05em; }
+.glance-orbit .glance-amount { font-size: min(7.5em, 64em / (var(--length) + 1)); font-weight: 380; }
+.glance-orbit .glance-weather { flex-direction: column; gap: .28em; text-align: center; font-size: 2.4em; }
+.glance-orbit .glance-reading .weather-art { width: 2.85em; }
+
+/* Cobalt */
+.glance-cobalt {
+    --ink: white;
+    --soft: var(--ink);
+    --highlight: var(--ink);
+    background: #173be0;
+    grid-template:
+        "date date date" 29em
+        "clock weather balance" 15em / 24em 30em 31em;
+    text-align: center;
+}
+.glance-cobalt .glance-date { font-size: 4.2em; }
+.glance-cobalt .glance-date span:first-child {
+    font-size: 3.25em;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -.025em;
+}
+.glance-cobalt .glance-date span + span { margin-top: .58em; font-weight: 350; }
+.glance-cobalt .glance-weather { flex-direction: column; font-size: 2.35em; gap: .22em; }
+.glance-cobalt .glance-time { font-size: 7.7em; font-weight: 500; }
+.glance-cobalt .glance-amount { font-size: min(6.6em, 51em / (var(--length) + 1)); margin-top: 0; }
+.glance-cobalt .glance-balance .glance-label { margin-bottom: .6em; font-size: 1.4em; }
+
+/* Blocks */
+.glance-blocks {
+    --ink: #181420;
+    --soft: var(--ink);
+    --highlight: var(--ink);
+    background: conic-gradient(#ffbd44 25%, #a7e7c5 0 50%, #c8b8fc 0 75%, #ff866a 0);
+    grid-template:
+        "date city" 17%
+        "date clock" 33%
+        "balance weather" 50% / 50% 50%;
+    text-align: center;
+    letter-spacing: -.02em;
+}
+.glance-blocks .glance-city { align-self: end; }
+.glance-blocks .glance-time { font-size: 14.5em; font-weight: 800; align-self: start; letter-spacing: -.03em; }
+.glance-blocks .glance-date { font-size: 3.25em; font-weight: 500; }
+.glance-blocks .glance-date span:first-child {
+    font-size: 2.12em;
+    font-weight: 800;
+    letter-spacing: -.025em;
+}
+.glance-blocks .glance-amount { font-size: min(8.8em, 72em / (var(--length) + 1)); font-weight: 750; letter-spacing: -.025em; }
+.glance-blocks .glance-label { font-weight: 750; }
+.glance-blocks .glance-weather { flex-direction: column; gap: .38em; font-size: 2.8em; }
+.glance-blocks .glance-reading span { font-size: 3em; font-weight: 780; }
+.glance-blocks .glance-reading .weather-art { width: 3.9em; filter: brightness(0); }
+.glance-blocks .glance-details { font-weight: 650; }
+
+/* Arcade */
+.glance-arcade {
+    --ink: #ffc45f;
+    --soft: #ff9951;
+    --highlight: #ffad37;
+    background: radial-gradient(#ffa5300e 24%, transparent 27%) 0 0 / .52em .52em, #150e0a;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    text-transform: uppercase;
+    grid-template:
+        "city date" 8em
+        "clock clock" 29em
+        "balance weather" 12em / 32em 53em;
+}
+.glance-arcade .glance-label { letter-spacing: .1em; font-size: 1.72em; }
+.glance-arcade .glance-city { justify-self: start; font-size: 2.7em; }
+.glance-arcade .glance-date { justify-self: end; font-size: 2.22em; letter-spacing: 0; }
+.glance-arcade .glance-time {
+    position: relative;
+    font-size: 1em;
+    padding: 0;
+    width: 100%;
+    display: grid;
+    justify-items: center;
+    border-block: .14em solid #87441c;
+    padding-block: 2em;
+}
+.glance-arcade .glance-time svg {
+    display: block;
+    width: 65em;
+    transform: skewX(-5deg);
+    color: #ff9d26;
+    filter: drop-shadow(0 0 .53em #f965006e);
+}
+.glance-arcade .glance-balance { text-align: left; }
+.glance-arcade .glance-amount { font-size: min(5.1em, 48em / (var(--length) + 1)); font-weight: 600; }
+.glance-arcade .glance-weather { justify-self: end; font-size: 2em; gap: 1em; }
+.glance-arcade .glance-details { display: block; font-weight: 600; }
+.glance-arcade .glance-range { margin-top: .5em; font-size: .94em; }
+.glance-arcade .glance-reading span { font-weight: 600; }
+
+/* Bloom */
+.glance-bloom {
+    --ink: #521939;
+    --soft: #873054;
+    --highlight: #aa2450;
+    position: relative;
+    background: #ffe3e9;
+    grid-template: "city" 4em "clock" 17em "date" 6em "weather" 10em "balance" 11em / 62em;
+    text-align: center;
+}
+.glance-bloom .glance-time { font: 15em/1 Georgia, serif; letter-spacing: -.065em; margin-top: -.1em; }
+.glance-bloom .glance-date { font: italic 3.8em/1.15 Georgia, serif; }
+.glance-bloom .glance-date span + span { color: inherit; }
+.glance-bloom .glance-weather { font-size: 2.4em; }
+.glance-bloom .glance-reading .weather-art { width: 2.35em; }
+.glance-bloom .glance-reading span { font-size: 1.42em; font-weight: 600; }
+.glance-bloom .glance-amount { font: min(6.3em, 90em / (var(--length) + 1)) / 1.1 Georgia, serif; }
+.glance-bloom::before, .glance-bloom::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: min(23vw, 25em);
+    background: url("../bridge_bloom.svg") left top / 100% 100% no-repeat;
+}
+.glance-bloom::after { inset: 0 0 0 auto; rotate: 180deg; }
+
+@media (max-aspect-ratio: 11/10) {
+    .glance-bare {
+        grid-template: "clock" 21em "date" 16em "balance" 14em "weather" 15em / 48em;
+        text-align: left;
+    }
+    .glance-bare .glance-time, .glance-bare .glance-date { justify-self: start; }
+    .glance-bare .glance-time { font-size: 16.5em; }
+    .glance-bare .glance-date span { display: block; font-size: 1em; }
+    .glance-bare .glance-date span:first-child { font-size: 1.55em; }
+    .glance-bare .glance-date span:first-child::after { content: none; }
+    .glance-bare .glance-balance { display: block; }
+    .glance-bare .glance-amount { font-size: min(7.7em, 76em / (var(--length) + 1)); }
+    .glance-bare .glance-weather { font-size: 3.15em; gap: 1em; }
+    .glance-bare .glance-reading span { font-size: 1.7em; }
+    .glance-bare .glance-details { display: block; }
+    .glance-bare .glance-range { margin-top: .38em; }
+
+    .glance-volt {
+        background: linear-gradient(173deg, #101112 48%, var(--highlight) 48.1%);
+        grid-template: "city" 6em "clock" 20em "date" 13em "." 9em "weather" 17em "balance" 17em / 46em;
+        column-gap: 0;
+    }
+    .glance-volt .glance-date { text-align: left; }
+    .glance-volt .glance-weather { flex-direction: row; align-items: center; gap: .9em; }
+    .glance-volt .glance-reading span { font-size: 2.5em; }
+    .glance-volt .glance-balance { width: 100%; }
+    .glance-volt .glance-amount { font-size: min(9em, 70em / (var(--length) + 1)); }
+    main:has(.glance-volt) + nav #down::after { color: #162030; filter: none; }
+
+    .glance-tide {
+        background-size: max(100%, 93dvh) 27%, cover;
+        background-position: center 53%, center;
+        grid-template: "city" 5% "clock" 17% "date" 11% "." 26% "weather" 17% "balance" 15% / 49em;
+    }
+    .glance-tide .glance-time { font-size: 15em; }
+    .glance-tide .glance-date span:first-child { font-size: 1.83em; }
+    .glance-tide .glance-weather { flex-direction: row; text-align: left; font-size: 2.4em; }
+
+    .glance-orbit {
+        grid-template: "clock" 46em "date" 13em "balance" 14em "weather" 14em / 49em;
+        column-gap: 0;
+    }
+    .glance-orbit .glance-time { font-size: 7.8em; }
+    .glance-orbit .glance-weather { flex-direction: row; text-align: left; gap: 1em; }
+
+    .glance-cobalt { grid-template: "date" 24em "clock" 20em "balance" 17em "weather" 22em / 48em; }
+    .glance-cobalt .glance-date span:first-child { font-size: 1.85em; }
+    .glance-cobalt .glance-date span + span { font-size: .88em; }
+    .glance-cobalt .glance-time { font-size: 15em; }
+
+    .glance-blocks {
+        background: linear-gradient(#ffbd44 25%, #ff866a 25% 50%, #a7e7c5 50% 75%, #c8b8fc 75%);
+        grid-template: "city" 7% "clock" 18% "date" 25% "weather" 25% "balance" 25% / 49em;
+    }
+    .glance-blocks .glance-weather { gap: .25em; }
+    .glance-blocks .glance-reading span { font-size: 2.55em; }
+
+    .glance-arcade {
+        grid-template: "city" 8em "date" 13em "clock" 26em "balance" 16em "weather" 14em / 48em;
+    }
+    .glance-arcade .glance-city, .glance-arcade .glance-date { justify-self: center; font-size: 2.5em; }
+    .glance-arcade .glance-date span { display: block; }
+    .glance-arcade .glance-date span:first-child::after { content: none; }
+    .glance-arcade .glance-time { padding-block: 3em; }
+    .glance-arcade .glance-time svg { width: 45em; }
+    .glance-arcade .glance-balance { text-align: center; }
+    .glance-arcade .glance-amount { font-size: min(7em, 70em / (var(--length) + 1)); }
+    .glance-arcade .glance-weather { justify-self: center; text-align: left; font-size: 2.35em; }
+
+    .glance-bloom { grid-template: "city" 5em "clock" 16em "date" 14em "weather" 14em "balance" 14em / 46em; }
+    .glance-bloom::before, .glance-bloom::after {
+        transform-origin: top left;
+        width: 16em;
+        height: 100vw;
+    }
+    .glance-bloom::before { inset: 0 auto auto 100%; rotate: 90deg; }
+    .glance-bloom::after { inset: 100% auto auto 0; rotate: -90deg; }
+    .glance-bloom .glance-time { font-size: 14.6em; }
+    .glance-bloom .glance-date span { display: block; }
+    .glance-bloom .glance-date span:first-child { font-size: 1.52em; }
+    .glance-bloom .glance-date span:first-child::after { content: none; }
+    .glance-bloom .glance-details { display: block; text-align: left; }
+    .glance-bloom .glance-reading span { font-size: 1.85em; }
+    .glance-bloom .glance-amount { font-size: min(7.5em, 69em / (var(--length) + 1)); }
+}
