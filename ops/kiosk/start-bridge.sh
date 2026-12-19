@@ -24,6 +24,6 @@ done
 
 # Isolate the kiosk from normal Chromium windows and persist device pairing.
 echo "Opening Bridge Enhanced in Chromium."
-exec chromium --ozone-platform=wayland --kiosk --no-first-run \
-    --no-default-browser-check --hide-crash-restore-bubble --disable-background-mode \
-    --user-data-dir="$profile" "$url"
+exec chromium --ozone-platform=wayland --kiosk --class=antibes-kiosk \
+    --no-first-run --no-default-browser-check --hide-crash-restore-bubble \
+    --disable-background-mode --user-data-dir="$profile" "$url"
