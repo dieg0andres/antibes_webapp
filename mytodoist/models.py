@@ -56,3 +56,6 @@ class Task(models.Model):
     priority = models.PositiveSmallIntegerField(choices=PRIORITIES, default=4)
     completed = models.BooleanField(default=False)
     revision = models.PositiveIntegerField(default=1)
+
+    def __str__(self):
+        return self.title

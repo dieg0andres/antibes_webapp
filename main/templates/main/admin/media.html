@@ -1,0 +1,49 @@
+{% extends "main/admin/inspect.html" %}
+
+{% block summary %}
+    <nav class="media-tabs" aria-label="Media collections">
+        {% for key, name in collections.items %}
+            <a href="{% url 'admin:media_collection' key %}"{% if key == collection %} aria-current="page"{% endif %}>{{ name }}</a>
+        {% endfor %}
+    </nav>
+{% endblock %}
+
+{% block inspection %}
+    {% if unavailable %}
+        <p class="inspector-empty">The {{ title }} folder is unavailable.</p>
+    {% else %}
+        <div class="inspector-bar">
+            <form method="get" role="search">
+                <input type="search" name="q" value="{{ query }}" aria-label="Search filenames" placeholder="Search filenames">
+                <button type="submit">Search</button>
+                {% if query %}<a href="{% url 'admin:media_collection' collection %}">Clear</a>{% endif %}
+            </form>
+            <span>{{ page.paginator.count }} file{{ page.paginator.count|pluralize }} · {{ total_size|filesizeformat }}</span>
+        </div>
+        {% if collection == 'photos' %}
+            <p class="inspector-note">Open a photo for a larger preview. Originals and embedded metadata stay on the server.</p>
+        {% endif %}
+        <div class="media-grid">
+            {% for item in page %}
+                <a class="media-item" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">
+                    <div class="media-cover">
+                        {% if item.preview %}
+                            <img loading="lazy" decoding="async" src="{{ item.preview }}?small=1" alt="">
+                        {% endif %}
+                        {% if collection == 'videos' %}
+                            <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                        {% endif %}
+                    </div>
+                    <div class="media-description">
+                        <strong>{{ item.name }}</strong>
+                        <span>{{ item.size|filesizeformat }} · Modified {{ item.modified|date:"M j, Y" }}</span>
+                    </div>
+                </a>
+            {% empty %}
+                <p class="inspector-empty">
+                    {% if query %}No matching files.{% else %}This collection is empty.{% endif %}
+                </p>
+            {% endfor %}
+        </div>
+    {% endif %}
+{% endblock %}

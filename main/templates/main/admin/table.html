@@ -1,0 +1,54 @@
+{% extends "main/admin/inspect.html" %}
+
+{% block summary %}
+    <a href="{% url 'admin:database' %}">All tables</a>
+    <strong>{{ table }}</strong>
+    {% if page != None %}<span>{{ page.paginator.count }} record{{ page.paginator.count|pluralize }}</span>{% endif %}
+{% endblock %}
+
+{% block inspection %}
+    <details{% if not page %} open{% endif %}>
+        <summary>Table structure · {{ schema|length }} column{{ schema|length|pluralize }}</summary>
+        <div class="inspector-scroll">
+            <table aria-label="Table structure">
+                <thead>
+                    <tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">Preview</th></tr>
+                </thead>
+                <tbody>
+                    {% for name, type, primary in schema %}
+                        <tr>
+                            <th scope="row">{{ name }}{% if primary %} · Primary key{% endif %}</th>
+                            <td>{{ type }}</td>
+                            <td>{% if name in columns %}Shown{% else %}Hidden{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+    {% if page != None %}
+        {% if columns|length < schema|length %}
+            <p class="inspector-note">Some columns are hidden. Open the table structure to see which ones.</p>
+        {% endif %}
+        <div class="inspector-scroll" tabindex="0" role="region" aria-label="Record preview">
+            <table class="inspector-records" aria-label="Records">
+                <thead>
+                    <tr>{% for field in columns %}<th scope="col">{{ field }}</th>{% endfor %}</tr>
+                </thead>
+                <tbody>
+                    {% for row in page %}
+                        <tr>
+                            {% for value in row %}
+                                <td>{{ value|default_if_none:"—"|truncatechars:200 }}</td>
+                            {% endfor %}
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="{{ columns|length }}">This table is empty.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="inspector-note">Only the structure is available for this table.</p>
+    {% endif %}
+{% endblock %}

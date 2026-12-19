@@ -12,6 +12,9 @@ class Machine(models.Model):
     last_seen = models.DateTimeField(null=True)
     latest_at = models.DateTimeField(null=True)
 
+    def __str__(self):
+        return self.key
+
 
 class Sample(models.Model):
     machine = models.ForeignKey(Machine, on_delete=models.CASCADE)
@@ -31,3 +34,6 @@ class Sample(models.Model):
             models.UniqueConstraint(fields=["machine", "minute"], name="fleet_minute")
         ]
         indexes = [models.Index(fields=["minute"], name="fleet_history")]
+
+    def __str__(self):
+        return f"{self.machine_id} · {self.minute:%Y-%m-%d %H:%M %Z}"

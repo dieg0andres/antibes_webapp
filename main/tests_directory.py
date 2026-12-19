@@ -148,6 +148,10 @@ class DirectoryTests(SimpleTestCase):
         self.assertNotContains(response, 'href="/admin/logout/"')
         self.assertNotContains(response, 'href="/admin/autocomplete/"')
         self.assertNotContains(response, 'href="/admin/search/"')
+        self.assertNotContains(response, 'href="/admin/fleet/machine/add/"')
+        self.assertNotContains(response, 'href="/admin/fleet/sample/add/"')
+        self.assertContains(response, 'href="/admin/database/"')
+        self.assertContains(response, 'href="/admin/media/"')
 
     @override_settings(ROOT_URLCONF=__name__)
     def test_new_nested_routes_appear_without_directory_metadata(self):
