@@ -44,14 +44,14 @@ git status --short --branch
 git remote get-url github
 git ls-files --error-unmatch requirements.txt fleet_agent/requirements.txt
 git rev-parse HEAD
-source .venv/bin/activate
-unset SQLITE_PATH
-python manage.py makemigrations --check --dry-run
-python manage.py test
 ```
 
-Use the integration test results if already run on this commit. Run the
-applicable Node and kiosk tests described in [recovery](../../../docs/recovery.md).
+Require a passing [`./tools/check`](../../../tools/check) on the exact release
+commit before publishing. Reuse a successful integration run for that same
+commit. Otherwise run `./tools/check` now. If the commit changes, verify the
+new commit again. See [validation](../../../docs/recovery.md#validation) for
+individual checks.
+
 Record the verified commit. Both machines must be on clean `master` with
 the `github` remote pointing to `dieg0andres/antibes_webapp` over HTTPS or
 SSH. Inspect staged, unstaged and untracked files. Stop on a mismatch,

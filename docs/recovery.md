@@ -111,14 +111,32 @@ the unit directory, reload systemd and verify the effective `Restart` setting.
 
 ## Validation
 
-In the Mac development checkout run the following with test fixtures only.
+Run the full checks from the Mac checkout using test fixtures only.
+
+```bash
+./tools/check
+```
+
+The command activates the checkout's Python environment, clears inherited
+`SQLITE_PATH` and stops on the first failing step. It checks the web verification
+script's syntax locally without contacting P1.
+
+JavaScript suites belong directly in `tests/` with names such as
+`tests/bridge_remote.test.mjs`. Use lowercase words and digits separated by
+single underscores. Discovery includes tracked and new non-ignored files in
+this checkout. It reports invalid paths, misplaced Node tests and an empty
+suite list before running Node.
+
+For focused troubleshooting, run the relevant commands individually.
 
 ```bash
 source .venv/bin/activate
 unset SQLITE_PATH
+python tools/check_js_tests.py --run
+python manage.py check
+python manage.py makemigrations --check --dry-run
 python manage.py test
 python -m unittest discover -s tests -p test_kiosk.py
-node --experimental-default-type=module --test tests/*.test.mjs
 bash -n ops/verify-webapp
 ```
 

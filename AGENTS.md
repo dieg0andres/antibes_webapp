@@ -5,6 +5,11 @@
 - Develop and test the Django application on the MacBook Pro. Never edit application source code directly on the production Raspberry Pi.
 - From the repository root, run `source .venv/bin/activate` before running Django commands.
 - Run the tests relevant to your changes locally before deployment.
+- Put JavaScript suites directly in `tests/` as `<feature_name>.test.mjs`, for
+  example `tests/bridge_remote.test.mjs`. Use lowercase letters and digits with
+  single underscores between words. Run `python tools/check_js_tests.py` to
+  validate names or add `--run` to run all JavaScript suites. New suites are
+  discovered automatically.
 
 ## Parallel development
 
@@ -36,11 +41,12 @@ checkout. Leave all other tasks in their own worktrees.
 - Review the approved branch and check for conflicts before merging. For example,
   `git merge-tree --write-tree master codex/bridge-weather` checks the merge
   without changing the checkout. Show conflicting edits before resolving them.
-- Merge only the approved task. On the merged commit, activate the environment,
-  unset `SQLITE_PATH`, and run `python manage.py makemigrations --check --dry-run`
-  and `python manage.py test`. Resolve missing or conflicting migrations on the
-  Mac before release. For slideshow changes also run
-  `node --experimental-default-type=module --test tests/bridge_slideshow.test.mjs`.
+- Merge only the approved task. Run [`./tools/check`](tools/check) on the
+  merged commit and record the passing commit hash. It activates `.venv`,
+  clears inherited `SQLITE_PATH`, validates and runs every JavaScript suite,
+  checks Django and migrations, runs the Django and offline kiosk tests, and
+  checks the syntax of `ops/verify-webapp`. Resolve failures on the Mac and
+  rerun the checks before cleanup or release.
 - After verifying the merge, remove the finished worktree with `git worktree remove`
   and its merged branch with `git branch -d`. Preserve any needed local data first.
   Never force cleanup or force-push. Publish only on the user's explicit request.
