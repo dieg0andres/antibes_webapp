@@ -45,10 +45,18 @@ checkout. Leave all other tasks in their own worktrees.
 ## Production
 
 Raspberry Pi 5 (P1) serves [app.antibesln.com](https://app.antibesln.com/).
-Gunicorn runs inside the `webapp` tmux session.
+Systemd owns Gunicorn through [antibes-webapp.service](ops/systemd/antibes-webapp.service).
+Use the installed unit and `gunicorn_conf.py`. Never start a second copy in a
+shell or tmux. Nginx and the Fleet collector are separate services.
+See [production recovery](docs/recovery.md), [display startup](docs/kiosk.md),
+[Mac mini and Cloudflare](docs/macmini-recovery.md) and [Fleet services](docs/fleet.md).
+The Mac's development tmux sessions remain independent.
 
 For a release, push `master` from the MacBook Pro to GitHub, then pull the same
 commit on P1. Both checkouts use the `github` remote.
+Pulling Git changes does not install systemd units, display files or fixed SSH
+readers. Review those files and their target hosts separately for operations
+changes. Preserve private configuration, existing SSH restrictions and secrets.
 
 ## Deployment and restart
 
@@ -66,4 +74,5 @@ Follow the appropriate skill for the full procedure.
 
 After either operation, verify that Gunicorn stays running and the website
 returns the expected application content. After a deployment, also verify a
-representative CSS or JavaScript file.
+representative CSS or JavaScript file. Run `ops/verify-webapp` on P1, with
+`--assets` for deployments. A successful Nginx health check alone is insufficient.

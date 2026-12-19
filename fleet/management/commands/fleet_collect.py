@@ -16,6 +16,7 @@ from requests import RequestException
 from fleet.configuration import configuration
 from fleet.models import Sample
 from fleet.recording import HISTORY_DAYS, record
+from fleet.services import local_services, remember_services
 from fleet.sources import HomeAssistant, status, sync
 from fleet.ssh import SSHSource, online_addresses
 from fleet_agent.sampling import Sampler
@@ -72,6 +73,8 @@ class Command(BaseCommand):
                 if sampler:
                     try:
                         record(key, sampler.sample())
+                        expected = machines[key].get("services", [])
+                        remember_services(key, expected, local_services(expected), timezone.now())
                     except (OSError, ValueError, OperationalError) as exc:
                         errors.append(f"Local sample ({type(exc).__name__})")
                 for machine, future in pending.items():
@@ -79,6 +82,8 @@ class Command(BaseCommand):
                         report = future.result()
                         if report:
                             record(machine, report)
+                            remember_services(machine, machines[machine].get("services"),
+                                              report.get("services"), timezone.now())
                         elif machine not in remotes:
                             errors.append("No recent Home Assistant sensors")
                         elif not options["loop"]:

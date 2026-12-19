@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Antibes Bridge
+Comment=Start the supervised dashboard in the desktop session
+Exec=/usr/bin/systemctl --user --no-block start antibes-kiosk.service
+Terminal=false

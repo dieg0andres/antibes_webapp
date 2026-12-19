@@ -92,8 +92,8 @@ PY
    confirm it contains the desired records. Prefer recovering just the missing
    records when practical. A full restore rolls back all applications together.
 2. Get explicit approval for the recovery. For a full restore, pause the timer,
-   wait for any backup to finish, stop Gunicorn in the verified `webapp` pane,
-   stop `antibes-fleet.service` and confirm all database writers have stopped.
+   wait for any backup to finish, stop `antibes-webapp.service` and
+   `antibes-fleet.service` through systemd, then confirm all writers have stopped.
 3. Take a final manual backup if the database is readable. Preserve the original
    database and its matching `-wal` and `-shm` files together in a private
    recovery directory. Never mix old sidecars with a restored file.

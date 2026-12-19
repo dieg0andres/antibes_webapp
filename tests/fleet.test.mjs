@@ -91,3 +91,20 @@ test("monthly provider quota only appears with explicit quota data", () => {
   assert.match(trendPanel({...d,quota:{limit_gb:100,used_gb:5,as_of:"2026-12-18"}},"net",true),/Saved Dec 18/);
   assert.doesNotMatch(trendPanel({...d,quota:{limit_gb:100,used_gb:5}},"cpu",true),/Monthly allowance/);
 });
+
+test("services stay separate from connectivity, redact unknown values and appear only in Now", () => {
+  const live = {...d, name:"<screen>", services_at:1025, services:{
+    chromium:"waiting", gunicorn:"running", nginx:"stopped", collector:"<script>", secret:"value",
+  }};
+  const page = {...data, machines:[live]};
+  for (const markup of [grid(page,false), details(page,live,false,"cpu",false)]) {
+    assert.match(markup, /1 of 4 running/);
+    assert.match(markup, /Waiting for Bridge/);
+    assert.match(markup, /Stopped/);
+    assert.match(markup, /Unknown/);
+    assert.doesNotMatch(markup, /<screen>|<script>|secret/);
+  }
+  assert.doesNotMatch(grid(page,true), /af-services/);
+  assert.doesNotMatch(grid(data,false), /af-services/);
+  assert.match(grid({...data, machines:[{...live,online:false}]},false), /0 of 4 running/);
+});

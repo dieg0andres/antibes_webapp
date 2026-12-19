@@ -69,5 +69,12 @@ def demonstration():
             "today": rng.randrange(10**8, 10**10), "today_seconds": 7200, "week": week,
             "quota": {"limit_gb": 16000, "used_gb": 1.6} if kind == "cloud" else None,
         })
+        services = {
+            "server": {"gunicorn": "running", "nginx": "running", "collector": "running"},
+            "mini": {"cloudflared": "running"},
+            "screen": {"chromium": "waiting"}, "keyboard": {"chromium": None},
+        }.get(kind)
+        if services:
+            machines[-1].update(services=services, services_at=None if offline else stamp - 15)
     return {"machines": machines, "days": days, "as_of": stamp,
             "timezone": timezone.get_current_timezone_name(), "demo": True}
