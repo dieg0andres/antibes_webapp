@@ -1,7 +1,9 @@
-import {dateChoices, monday, offset} from "./tasks.js";
+import {dateChoices, dayInZone, monday, offset} from "./tasks.js";
+import {durationAt, reminderClock, reminderLabel, reminderValue} from "./reminders.js";
 
 const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const weekdays = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+const dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const weekdays = dayNames.map(name => name.slice(0, 3).toLowerCase());
 const monthName = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
 const monthFirst = new RegExp(`^(${monthName})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?`, "i");
 const dayFirst = new RegExp(`^(\\d{1,2})(?:st|nd|rd|th)?\\s+(${monthName})\\.?(?:,?\\s+(\\d{4}))?`, "i");
@@ -53,7 +55,7 @@ function dateAt(text, today) {
     if (value) return {field: "due", value, length: prefix.length + match[0].length};
 }
 
-const dayName = "(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)";
+const dayName = "(?:" + dayNames.join("|") + ")";
 const repeatDays = new RegExp(`^every ${dayName}(?:(?:, *(?:and )?| and )${dayName})*`, "i");
 
 function repeatAt(text) {
@@ -102,6 +104,40 @@ function timeAt(text) {
     return {field: "time", value: pad(h) + ":" + (minute || "00"), length: match[0].length};
 }
 
+function recurringReminder(text) {
+    const interval = durationAt(text.slice(6));
+    if (interval?.value.after) return {value: {interval: interval.value.after}, length: 6 + interval.length};
+    const rule = repeatAt(text);
+    const shortDay = text.match(/^every (mon|tue|wed|thu|fri|sat|sun)\b/i);
+    const prefix = rule?.length ?? shortDay?.[0].length ?? 5;
+    const start = prefix + text.slice(prefix).match(/^\s*/)[0].length;
+    const clock = start > prefix && timeAt(text.slice(start));
+    if (!clock && !rule && !shortDay) return;
+    const day = shortDay && dayNames[weekdays.indexOf(shortDay[1].toLowerCase())];
+    const every = rule?.value ?? (day ? "every " + day : "every day");
+    return {value: {every, time: clock ? clock.value : "09:00"}, length: clock ? start + clock.length : prefix};
+}
+
+// Consume the entire reminder before the ordinary date/time parser runs.
+// An unqualified time means its next occurrence in the workspace time zone.
+function reminderAt(text, today, now) {
+    if (/^every /i.test(text)) return recurringReminder(text);
+    const duration = durationAt(text);
+    if (duration) return duration;
+    if (/^later\b/i.test(text)) {
+        const hour = Number(now.slice(0, 2)) + 4;
+        return {value: {at: offset(today, Math.floor(hour / 24)) + "T" + pad(hour % 24) + ":00"}, length: 5};
+    }
+    const date = dateAt(text, today);
+    if (date && (!date.value || !endsWord(text, date.length))) return;
+    const start = date ? date.length + text.slice(date.length).match(/^\s*/)[0].length : 0;
+    const clock = timeAt(text.slice(start));
+    if (!date && !clock) return;
+    const day = date?.value ?? (clock.value > now ? today : offset(today, 1));
+    const at = day + "T" + (clock?.value ?? "09:00");
+    return {value: {at}, length: clock ? start + clock.length : date.length};
+}
+
 export const inboxProject = {id: null, name: "Inbox", icon: "inbox", color: "charcoal"};
 
 function choices(prefix, data) {
@@ -122,7 +158,7 @@ function namedAt(text, data) {
 
 // Match at word boundaries only. Email addresses, URL fragments and unknown
 // project/label names must round-trip as ordinary text.
-export function recognize(text, data, today) {
+export function recognize(text, data, today, now = reminderClock("America/Chicago")) {
     const tokens = [];
     let end = 0;
     for (const word of text.matchAll(/\S+/g)) {
@@ -130,7 +166,11 @@ export function recognize(text, data, today) {
         if (start < end) continue;
         const rest = text.slice(start);
         let match;
-        if (/^[#@]/.test(rest)) match = namedAt(rest, data);
+        if (rest.startsWith("!")) {
+            const prefix = rest.match(/^![ \t]*/)[0];
+            const reminder = reminderAt(rest.slice(prefix.length), today, now);
+            if (reminder) match = {field: "reminders", value: reminder.value, length: prefix.length + reminder.length};
+        } else if (/^[#@]/.test(rest)) match = namedAt(rest, data);
         else if (/^p[1-4]/i.test(rest)) match = {field: "priority", value: Number(rest[1]), length: 2};
         else match = repeatAt(rest) || dateAt(rest, today) || timeAt(rest);
         if (!match || !endsWord(rest, match.length)) continue;
@@ -160,7 +200,7 @@ const savedChar = "\0";
 
 export function editTitle(original) {
     let previous = original;
-    let search = original.replace(/[^\s,;.!?)]/g, savedChar);
+    let search = original.replace(/(?<!\S)!|[^\s,;.!?)]/g, savedChar);
     return {
         update(text, caret = text.length, inserted = "") {
             if (text === previous && !inserted) return search;
@@ -188,8 +228,10 @@ export function editTitle(original) {
 
 export function resolveFields(defaults, tokens, today, savedRecurrence = "") {
     const result = {...defaults, labels: new Set(defaults.labels)};
+    if (defaults.reminders) result.reminders = [...defaults.reminders];
     for (const {field, value} of tokens) {
         if (field === "labels") result.labels.add(value);
+        else if (field === "reminders") (result.reminders ??= []).push(value);
         else result[field] = value;
         if (field === "due" && !value) {
             result.time = "";
@@ -220,9 +262,38 @@ export function projectOptions(data, name) {
     return namedOptions("#", data, name, true);
 }
 
+function reminderOptions(raw, {today, now, timed}) {
+    const name = raw.trimStart().toLowerCase();
+    if (/\s$/.test(name) || name.includes(savedChar)) return [];
+    const presets = ["10m", "30m", "1h", "tomorrow", "later"];
+    if (timed) presets.unshift("0mb", "15mb", "30mb", "1hb");
+    const names = new Set([name, ...presets.filter(p => p.startsWith(name))]);
+    if (/^\d{1,3}$/.test(name)) {
+        for (const unit of ["m", "h", "am", "pm"]) names.add(name + unit);
+        if (timed) names.add(name + "mb");
+    }
+    const items = [];
+    for (const candidate of names) {
+        const parsed = reminderAt(candidate, today, now);
+        if (parsed?.length !== candidate.length) continue;
+        const label = reminderLabel(reminderValue(parsed.value, timed), today);
+        if (items.some(item => item.label === label)) continue;
+        items.push({kind: "reminder", name: candidate, label});
+    }
+    if (!name) items.splice(timed ? 4 : items.length, 0, {kind: "reminder", custom: true, label: "Pick a date and time"});
+    return items;
+}
+
 // Suggestions follow the caret, including when correcting the middle of a task.
-export function suggest(text, caret, data) {
+export function suggest(text, caret, data, schedule) {
     const before = text.slice(0, caret);
+    const bang = before.match(/(?:^|\s)!([^!#@\n]*)$/);
+    if (bang) {
+        const items = reminderOptions(bang[1], schedule ?? {
+            today: dayInZone("America/Chicago"), now: reminderClock("America/Chicago"),
+        });
+        if (items.length) return {prefix: "!", start: caret - bang[1].length - 1, items};
+    }
     const match = before.match(/(?:^|\s)([#@])([^\s#@]*(?:\s+[^#@]*)?)$/);
     if (!match || match[2].includes(savedChar)) return null;
     const [, prefix, raw] = match;

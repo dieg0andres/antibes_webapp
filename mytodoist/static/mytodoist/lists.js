@@ -1,5 +1,6 @@
 import {esc, icon, symbol, themeToggle, tool} from "./ui.js";
 import {dashboardMarkup} from "./dashboard.js";
+import {reminderSummary} from "./reminders.js";
 import {formatDay, inView, matches, monday, offset, relative, searchTasks, sortTasks} from "./tasks.js";
 
 export const fixedViews = [
@@ -173,7 +174,9 @@ function taskRow(task, {data, view, today, selection}) {
         `<a class="project-link" href="#${key(project)}"><span class="truncate">${esc(project.name)}</span>${symbol(project, 13)}</a>`;
     const repeat = task.recurrence ? `<button class="repeat-tag" data-action="schedule" ${id}
         title="Change repeat schedule">${icon("repeat", 14)}${esc(task.recurrence)}</button>` : "";
-    const metadata = date || repeat || labels.length || projectLink;
+    const reminders = !completed && task.reminders?.length ? `<button data-action="reminders" ${id}
+        title="Edit reminders">${icon("bell", 14)}${esc(reminderSummary(task.reminders, today, task.time))}</button>` : "";
+    const metadata = date || repeat || reminders || labels.length || projectLink;
     if (selection) {
         const selected = selection.has(task.id);
         return `<li><button type="button" class="task pick-task" data-action="pick-task" ${id}
@@ -191,7 +194,7 @@ function taskRow(task, {data, view, today, selection}) {
                 <span>${esc(task.title)}</span>
                 ${task.description ? `<span class="description truncate">${esc(task.description)}</span>` : ""}
             </button>
-            ${metadata ? `<div class="metadata">${date}${repeat}
+            ${metadata ? `<div class="metadata">${date}${repeat}${reminders}
                 ${labels.map(l => `<a class="tag tone ${esc(l.color)}" href="#${key(l)}">
                     ${icon("label", 13)}${esc(l.name)}</a>`).join("")}
                 ${projectLink}</div>` : ""}

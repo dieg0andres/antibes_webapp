@@ -85,6 +85,34 @@ other words set the date, time, project, label and priority.
   Changing a field manually replaces the corresponding shortcut.
   Descriptions are never parsed.
 
+## Reminders
+
+Type `!` after a space in a new or existing task name. Pick a suggestion
+with the mouse, arrow keys and Enter, or type the whole shortcut. **Pick a
+date and time** opens the custom picker. Choose **Add reminder** there, then
+save the task. Click the bell on a task to review or remove reminders.
+
+| Try | Reminder |
+| --- | --- |
+| `!30m`, `!2h30m` | Count from when you save |
+| `!3pm`, `!tomorrow`, `!Fri 9am` | Next 3 PM, tomorrow at 9 AM, or Friday at 9 AM |
+| `!later` | Four hours from now, rounded down to the hour |
+| `!0mb`, `!15mb`, `!1h before` | At the task time or 15 minutes or one hour before it |
+| `!every day 9am`, `!every Sat 3pm`, `!every 2 hours` | Repeat independently of the task schedule |
+
+Combine reminders with other shortcuts, for example
+`Call supplier tomorrow at 3pm !30mb !tomorrow 9am p1`. Times use Chicago time.
+A reminder before a timed task follows its date and repeat schedule. If you
+remove the task time, that saved reminder pauses until you set a time again.
+Adding a new `!30mb` to an untimed task counts 30 minutes from now.
+
+Keep MyTodoist open for alerts. The page checks for reminders every 30 seconds
+and when you return. Dismiss an alert to clear that occurrence. If the tab is
+closed or suspended, missed reminders appear when you return, with the latest
+occurrence for each repeating reminder. In supported desktop browsers, open
+**Reminders** and choose **Enable browser notifications** to see task titles
+while the tab is in the background. This setting applies to that browser.
+
 ## Scheduling and repeats
 
 Choose **Today**, **Tomorrow**, **This weekend**, **Next Monday**, **In one
