@@ -1,0 +1,24 @@
+#!/bin/bash
+# Run the complete integration checks from this Mac checkout.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source .venv/bin/activate
+unset SQLITE_PATH
+export PYTHONDONTWRITEBYTECODE=1
+
+printf '\nChecking JavaScript suite names and running all suites\n'
+python tools/check_js_tests.py --run
+
+printf '\nChecking Django configuration and migrations\n'
+python manage.py check
+python manage.py makemigrations --check --dry-run
+
+printf '\nRunning Django tests\n'
+python manage.py test
+
+printf '\nRunning offline kiosk tests\n'
+python -m unittest discover -s tests -p test_kiosk.py
+
+printf '\nChecking the web verification script syntax\n'
+bash -n ops/verify-webapp
+printf '\nAll integration checks passed.\n'

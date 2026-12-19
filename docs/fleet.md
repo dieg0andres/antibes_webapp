@@ -189,11 +189,13 @@ A long-lived token inherits the creating user's permissions and can last ten yea
 
 ## Verification
 
+Run [`./tools/check`](../tools/check) from the Mac checkout for the full
+integration checks. To run just the Fleet tests during development, use
+the following commands.
+
 ```sh
 source .venv/bin/activate
 unset SQLITE_PATH
-python manage.py check
-python manage.py makemigrations --check --dry-run
-python manage.py test
-node --experimental-default-type=module --test tests/*.test.mjs
+python manage.py test fleet
+node --experimental-default-type=module --test tests/fleet.test.mjs
 ```
