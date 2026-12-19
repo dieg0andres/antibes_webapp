@@ -178,6 +178,15 @@ test("Inbox, Today and Upcoming apply distinct date and project rules", () => {
         {project_id: 1, priority: 1, due: later.due, labels: [2]});
 });
 
+test("Filters & Labels lists labels A–Z regardless of case and keeps the saved filter order", () => {
+    const labels = [label, {...label, id: 3, name: "Work"}, {...label, id: 4, name: "admin"}];
+    const filters = [filter, {...filter, id: 2, name: "Anytime"}];
+    const html = pageMarkup({data: {...data, labels, filters}, today, view: view("organize")});
+    const links = [...html.matchAll(/href="#((?:filter|label)\/\d+)"/g)].map(match => match[1]);
+    assert.deepEqual(links, ["filter/1", "filter/2", "label/4", "label/2", "label/3"]);
+    assert.deepEqual(labels.map(item => item.name), ["Calls", "Work", "admin"]);
+});
+
 test("Search combines projects, labels, priority and descriptions", () => {
     const find = query => searchTasks(tasks, query, [work], [label]).map(t => t.id);
     assert.deepEqual(find("#studIo @calls p2 sample"), [5]);
