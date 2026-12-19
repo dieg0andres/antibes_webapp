@@ -12,10 +12,11 @@
       if (localStorage.getItem("mytodoist.theme") === "dark") document.documentElement.dataset.theme = "dark";
     } catch {}
   </script>
-  <link rel="stylesheet" href="{% static 'mytodoist/workspace.css' %}">
-  <link rel="stylesheet" href="{% static 'mytodoist/dashboard.css' %}">
-  <link rel="stylesheet" href="{% static 'mytodoist/phone.css' %}" media="(max-width: 600px)">
-  <script type="module" src="{% static 'mytodoist/workspace.js' %}"></script>
+  <link rel="stylesheet" href="{% static 'mytodoist/workspace.css' %}?v={{ version }}">
+  <link rel="stylesheet" href="{% static 'mytodoist/dashboard.css' %}?v={{ version }}">
+  <link rel="stylesheet" href="{% static 'mytodoist/phone.css' %}?v={{ version }}" media="(max-width: 600px)">
+  <script type="importmap">{{ import_map|safe }}</script>
+  <script type="module" src="{% static 'mytodoist/workspace.js' %}?v={{ version }}"></script>
 </head>
 <body>
   <a class="skip" href="#content">Skip to task list</a>
