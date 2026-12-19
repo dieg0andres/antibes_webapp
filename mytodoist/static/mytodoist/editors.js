@@ -1,5 +1,6 @@
-import {esc, icon, options, titleCase, tool} from "./ui.js";
+import {esc, icon, options, symbol, titleCase, tool} from "./ui.js";
 import {dateChoices} from "./tasks.js";
+import {inboxProject} from "./quick-add.js";
 
 const names = items => items.map(i => [i.id, i.name]);
 export const priorities = [1, 2, 3, 4].map(n => [n, "Priority " + n]);
@@ -26,8 +27,36 @@ function dateControls(task, today) {
     </datalist>`;
 }
 
+export function projectCaption(project = inboxProject) {
+    return `${symbol(project, 17)}<span class="truncate">${esc(project.name)}</span>${icon("down", 15)}`;
+}
+
+function projectPicker() {
+    return `<dialog id="project-picker" aria-label="Select a project">
+        <div id="project-choices">
+            <div class="query">${icon("search", 19)}
+                <input id="project-query" role="combobox" aria-autocomplete="list" aria-expanded="true"
+                    aria-controls="project-options" aria-label="Find or create a project"
+                    placeholder="Find or create a project" maxlength="80" autocomplete="off" autofocus>
+                ${tool("close-picker", "close", "Close project list")}
+            </div>
+            <div id="project-options" role="listbox" aria-label="Projects"></div>
+            <button type="button" id="new-project" class="text-action">${icon("plus")} New project</button>
+        </div>
+        <form id="project-form" hidden>
+            <div class="form-body"></div>
+            <footer><span class="spacer"></span>
+                <button type="button" class="secondary" data-action="close-picker">Cancel</button>
+                <button type="submit" class="primary">Add project</button>
+            </footer>
+        </form>
+        <div class="error" role="alert" hidden></div>
+    </dialog>`;
+}
+
 function taskEditor(task, data, today, phone) {
     const selected = data.labels.filter(l => task.labels.includes(l.id));
+    const project = data.projects.find(p => p.id === task.project_id);
     const name = phone && task.id
         ? `<textarea name="title" aria-label="Task name" placeholder="Task name" autofocus required
                 maxlength="500" rows="1">${esc(task.title)}</textarea>`
@@ -49,7 +78,12 @@ function taskEditor(task, data, today, phone) {
         <textarea name="description" aria-label="Description" placeholder="Description" maxlength="10000" rows="2">${esc(task.description)}</textarea>
         ${dateControls(task, today)}
         <div class="two">
-            <label>Project<select name="project">${options([["", "Inbox"], ...names(data.projects)], task.project_id)}</select></label>
+            <div class="task-project">
+                <input type="hidden" name="project" value="${esc(task.project_id)}">
+                <label id="project-label" for="project-button">Project</label>
+                <button type="button" id="project-button" aria-haspopup="dialog" aria-controls="project-picker"
+                    aria-labelledby="project-label project-button">${projectCaption(project)}</button>
+            </div>
             <label>Priority<select name="priority">${options(priorities, task.priority)}</select></label>
         </div>
         <details class="label-picker">
@@ -75,10 +109,9 @@ function filterFields(item, data, config) {
     <label>Contains<input name="keyword" maxlength="160" placeholder="Words in the name or description" value="${esc(item.keyword)}"></label>`;
 }
 
-function collectionEditor(item, data, config) {
+export function collectionFields(item, data, config) {
     const kind = item.kind;
-    return `<div class="dialog-heading"><h2 id="editor-title">${item.id ? "Edit" : "Add"} ${kind}</h2>${close}</div>
-        <label>Name<input name="name" maxlength="80" required autofocus value="${esc(item.name)}"></label>
+    return `<label>Name<input name="name" maxlength="80" required autofocus value="${esc(item.name)}"></label>
         ${kind === "filter" ? filterFields(item, data, config) : ""}
         <fieldset><legend>Color</legend><div class="swatches">
         ${config.colors.map(color => `<label class="tone ${color}" title="${titleCase(color)}">
@@ -107,7 +140,9 @@ export function editorMarkup(item, action, data, config, today, phone = false) {
         content = `<div class="dialog-heading"><h2 id="editor-title">Schedule task</h2>${close}</div>
             <p class="truncate">${esc(item.title)}</p>${dateControls(item, today)}`;
     } else {
-        content = kind === "task" ? taskEditor(item, data, today, phone) : collectionEditor(item, data, config);
+        content = kind === "task" ? taskEditor(item, data, today, phone) :
+            `<div class="dialog-heading"><h2 id="editor-title">${item.id ? "Edit" : "Add"} ${kind}</h2>${close}</div>
+            ${collectionFields(item, data, config)}`;
     }
     const canDelete = item.id && action === "save";
     const submit = removing ? "Delete" : item.id ? "Save" : "Add " + kind;
@@ -119,7 +154,7 @@ export function editorMarkup(item, action, data, config, today, phone = false) {
             <span class="spacer"></span><button type="button" class="secondary" data-action="cancel">Cancel</button>
             <button type="submit" class="primary ${removing ? "danger" : ""}">${submit}</button>
         </footer>
-    </form>`;
+    </form>${kind === "task" && action === "save" ? projectPicker() : ""}`;
 }
 
 export function displayMarkup(display, data, upcoming) {

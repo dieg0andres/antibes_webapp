@@ -102,9 +102,10 @@ function timeAt(text) {
     return {field: "time", value: pad(h) + ":" + (minute || "00"), length: match[0].length};
 }
 
+export const inboxProject = {id: null, name: "Inbox", icon: "inbox", color: "charcoal"};
+
 function choices(prefix, data) {
-    return prefix === "@" ? data.labels :
-        [{id: null, name: "Inbox", icon: "inbox", color: "charcoal"}, ...data.projects];
+    return prefix === "@" ? data.labels : [inboxProject, ...data.projects];
 }
 
 function namedAt(text, data) {
@@ -168,16 +169,34 @@ export function resolveFields(defaults, tokens, today) {
     return result;
 }
 
+function matching(items, term) {
+    const rank = name => name === term ? -1 : name.indexOf(term);
+    return items
+        .filter(i => i.name.toLowerCase().includes(term))
+        .sort((a, b) => rank(a.name.toLowerCase()) - rank(b.name.toLowerCase()));
+}
+
+export function projectOptions(data, name, allowCreate = true) {
+    const term = name.toLowerCase();
+    const items = matching(choices("#", data), term);
+    if (allowCreate && name && name.length <= 80 && items[0]?.name.toLowerCase() !== term) {
+        items.push({create: true, name});
+    }
+    return items;
+}
+
 // Suggestions follow the caret, including when correcting the middle of a task.
 export function suggest(text, caret, data) {
     const before = text.slice(0, caret);
     const match = before.match(/(?:^|\s)([#@])([^\s#@]*(?:\s+[^#@]*)?)$/);
     if (!match) return null;
     const [, prefix, raw] = match;
-    const term = raw.trimStart().toLowerCase();
-    const items = choices(prefix, data)
-        .filter(i => i.name.toLowerCase().includes(term))
-        .sort((a, b) => a.name.toLowerCase().indexOf(term) - b.name.toLowerCase().indexOf(term));
+    const name = raw.trimStart();
+    const term = name.toLowerCase();
+    // Offer creation for one complete word. Keep matching existing multiword
+    // names, and leave punctuation such as the comma in "#Work," in the title.
+    const canCreate = !/\s|[,;.!?)]$/.test(name) && endsWord(text, caret);
+    const items = prefix === "#" ? projectOptions(data, name, canCreate) : matching(data.labels, term);
     if (!items.length) return null;
     return {prefix, start: caret - raw.length - 1, term, items};
 }
