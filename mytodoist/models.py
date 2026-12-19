@@ -1,7 +1,13 @@
 from django.db import models
 
 
-COLORS = ("charcoal", "red", "orange", "green", "teal", "blue", "purple", "pink")
+# Todoist's color names plus the existing purple and pink, navy and brown.
+COLORS = (
+    "berry_red", "red", "salmon", "orange", "yellow", "olive_green", "lime_green", "green",
+    "mint_green", "teal", "sky_blue", "light_blue", "blue", "navy", "grape", "purple",
+    "violet", "lavender", "magenta", "pink", "brown", "taupe", "grey", "charcoal",
+)
+
 # The original eight stay first. Keep related symbols together in the picker.
 ICONS = (
     "hash", "work", "home", "book", "leaf", "heart", "plane", "star",
@@ -28,9 +34,13 @@ DATE_FILTERS = [
 ]
 
 
+def collection_color_choices():
+    return [(name, name.replace("_", " ").title()) for name in COLORS]
+
+
 class Collection(models.Model):
     name = models.CharField(max_length=80, unique=True)
-    color = models.CharField(max_length=16, choices=[(c, c.title()) for c in COLORS], default="charcoal")
+    color = models.CharField(max_length=16, choices=collection_color_choices, default="charcoal")
     favorite = models.BooleanField(default=False)
     revision = models.PositiveIntegerField(default=1)
 

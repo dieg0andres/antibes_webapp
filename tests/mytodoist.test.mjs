@@ -241,6 +241,22 @@ test("The quick palette uses the project editor choices and saves only project f
     assert.equal(projectValues({...work, favorite:false}).has("favorite"), false);
 });
 
+test("Multiword color names are readable and selected consistently in the picker and editors", () => {
+    const config = {colors:["mint_green","navy","charcoal"], icons:["work"], dates:[]};
+    const project = {...work, color:"mint_green"};
+    const editors = [project, label, filter].map(item => collectionFields({...item, color:"mint_green"}, data, config));
+    for (const html of [projectAppearance(project, config), ...editors]) {
+        assert.match(html, /class="color-name"[^>]*>Mint green</);
+        assert.match(html, /value="mint_green" aria-label="Mint green"\s+checked/);
+        assert.match(html, /title="Navy"/);
+        assert.equal((html.match(/name="color"[^>]*checked/g) || []).length, 1);
+    }
+    const blank = collectionFields({kind:"project"}, data, config);
+    assert.match(blank, /value="charcoal"[^>]*checked/);
+    assert.match(blank, /class="icons charcoal"/);
+    assert.match(projectAppearance(project, config), /class="icons mint_green"/);
+});
+
 test("Project icon search accepts names and topics and keeps the picker's order", () => {
     const keys = ["hash","work","cat","plane","luggage","school","savings","credit-card","warehouse","shield"];
     assert.deepEqual(matchingIcons(keys, "  "), keys);

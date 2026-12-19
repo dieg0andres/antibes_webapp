@@ -37,7 +37,9 @@ export function bindIconSearch(form) {
     // Scroll only the grid, leaving the dialog and the page in place.
     function showSelected() {
         const row = grid.querySelector(":checked").parentElement;
-        grid.scrollTop = row.offsetTop - (grid.clientHeight - row.offsetHeight) / 2;
+        const step = row.offsetHeight + parseFloat(getComputedStyle(grid).rowGap);
+        const center = row.offsetTop - (grid.clientHeight - row.offsetHeight) / 2;
+        grid.scrollTop = Math.round(center / step) * step;
     }
     showSelected();
 
@@ -78,11 +80,8 @@ export function projectValues({name, icon, color, favorite}) {
 
 export function bindAppearance(form, project, save) {
     const {icon, color} = form.elements;
-    const icons = form.querySelector(".icons");
-    icons.className = "icons " + color.value;
     let saving = false;
     form.onchange = async () => {
-        icons.className = "icons " + color.value;
         if (saving) return;
         saving = true;
         // A second pick can arrive before the first save returns. Keep the

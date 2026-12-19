@@ -652,6 +652,11 @@ editor.addEventListener("change", ({target}) => {
 
 document.addEventListener("change", ({target}) => {
     if (target.id === "jump") jump(target.value);
+    if (target.name === "color") {
+        target.form.querySelector(".color-name").textContent = target.getAttribute("aria-label");
+        const icons = target.form.querySelector(".icons");
+        if (icons) icons.className = "icons " + target.value;
+    }
 });
 
 document.addEventListener("input", ({target}) => {

@@ -113,10 +113,14 @@ function filterFields(item, data, config) {
 }
 
 function colorChoices(item, colors) {
-    return `<fieldset><legend>Color</legend><div class="swatches">
-        ${colors.map(color => `<label class="tone ${color}" title="${titleCase(color)}">
-            <input type="radio" name="color" value="${color}" aria-label="${titleCase(color)}"
-                ${(item.color || "charcoal") === color ? "checked" : ""}>${icon("check", 16)}</label>`).join("")}
+    const selected = item.color || "charcoal";
+    const name = color => titleCase(color.replaceAll("_", " "));
+    return `<fieldset class="color-picker">
+        <legend>Color <span class="color-name" aria-hidden="true">${esc(name(selected))}</span></legend>
+        <div class="swatches">
+        ${colors.map(color => `<label class="tone ${color}" title="${name(color)}">
+            <input type="radio" name="color" value="${color}" aria-label="${name(color)}"
+                ${selected === color ? "checked" : ""}>${icon("check", 16)}</label>`).join("")}
         </div></fieldset>`;
 }
 
@@ -125,7 +129,7 @@ function iconChoices(item, icons) {
         <div class="icon-filter">${icon("search", 17)}
             <input type="search" aria-label="Search icons" placeholder="Search ${icons.length} icons" autocomplete="off">
         </div>
-        <div class="icons">
+        <div class="icons ${esc(item.color || "charcoal")}">
         ${icons.map(key => {
             const name = titleCase(key.replaceAll("-", " "));
             return `<label title="${name}"><input type="radio" name="icon" aria-label="${name}"

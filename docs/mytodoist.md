@@ -23,9 +23,10 @@ in another tab, review the latest version before saving again. Checking
   filters before deleting the project or label.
 - Click a project icon in the sidebar, **Browse**, **My Projects** or the
   project heading. Scroll through 128 icons or search by name or topic,
-  such as `warehouse`, `travel` or `finance`. The color choices stay below
+  such as `warehouse`, `travel` or `finance`. Choose from 24 colors below
   the grid. Each pick saves immediately. Click outside to close the picker.
-  The same icons are available when adding or editing a project.
+  When adding or editing a project, choose a color to preview the icons
+  before saving. Labels and filters use the same palette.
 - Click a project name in a list to open it. Click the title at the top of
   the project to rename it. Press **Enter** or click away to save, or press
   **Escape** to cancel. Clearing the title keeps the original name.
