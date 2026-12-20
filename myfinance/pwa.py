@@ -27,6 +27,14 @@ def manifest(request):
         "description": "Review spending, record transactions and plan monthly budgets.",
         "display": "standalone",
         "theme_color": "#0b1020", "background_color": "#0b1020",
+        "shortcuts": [
+            {"name": name, "url": reverse(route)}
+            for name, route in (
+                ("Add transaction", "myfinance_add"),
+                ("View transactions", "myfinance_transactions"),
+                ("Monthly budget", "myfinance_budgets"),
+            )
+        ],
         "icons": [
             {"src": static(f"myfinance/icons/{name}.png"), "sizes": f"{size}x{size}",
              "type": "image/png", "purpose": purpose}

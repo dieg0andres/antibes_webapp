@@ -1,3 +1,4 @@
+from collections import Counter
 from typing import NamedTuple
 
 from django.contrib import messages
@@ -32,23 +33,36 @@ def dollars(cents):
 
 
 def merchant_history():
-    """Suggest the latest classification for each merchant without sending the ledger."""
+    """Rank active classifications by frequency, breaking ties by most recent use."""
     history = {}
+    counts = Counter()
     rows = Transaction.objects.exclude(merchant="").values_list(
-        "merchant", "subcategory__category_id", "subcategory_id", "source_id", "subcategory__name",
+        "merchant", "subcategory__category_id", "subcategory_id", "source_id",
+        "subcategory__category__name", "subcategory__name",
         "subcategory__active", "subcategory__category__active", "source__active",
     )
-    for name, category, sub, source, label, sub_active, parent_active, source_active in rows.iterator():
+    for name, category, sub, source, parent, label, sub_active, parent_active, source_active in rows.iterator():
         key = name.casefold()
-        if key in history:
-            continue
-        choice = {"name": name}
+        # Rows are newest first. Preserve the display spelling and most recent
+        # active source for each option without counting sources as separate choices.
+        merchant = history.setdefault(key, {"name": name, "choices": {}})
+        option = merchant
         if sub_active and parent_active:
-            choice.update(category=category, subcategory=sub, label=label)
+            counts[key, sub] += 1
+            option = merchant["choices"].setdefault(sub, {
+                "category": category, "subcategory": sub, "label": f"{parent} / {label}",
+            })
         if source_active:
-            choice["source"] = source
-        history[key] = choice
-    return list(history.values())
+            option.setdefault("source", source)
+
+    suggestions = []
+    for key, merchant in history.items():
+        choices = merchant.pop("choices")
+        if not choices:
+            suggestions.append(merchant)
+        for sub in sorted(choices, key=lambda k: -counts[key, k])[:3]:
+            suggestions.append({"name": merchant["name"], **choices[sub]})
+    return suggestions
 
 
 class SortOption(NamedTuple):
@@ -140,7 +154,12 @@ def editor(request, pk=None):
         raise Http404
     item = get_object_or_404(Transaction, pk=pk) if pk else Transaction()
     fragment = request.headers.get("X-MyFinance") == "fragment"
-    form = TransactionForm(request.POST if request.method == "POST" else None, instance=item)
+    # Only the standalone editor redirects. Consume its defaults once, without
+    # putting transaction fields in URLs or storing the previous purchase.
+    batch = None
+    if not pk and not fragment and request.method == "GET":
+        batch = request.session.pop("myfinance.batch", None)
+    form = TransactionForm(request.POST if request.method == "POST" else None, instance=item, initial=batch)
     version = item.updated_at.isoformat() if pk else ""
     duplicate = ""
     stale = bool(pk and form.is_bound and request.POST.get("version") != version)
@@ -164,11 +183,15 @@ def editor(request, pk=None):
                     if fragment:
                         return HttpResponse(status=204)
                     messages.success(request, "Transaction updated." if pk else "Transaction saved.")
-                    return redirect("myfinance_add" if not pk and "another" in request.POST
-                                    else "myfinance_transactions")
+                    if not pk and "another" in request.POST:
+                        request.session["myfinance.batch"] = {
+                            "date": item.date.isoformat(), "source": item.source_id, "kind": item.kind,
+                        }
+                        return redirect("myfinance_add")
+                    return redirect("myfinance_transactions")
 
     template = "form" if fragment else "editor"
     return render(request, f"myfinance/{template}.html", {
-        "form": form, "editing": bool(pk), "version": "" if stale else version, "duplicate": duplicate,
+        "form": form, "editing": bool(pk), "version": "" if stale else version, "duplicate": duplicate, "batch": batch,
         "stale": stale, "merchants": merchant_history(), "fragment": fragment,
     }, status=409 if stale else 200)

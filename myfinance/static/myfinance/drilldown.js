@@ -2,6 +2,7 @@ import {breakdown, label, member, money, ratio, sortedTransactions, sum} from ".
 import {$, amount, button, day, el, empty, icon, link, options, path, pct, read, track} from "./dashboard_ui.js";
 
 let sortOrder = "recent";
+const transactionCount = rows => rows.length.toLocaleString() + (rows.length === 1 ? " transaction" : " transactions");
 
 export function drawer(data) {
   const dialog = $("drawer");
@@ -86,7 +87,7 @@ export function drawer(data) {
       $("details").scrollTop = 0;
     };
     more();
-    const context = rows.length.toLocaleString() + (rows.length === 1 ? " transaction" : " transactions");
+    const context = transactionCount(rows);
     const net = sum(rows);
     const value = measure === "count" ? context : measure === "refund" ? -net : net;
     const note = measure === "count" ? "Net spending · " + money(net) :
@@ -117,7 +118,7 @@ export function drawer(data) {
       content.push(el("p","plan-line","Budget " + money(plan.budget) + " · Remaining " + money(plan.remaining)));
     }
     content.push(el("div","subhead", el("h3","", {category:"Categories",subcategory:"Subcategories",merchant:"Merchants"}[key]),
-      button("link", () => transactions(rows,title), rows.length.toLocaleString() + " transactions",icon("chevron"))));
+      button("link", () => transactions(rows,title), transactionCount(rows),icon("chevron"))));
     content.push(groups.length ? list : empty("No spending recorded."));
     open(title,context,total,content);
   }

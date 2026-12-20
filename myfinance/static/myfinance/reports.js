@@ -109,6 +109,15 @@ export function breakdown({transactions, budgets = []}, key) {
   }).sort((a, b) => compare(b.net, a.net));
 }
 
+// Only compare categories when there is a category plan for this particular month.
+export function unbudgeted(data, period, category = "") {
+  if (period.length !== 7) return [];
+  const month = slice(data,period);
+  if (!month.budgets.length || month.budgets.some(b => b.category === null)) return [];
+  return breakdown(month,"category").filter(g =>
+    (!category || g.id === category) && g.budget === null && g.net > 0n);
+}
+
 export function series(data, selected, range, category) {
   let keys;
   if (range === "years") keys = data.years;

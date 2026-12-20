@@ -4,13 +4,23 @@ const sourceKey = "myfinance.lastSource";
 export function matches(history, term) {
   const needle = term.trim().toLowerCase();
   if (!needle) return [];
-  const starts = [], contains = [];
+  const exact = [], starts = [], contains = [];
   for (const item of history) {
     const name = item.name.toLowerCase();
-    if (name.startsWith(needle)) starts.push(item);
+    if (name === needle) exact.push(item);
+    else if (name.startsWith(needle)) starts.push(item);
     else if (name.includes(needle)) contains.push(item);
   }
-  return starts.concat(contains).slice(0, 6);
+  return exact.concat(starts, contains).slice(0, 6);
+}
+
+export function batchDefaults(data) {
+  return {date: data.get("date"), source: data.get("source"), kind: data.get("kind")};
+}
+
+export function transactionState(data) {
+  return JSON.stringify(["kind", "amount", "date", "merchant", "category", "subcategory",
+    "source", "description", "comments"].map(name => data.get(name)));
 }
 
 function pair(category, sub, editing) {
@@ -34,9 +44,13 @@ function pair(category, sub, editing) {
 
 function autocomplete(form, sync, required) {
   const {merchant, source, category, subcategory, version} = form.elements;
-  const history = JSON.parse(form.querySelector("#merchant-data").textContent);
+  const options = JSON.parse(form.querySelector("#merchant-data").textContent);
+  // Edits only complete the name. Don't offer classifications that won't be applied.
+  const names = [...new Set(options.map(item => item.name))].map(name => ({name}));
   const list = form.querySelector("#suggestions");
   const dirty = new Set();
+  if (form.hasAttribute("data-batch")) dirty.add("source");
+  const canClassify = () => !version && !dirty.has("category") && !dirty.has("subcategory");
   let suggested = false;
   let index = -1;
   let suggestions = [];
@@ -60,7 +74,7 @@ function autocomplete(form, sync, required) {
   function choose(item) {
     merchant.value = item.name;
     if (!version) {
-      if (!dirty.has("category") && !dirty.has("subcategory")) {
+      if (canClassify()) {
         category.value = item.category || "";
         sync();
         subcategory.value = item.subcategory || "";
@@ -75,7 +89,7 @@ function autocomplete(form, sync, required) {
   merchant.addEventListener("input", () => {
     hide();
     if (suggested) {
-      if (!dirty.has("category") && !dirty.has("subcategory")) {
+      if (canClassify()) {
         category.value = "";
         sync();
       }
@@ -83,7 +97,7 @@ function autocomplete(form, sync, required) {
       required();
       suggested = false;
     }
-    suggestions = matches(history, merchant.value);
+    suggestions = matches(canClassify() ? options : names, merchant.value);
     list.replaceChildren();
     if (!suggestions.length) return;
     suggestions.forEach((item, i) => {
@@ -133,11 +147,32 @@ async function request(url, options = {}) {
 }
 
 function init() {
-  const dialog = document.querySelector("dialog");
+  const dialog = document.getElementById("transaction-dialog");
+  const discard = document.getElementById("discard-transaction");
   const filters = document.querySelector("#filters");
   const results = document.querySelector("#results");
   const notice = document.querySelector("#notice");
   let pending, opening, timer, currentPage = 1;
+  let changed = () => false;
+  let leaving = false;
+
+  function guard(proceed) {
+    if (discard.open || dialog?.querySelector("[aria-busy]")) return;
+    if (!changed()) return proceed();
+    discard.returnValue = "keep";
+    discard.onclose = () => {
+      if (discard.returnValue === "discard") proceed();
+    };
+    discard.showModal();
+  }
+
+  window.addEventListener("beforeunload", event => {
+    if (!leaving && changed()) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  });
+  window.addEventListener("pageshow", () => { leaving = false; });
   function announce(message) {
     notice.classList.add("floating");
     notice.textContent = message;
@@ -172,8 +207,12 @@ function init() {
     }
   }
 
-  function attachEditor(form) {
+  function attachEditor(form, batch) {
     const {category, subcategory, source, kind, merchant, version} = form.elements;
+    if (batch) {
+      form.dataset.batch = "";
+      for (const [name, value] of Object.entries(batch)) form.elements[name].value = value;
+    }
     const sync = pair(category, subcategory, true);
     autocomplete(form, sync, required);
     function required() {
@@ -182,9 +221,12 @@ function init() {
       subcategory.required = spending || Boolean(category.value);
     }
     required();
+    const initial = form.hasAttribute("data-bound") ? null : transactionState(new FormData(form));
+    changed = () => transactionState(new FormData(form)) !== initial;
     form.addEventListener("change", required);
     form.addEventListener("submit", async event => {
       if (!dialog) {
+        leaving = true;
         if (!version) {
           try { localStorage.setItem(sourceKey, source.value); } catch { /* Optional preference. */ }
         }
@@ -192,10 +234,12 @@ function init() {
       }
       event.preventDefault();
       if (form.hasAttribute("aria-busy")) return;
-      const another = event.submitter?.name === "another";
+      const data = new FormData(form);
+      const another = event.submitter?.name === "another" && batchDefaults(data);
       form.setAttribute("aria-busy", "true");
+      form.inert = true;
       try {
-        const response = await request(form.action, {method: "POST", body: new FormData(form)});
+        const response = await request(form.action, {method: "POST", body: data});
         if (response.status !== 204) {
           displayForm(await response.text());
           return;
@@ -203,39 +247,41 @@ function init() {
         if (!version) {
           try { localStorage.setItem(sourceKey, source.value); } catch { /* Optional preference. */ }
         }
+        changed = () => false;
         dialog.close();
         announce(version ? "Transaction updated" : "Transaction saved");
         refresh(version ? currentPage : 1);
-        if (another) await openEditor(form.action);
+        if (another) await openEditor(form.action, another);
       } catch (error) {
         form.querySelector("#form-error").textContent = error.message;
       } finally {
+        form.inert = false;
         form.removeAttribute("aria-busy");
       }
     });
   }
 
-  function displayForm(html) {
+  function displayForm(html, batch) {
     dialog.innerHTML = html;
     const form = dialog.querySelector("#editor");
-    attachEditor(form);
+    attachEditor(form, batch);
     if (!dialog.open) dialog.showModal();
     const warning = form.querySelector(".warning, .errorlist");
     if (warning) warning.scrollIntoView({block: "nearest"});
     else {
       dialog.scrollTop = 0;
-      if (!matchMedia("(pointer: coarse)").matches) form.elements.amount.focus();
+      if (batch || !matchMedia("(pointer: coarse)").matches) form.elements.amount.focus();
     }
   }
 
-  async function openEditor(url) {
+  async function openEditor(url, batch) {
     opening?.abort();
     const controller = new AbortController();
     opening = controller;
     try {
       const response = await request(url, {signal: controller.signal});
       const html = await response.text();
-      if (opening === controller) displayForm(html);
+      if (opening === controller) displayForm(html, batch);
     } catch (error) {
       if (error.name !== "AbortError") announce(error.message);
     }
@@ -243,7 +289,27 @@ function init() {
 
   if (notice.textContent.trim()) announce(notice.textContent.trim());
   if (!filters) {
-    attachEditor(document.querySelector("#editor"));
+    const form = document.getElementById("editor");
+    attachEditor(form);
+    if (form.hasAttribute("data-batch")) form.elements.amount.focus();
+    const leave = href => guard(() => {
+      leaving = true;
+      location.assign(href);
+    });
+    document.addEventListener("click", event => {
+      const link = event.target.closest("a[href]");
+      if (!link || link.target || event.defaultPrevented || event.metaKey || event.ctrlKey ||
+          event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      leave(link.href);
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !event.defaultPrevented && !discard.open &&
+          !document.querySelector(":popover-open")) {
+        event.preventDefault();
+        leave(form.querySelector("[data-cancel]").href);
+      }
+    });
     return;
   }
   const toggle = filters.querySelector(".toggle");
@@ -290,10 +356,10 @@ function init() {
     if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (link.hasAttribute("data-editor")) {
       event.preventDefault();
-      openEditor(link.href);
+      guard(() => openEditor(link.href));
     } else if (link.hasAttribute("data-cancel")) {
       event.preventDefault();
-      if (!dialog.querySelector("[aria-busy]")) dialog.close();
+      guard(() => dialog.close());
     } else if (link.hasAttribute("data-clear")) {
       event.preventDefault();
       clearTimeout(searchTimer);
@@ -305,10 +371,14 @@ function init() {
     }
   });
   dialog.addEventListener("cancel", event => {
-    if (dialog.querySelector("[aria-busy]")) event.preventDefault();
+    event.preventDefault();
+    guard(() => dialog.close());
   });
   dialog.addEventListener("close", () => {
-    if (!dialog.open) dialog.replaceChildren();
+    if (!dialog.open) {
+      changed = () => false;
+      dialog.replaceChildren();
+    }
   });
   window.addEventListener("pageshow", event => { if (event.persisted) refresh(currentPage); });
   document.addEventListener("visibilitychange", () => {

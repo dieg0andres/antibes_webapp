@@ -68,6 +68,25 @@ class WorkspaceTests(FinanceTestCase):
         self.assertEqual(Transaction.objects.count(), 2)
         self.assertFalse(MonthlyBudget.objects.exists())
 
+    def test_add_another_carries_only_batch_defaults_once_after_saving(self):
+        data = dict(self.fields, kind="refund", another="1")
+        result = self.client.post(self.add, data)
+        self.assertRedirects(result, self.add, fetch_redirect_response=False)
+        self.assertNotContains(self.client.get(self.add, **FRAGMENT), "data-batch")
+        page = self.client.get(self.add)
+        self.assertContains(page, "data-batch")
+        self.assertContains(page, 'value="2026-08-17"')
+        form = page.context["form"]
+        for key in ("date", "source", "kind"):
+            self.assertEqual(form[key].value(), data[key])
+        for key in ("merchant", "amount", "description", "comments", "category", "subcategory"):
+            self.assertFalse(form[key].value(), key)
+        self.assertNotContains(self.client.get(self.add), "data-batch")
+        self.assertContains(self.client.post(self.add, data), "already exists")
+        self.assertNotContains(self.client.get(self.add), "data-batch")
+        self.assertEqual(self.client.post(self.add, dict(data, merchant="Shop"), **FRAGMENT).status_code, 204)
+        self.assertNotContains(self.client.get(self.add), "data-batch")
+
     def test_server_rejects_invalid_amounts_and_mismatched_selections(self):
         for invalid in ({"amount": "9.999"}, {"amount": "-1"}, {"category": self.travel.pk},
                         {"category": ""}, {"subcategory": ""}, {"source": 789}, {"merchant": "  "},
@@ -123,7 +142,7 @@ class WorkspaceTests(FinanceTestCase):
         self.assertEqual(self.client.post(url, data, **FRAGMENT).status_code, 204)
         self.assertContains(self.client.post(self.url, {"filter-category": self.food.pk}), "Market")
 
-    def test_autocomplete_uses_latest_active_selections_and_escapes_names(self):
+    def test_autocomplete_breaks_ties_by_recency_skips_archived_and_escapes_names(self):
         old = self.purchase(merchant="shop", date=date(2025, 1, 2))
         other = Subcategory.objects.create(category=self.travel, name="Hotels")
         recent = self.purchase(merchant="Shop", date=date(2025, 1, 3), subcategory=other)
@@ -131,12 +150,31 @@ class WorkspaceTests(FinanceTestCase):
         response = self.client.get(self.add, **FRAGMENT)
         self.assertNotContains(response, "</script><script>oops")
         self.assertNotContains(response, "Private description")
-        self.assertEqual(len(response.context["merchants"]), 2)
-        self.assertEqual(response.context["merchants"][1], dict(name="Shop", category=self.travel.pk,
-                         subcategory=other.pk, source=recent.source_id, label="Hotels"))
+        older = dict(name="Shop", category=self.food.pk, subcategory=self.other.pk,
+                     source=old.source_id, label="Food / Other")
+        self.assertEqual(response.context["merchants"][1:], [
+            dict(name="Shop", category=self.travel.pk, subcategory=other.pk,
+                 source=recent.source_id, label="Travel / Hotels"), older,
+        ])
         other.active = False
         other.save()
-        self.assertEqual(self.client.get(self.add).context["merchants"][1], dict(name="Shop", source=old.source_id))
+        self.assertEqual(self.client.get(self.add).context["merchants"][1:], [older])
+        self.food.active = False
+        self.food.save()
+        self.assertEqual(self.client.get(self.add).context["merchants"][1:], [dict(name="Shop", source=old.source_id)])
+
+    def test_suggestions_rank_common_pairs_and_keep_latest_source_per_pair(self):
+        second = Source.objects.create(name="Second")
+        self.purchase(merchant="Shop")
+        self.purchase(merchant="shop", source=second)
+        for name in ("Hotels", "Train", "Other"):
+            self.purchase(merchant="SHOP", subcategory=Subcategory.objects.create(category=self.travel, name=name))
+        suggestions = self.client.get(self.add).context["merchants"]
+        self.assertEqual([row["label"] for row in suggestions], ["Food / Other", "Travel / Other", "Travel / Train"])
+        self.assertEqual([row["source"] for row in suggestions], [second.pk, self.source.pk, self.source.pk])
+        second.active = False
+        second.save()
+        self.assertEqual(self.client.get(self.add).context["merchants"][0]["source"], self.source.pk)
 
     def test_search_and_combined_filters_calculate_across_all_pages(self):
         for i in range(26):

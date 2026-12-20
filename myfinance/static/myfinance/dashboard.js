@@ -1,7 +1,7 @@
-import {breakdown, group, label, member, money, prepare, ratio, series, shift, slice, summary} from "./reports.js";
+import {breakdown, group, label, member, money, prepare, ratio, series, shift, slice, sum, summary, unbudgeted} from "./reports.js?v=5";
 import {donut, plot, svg} from "./charts.js?v=3";
 import {categoryTable} from "./category_table.js?v=3";
-import {drawer} from "./drilldown.js?v=3";
+import {drawer} from "./drilldown.js?v=5";
 import {explorer} from "./pivot.js";
 import {$, active, amount, button, day, el, empty, icon, link, options, pct, read, swatch, track} from "./dashboard_ui.js";
 
@@ -60,6 +60,16 @@ function metrics() {
   const activity = button("glass metric", showRows, ...tile("Transactions",count.toLocaleString(),
     palette[3],"receipt",money(refunds) + " in refunds"));
   $("metrics").replaceChildren(spend, plan, balance, activity);
+  const missing = unbudgeted(data,period,category);
+  const review = $("unbudgeted");
+  review.hidden = !missing.length;
+  if (missing.length) {
+    const rows = missing.flatMap(g => g.transactions);
+    const where = missing.length === 1 ? name("category",missing[0].id) : missing.length + " categories";
+    review.replaceChildren(icon("target"),el("span","",el("strong","",money(sum(rows))),
+      " in unbudgeted spending · " + where),el("b","","Review",icon("chevron")));
+    review.onclick = () => details.ranked(rows,"category","Unbudgeted spending",label(period,true));
+  }
 }
 
 function drawTrend() {
@@ -220,6 +230,7 @@ function choosePeriod(period) {
 
 function report() {
   const year = state.period.length === 4;
+  $("this-month").hidden = state.period === data.today.slice(0,7);
   const available = year ? data.years : data.months;
   const index = available.indexOf(state.period);
   options($("period"),[...available].reverse().map(key => [key,label(key,true)]),state.period);
@@ -257,11 +268,16 @@ function initialize(raw) {
   if (!data.categories[state.category]) state.category = "";
   const categories = Object.entries(data.categories).map(([id,c]) => [id,c.name]).sort((a,b) => a[1].localeCompare(b[1]));
   options($("category"),[["","All categories"],...categories],state.category);
-  $("as-of").textContent = data.transactions.length ? "Latest transaction · " + day(data.transactions[0].date) : "No transactions yet";
+  const sources = Object.entries(data.sources).map(([key,title]) => {
+    const latest = data.last_by_source[key];
+    return el("span","",title + " ",el("b","",latest ? day(latest) : "No entries"));
+  });
+  $("as-of").replaceChildren(el("b","source-label",sources.length ? "Latest by source" : "No sources yet"),...sources);
   $("read").textContent = `SQLite · ${data.transactions.length.toLocaleString()} transactions · ${data.budgets.length} budget rows · Read ${data.read}`;
   report();
 }
 
+$("this-month").onclick = () => choosePeriod(data.today.slice(0,7));
 $("category").onchange = e => { state.category = e.target.value; report(); };
 $("period").onchange = e => choosePeriod(e.target.value);
 $("range").onchange = e => { state.range = e.target.value; trend(); };

@@ -1,6 +1,7 @@
 """Read-only reports over the same ledger as transaction and budget entry."""
 
 from django.db import transaction
+from django.db.models import Max
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
@@ -20,6 +21,8 @@ def snapshot():
         "pk", "date", "kind", "amount_cents", "subcategory_id", "merchant", "source_id",
     )
     plans = MonthlyBudget.objects.order_by("month").values_list("month", "category_id", "amount_cents")
+    # The entry checkpoint includes transfers, even though the spending report excludes them.
+    sources = list(Source.objects.annotate(latest=Max("transactions__date")).values_list("pk", "name", "latest"))
     now = timezone.localtime()
     return {
         "today": now.date().isoformat(),
@@ -28,7 +31,8 @@ def snapshot():
                        for c in Category.objects.all()},
         "subcategories": {s.pk: {"name": s.name, "category": s.category_id}
                           for s in Subcategory.objects.all()},
-        "sources": dict(Source.objects.values_list("pk", "name")),
+        "sources": {pk: name for pk, name, _ in sources},
+        "last_by_source": {pk: latest.isoformat() if latest else None for pk, _, latest in sources},
         "transactions": [
             {"id": pk, "date": day.isoformat(), "kind": kind, "cents": str(cents),
              "subcategory": sub, "merchant": merchant, "source": source}

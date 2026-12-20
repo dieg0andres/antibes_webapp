@@ -11,6 +11,8 @@ app with the Momentum icon or see browser instructions. The app opens
 at `/personal_finance/`. Its worker shows a reconnect page for offline
 navigations. It never stores financial data or queues writes. Sign-in
 uses the same private access as the directory.
+On supported devices, the installed app offers **Add transaction**,
+**View transactions** and **Monthly budget** from its shortcut menu.
 
 ## Dashboard
 
@@ -19,6 +21,13 @@ The private dashboard opens on the latest month with spending activity.
 Use the arrows, choose a period, or switch to **Annual**. The selected period
 can also be bookmarked, for example `/personal_finance/#2026-10`.
 
+- **Latest by source** shows the most recent transaction date for each
+  account, including transfers, across the whole ledger. **This month**
+  returns to the current month in Houston and keeps the category filter.
+- When a month has a category plan, **Review** highlights positive net
+  spending in categories with no allocation. Open it to see the categories
+  and their transactions. A deliberate zero counts as an allocation.
+  Annual views, historical totals and months without a plan skip this alert.
 - The spending chart compares the 12 months ending in the selected month.
   **Annual** opens a comparison across years. Choose the calendar year,
   all recorded months, or years in the chart menu. Select a point to see
@@ -80,11 +89,16 @@ uses the Antibes private password and shares SQLite records with Django admin.
 - Select **Add transaction** or open `/personal_finance/add/` directly.
   Enter an unsigned amount and choose Expense, Refund or Transfer. The date
   starts on today in Houston. Select a merchant suggestion with a tap or
-  the arrow keys and Enter, or type a new name. Suggestions use the latest
-  transaction for that merchant. You can override the suggested category,
-  subcategory and source. The browser remembers the last source.
-- Choose **Save & add another** for a batch. Matching date, amount, merchant,
+  the arrow keys and Enter, or type a new name. For new entries, choose
+  from the merchant’s three most frequent active category and subcategory
+  pairs. Recent use breaks ties. Each pair suggests its last active source.
+  Manual selections take priority. When editing, suggestions fill only the name.
+- **Save & add another** keeps the date, source and type and focuses the
+  next amount. Merchant suggestions respect the batch source. The browser
+  remembers the last source for later visits. Matching date, amount, merchant,
   type and source trigger a warning so you can confirm a separate purchase.
+- Closing a changed form prompts you to **Keep editing** or **Discard**.
+  The browser may show its own warning on reload or when leaving the page.
 - Select a transaction to edit it. Saving updates the list with its existing
   filters. An older draft cannot overwrite a more recent save. If a conflict
   appears, review the newer version before trying again.
@@ -102,6 +116,14 @@ unlocking the directory.
   Totals update as you type. Amount sorts use the draft and keep rows in
   place while you tab between fields. Missing values come last in either
   direction. The historical total stays separate at the bottom.
+- Choose **Show spending history** to compare each category with last month,
+  the average over the preceding three months and the same month last year.
+  The same comparisons appear in **Budget basis** even when the table is
+  collapsed. The figures use actual spending less refunds, exclude transfers,
+  and never change the budget. A dash means no spending records for that
+  month across the ledger. The average skips those months and counts zero
+  for an unused category in a recorded month. A partial current month
+  is labeled **to date**. The editor lists the months included in the average.
 - Enter dollar amounts for active categories. The monthly and calendar-year
   totals update as you type. The annual total includes each planned month
   once, including historical totals. A dash means there is no budget.

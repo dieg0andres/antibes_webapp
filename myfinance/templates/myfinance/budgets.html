@@ -2,10 +2,10 @@
 {% load static %}
 {% block title %}{{ month|date:"F Y" }} budget{% endblock %}
 {% block styles %}
-  <link rel="stylesheet" href="{% static 'myfinance/budgets.css' %}?v=4">
+  <link rel="stylesheet" href="{% static 'myfinance/budgets.css' %}?v=5">
 {% endblock %}
 {% block assets %}
-  <script type="module" src="{% static 'myfinance/budgets.js' %}?v=4"></script>
+  <script type="module" src="{% static 'myfinance/budgets.js' %}?v=5"></script>
 {% endblock %}
 {% block content %}
   <div class="heading budget-heading">
@@ -43,6 +43,12 @@
           </select>
         {% endif %}
       </div>
+      {% if history_columns %}
+        <div class="history-tools">
+          <label hidden><input id="show-history" type="checkbox" autocomplete="off"> Show spending history</label>
+          <p id="history-info">{% if average_months %}Average includes {{ average_months }}.{% else %}No spending recorded in the preceding three months.{% endif %} A dash means no data.</p>
+        </div>
+      {% endif %}
       {% if locked %}
         <p class="hint">This month has a fixed historical budget of {{ monthly }}. No category amounts were recorded.</p>
       {% elif form.active %}
@@ -61,6 +67,9 @@
           <div role="table" aria-labelledby="breakdown">
             <div class="allocation columns" role="row">
               <span role="columnheader" data-key="name">Category</span>
+              {% for key, label, period in history_columns %}
+                <span role="columnheader" class="actual-heading" data-key="{{ key }}" data-title="{{ label }}"><span>{{ label }}<small>{{ period }}</small></span></span>
+              {% endfor %}
               <span role="columnheader"{% if not locked %} data-key="monthly"{% endif %}>{{ month|date:"M" }} budget</span>
               <span role="columnheader" data-key="annual">{{ month.year }} total</span>
             </div>
@@ -72,6 +81,11 @@
                     {% if line.field %}<label for="{{ line.field.id_for_label }}">{{ line.category }}</label>
                     {% else %}<span>{{ line.category }}{% if not line.category.active %} <small>Archived</small>{% endif %}</span>{% endif %}
                   </div>
+                  {% for h in line.history %}
+                    <span role="cell" class="actual-value" data-ref="{{ h.key }}" data-cents="{{ h.cents|default_if_none:'' }}">
+                      <span>{{ h.label }}<small>{{ h.period }}</small></span><strong>{{ h.display }}</strong>
+                    </span>
+                  {% endfor %}
                   {% if line.field %}
                     <div class="money" role="cell">
                       <span aria-hidden="true">$</span>{{ line.field }}
@@ -96,6 +110,7 @@
             {% if historical %}
               <div class="allocation past" role="row">
                 <div class="category" role="rowheader"><span class="badge"><svg class="icon"><use href="#lock"/></svg></span>Historical budgets</div>
+                {% for column in history_columns %}<span class="actual-value" role="cell"></span>{% endfor %}
                 <span role="cell">{% if locked %}{{ monthly }}{% else %}—{% endif %}</span>
                 <span role="cell">{{ historical }}</span>
               </div>
@@ -149,6 +164,8 @@
         <label id="basis-title" for="basis-text">Budget basis</label>
         <span id="basis-amount"></span>
       </div>
+      <div id="basis-history" role="group" aria-label="Spending history"></div>
+      <p class="basis-periods">{% if average_months %}Average includes {{ average_months }}.{% else %}No entries for the three-month average.{% endif %}</p>
       <textarea id="basis-text" rows="6" autofocus autocomplete="off"
                 placeholder="How did you arrive at this amount?&#10;&#10;Include any assumptions, estimates or calculations."></textarea>
       <p id="basis-hint">This note is saved when you select Save budget.</p>

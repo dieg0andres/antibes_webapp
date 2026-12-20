@@ -147,7 +147,14 @@ details label { margin-top:12px; }
 }
 #suggestions > div { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; gap: 12px; overflow-wrap: anywhere; cursor: pointer; }
 #suggestions > div:hover, #suggestions [aria-selected=true] { background:var(--tint); color:var(--accent); }
-#suggestions small { color: var(--muted); text-align: right; }
+#suggestions small { color: var(--muted); text-align: right; max-width: 60%; }
+#discard-transaction {
+  width: min(380px, calc(100% - 32px)); margin: auto; border-radius: 18px; padding: 24px;
+}
+#discard-transaction h2 { font-size: 20px; letter-spacing: -.5px; }
+#discard-transaction p { margin: 10px 0 22px; line-height: 1.45; color: var(--muted); }
+#discard-transaction form { display: flex; gap: 10px; flex-wrap: wrap; }
+#discard-transaction button { flex: auto; }
 .buttons { border-top: 1px solid var(--line); padding-top: 18px; }
 .buttons .cancel { margin-right: auto; }
 .buttons .primary { order: 1; }

@@ -21,6 +21,11 @@ class FinanceInstallTests(SimpleTestCase):
             self.assertEqual(manifest[key], self.home)
         self.assertEqual(manifest["name"], "MyFinance")
         self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual([(s["name"], s["url"]) for s in manifest["shortcuts"]], [
+            ("Add transaction", self.home + "add/"),
+            ("View transactions", self.home + "transactions/"),
+            ("Monthly budget", self.home + "budgets/"),
+        ])
         icons = manifest["icons"]
         self.assertEqual({(i["purpose"], i["sizes"]) for i in icons},
                          {("any", "192x192"), ("any", "512x512"), ("maskable", "512x512")})
@@ -56,6 +61,8 @@ class FinanceInstallTests(SimpleTestCase):
     def test_scoped_unlock_preserves_only_valid_finance_destinations(self, password_status):
         login = self.home + "unlock/"
         for params, destination in [
+            ({"page":"myfinance_add"}, "add/"),
+            ({"page":"myfinance_transactions"}, "transactions/"),
             ({"page":"myfinance_budgets", "month":"2027-02"}, "budgets/?month=2027-02"),
             ({"page":"myfinance_edit", "transaction_id":"7"}, "transactions/7/edit/"),
             ({"page":"myfinance_edit", "transaction_id":"-1"}, "transactions/"),

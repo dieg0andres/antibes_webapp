@@ -1,4 +1,4 @@
-<form id="editor" action="{{ request.path }}" method="post" autocomplete="off" {% if form.is_bound %}data-bound{% endif %}>
+<form id="editor" action="{{ request.path }}" method="post" autocomplete="off" {% if form.is_bound %}data-bound{% endif %} {% if batch %}data-batch{% endif %}>
   {% csrf_token %}
   {% if editing %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
   <div class="form-head">

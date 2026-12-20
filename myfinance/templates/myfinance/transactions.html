@@ -31,5 +31,6 @@
     </form>
     <div id="results" aria-live="polite">{% include "myfinance/results.html" %}</div>
   </section>
-  <dialog class="glass" aria-labelledby="editor-title"></dialog>
+  <dialog id="transaction-dialog" class="glass" aria-labelledby="editor-title"></dialog>
+  {% include "myfinance/discard.html" %}
 {% endblock %}

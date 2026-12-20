@@ -2,9 +2,9 @@
 {% load static %}
 {% block title %}Dashboard{% endblock %}
 {% block styles %}
-  <link rel="stylesheet" href="{% static 'myfinance/dashboard.css' %}?v=3">
+  <link rel="stylesheet" href="{% static 'myfinance/dashboard.css' %}?v=5">
 {% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}?v=3"></script>{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}?v=5"></script>{% endblock %}
 {% block actions %}
   <button id="refresh" class="icon-btn" title="Refresh from SQLite" aria-label="Refresh dashboard"><svg class="icon"><use href="#refresh-icon"/></svg></button>
   <a class="primary" href="{% url 'myfinance_add' %}" aria-label="Add transaction"><svg class="icon"><use href="#plus"/></svg><span>Add <span class="wide">transaction</span></span></a>
@@ -27,7 +27,10 @@
   <div id="alerts" role="status"></div>
   <div class="heading">
     <div>
-      <h1>Spending overview</h1>
+      <div class="overview-title">
+        <h1>Spending overview</h1>
+        <button type="button" id="this-month">This month</button>
+      </div>
       <p id="as-of"></p>
     </div>
     <div class="filters">
@@ -43,6 +46,7 @@
     </div>
   </div>
   <section id="metrics" aria-label="Summary" aria-live="polite"></section>
+  <button id="unbudgeted" hidden></button>
   <div class="charts">
     <section class="glass history">
       <div class="section-head">

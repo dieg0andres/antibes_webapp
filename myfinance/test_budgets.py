@@ -6,7 +6,7 @@ from django.db import OperationalError
 from django.test import Client, override_settings
 from django.urls import reverse
 
-from .models import Category, MonthlyBudget
+from .models import Category, MonthlyBudget, Transaction
 from .tests import FinanceTestCase
 
 
@@ -112,6 +112,7 @@ class BudgetTests(FinanceTestCase):
         page = self.page("2025-12")
         self.assertContains(page, "fixed historical budget of $35,000.00")
         self.assertNotContains(page, 'id="budget-sort"')
+        self.assertNotContains(page, 'id="show-history"')
         self.assertNotContains(page, "basis-dialog")
         self.assertNotContains(page, self.food_basis)
         self.assertNotContains(page, "Save budget")
@@ -207,6 +208,38 @@ class BudgetTests(FinanceTestCase):
         item.refresh_from_db()
         self.assertEqual(item.basis, "Original estimate")
 
+    @patch("myfinance.budgets.timezone.localdate", return_value=date(2027, 1, 15))
+    def test_spending_references_cross_years_use_net_and_keep_empty_months_out(self, _today):
+        self.purchase(date=date(2026, 1, 31), amount_cents=1005)
+        self.purchase(date=date(2026, 2, 1), amount_cents=777)
+        self.purchase(date=date(2026, 10, 1), amount_cents=400)
+        self.purchase(date=date(2026, 11, 3), kind=Transaction.Kind.TRANSFER, amount_cents=1200)
+        self.purchase(date=date(2026, 12, 21), kind=Transaction.Kind.REFUND, amount_cents=101)
+        self.purchase(date=date(2027, 1, 2), amount_cents=9999)
+        MonthlyBudget.objects.create(month=date(2026, 12, 1), category=self.food, amount_cents=90000)
+        page = self.page("2027-01")
+        self.assertContains(page, "Show spending history")
+        self.assertContains(page, "Average includes Oct 2026, Dec 2026.")
+        food, travel = page.context["lines"]
+        self.assertEqual([h["display"] for h in food["history"]], ["−$1.01", "$1.50", "$10.05"])
+        self.assertEqual([h["period"] for h in food["history"]], ["Dec 2026", "2 of 3 months", "Jan 2026"])
+        self.assertEqual([h["cents"] for h in travel["history"]], [0, 0, 0])
+        self.assertEqual(page.context["monthly"], "—")
+        self.assertEqual(MonthlyBudget.objects.count(), 1)
+
+    @patch("myfinance.budgets.timezone.localdate", return_value=date(2027, 3, 9))
+    def test_spending_references_label_current_month_and_exclude_future_entries(self, _today):
+        self.purchase(date=date(2027, 3, 9), amount_cents=5100)
+        self.purchase(date=date(2027, 3, 10), amount_cents=15000)
+        self.purchase(date=date(2027, 4, 6), amount_cents=999)
+        data = self.page("2027-04").context
+        self.assertEqual(data["average_months"], "Mar 2027 to date")
+        self.assertEqual([h["cents"] for h in data["lines"][0]["history"]], [5100, 5100, None])
+        for month in ("2027-03", "2028-06", "1000-01"):
+            with self.subTest(month=month):
+                row = self.page(month).context["lines"][0]
+                self.assertEqual([h["display"] for h in row["history"]], ["—", "—", "—"])
+
     def test_archived_allocations_are_locked_and_keep_counting(self):
         row = MonthlyBudget.objects.create(month=date(2027, 6, 1), category=self.travel, amount_cents=4100)
         self.travel.active = False
@@ -215,7 +248,8 @@ class BudgetTests(FinanceTestCase):
         self.assertContains(page, "Archived")
         self.assertContains(page, 'id="budget-sort"')
         self.assertContains(page, 'data-current="4100"')
-        self.assertContains(page, 'role="columnheader"', count=3)
+        self.assertContains(page, 'role="columnheader"', count=6)
+        self.assertContains(page, 'class="actual-heading"', count=3)
         self.assertNotContains(page, self.travel_field)
         self.assertEqual(page.context["archived"], 4100)
         data = self.draft("2027-06", "60", "100")

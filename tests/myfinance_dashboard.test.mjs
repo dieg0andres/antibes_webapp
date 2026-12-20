@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {categorySort, sortedCategories} from "../myfinance/static/myfinance/category_table.js";
 import {
-  breakdown, member, money, pivot, prepare, ratio, series, shift, slice, sortedTransactions, sum, summary,
+  breakdown, member, money, pivot, prepare, ratio, series, shift, slice, sortedTransactions, sum, summary, unbudgeted,
 } from "../myfinance/static/myfinance/reports.js";
 
 const record = (date, subcategory, cents, kind = "expense", source = 1, merchant = "Shop") =>
@@ -31,6 +31,20 @@ const raw = {
 };
 const data = prepare(raw);
 const options = {rows:"category", columns:"month", period:"2026", measure:"net"};
+
+test("unbudgeted review includes only positive net spending in missing categories in a planned month", () => {
+  const d = prepare({...raw,
+    subcategories:{...raw.subcategories,3:{name:"Books",category:3}},
+    transactions:[...raw.transactions,record("2026-03-11",2,"999"),record("2026-03-12",3,"500")],
+  });
+  const missing = unbudgeted(d,"2026-03");
+  assert.deepEqual(missing.map(g => [g.id,g.net,g.count]),[["2",499n,2]]);
+  assert.equal(sum(missing[0].transactions),499n);
+  assert.deepEqual(unbudgeted(d,"2026-03","2"),missing);
+  assert.deepEqual(unbudgeted(d,"2026-03","3"),[]); // Explicit zero.
+  for (const period of ["2026","2026-01","2026-02"]) assert.deepEqual(unbudgeted(d,period),[]);
+  assert.deepEqual(unbudgeted(data,"2026-03"),[]); // Refund-only.
+});
 
 test("category headers reverse their own sort and track the menu across period and filter changes", () => {
   const base = [["name","Subcategory"],["count","Transactions"],["net","Net spending"],["share","Share"]];

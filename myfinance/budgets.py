@@ -3,12 +3,14 @@
 import re
 from collections import defaultdict
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, OperationalError, transaction
+from django.db.models import Sum
+from django.db.models.functions import TruncMonth
 from django.http import HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -18,7 +20,7 @@ from django.views.decorators.http import require_http_methods
 
 from main.private_access import private_view
 
-from .models import Category, MonthlyBudget
+from .models import Category, MonthlyBudget, Transaction
 from .views import SYMBOLS, dollars
 
 
@@ -116,6 +118,55 @@ def copy_options(month, active):
     return options
 
 
+def spending_history(month, as_of, lines):
+    """Compare actual net spending with the selected budget, never the assumed historical total."""
+    previous = shift(month, -1)
+    last_year = shift(month, -12)
+    window = [shift(month, n) for n in (-3, -2, -1)]
+    periods = [p for p in [*window, last_year] if p and p <= as_of]
+    actuals = defaultdict(lambda: defaultdict(int))
+    records = (Transaction.objects.exclude(kind=Transaction.Kind.TRANSFER)
+               .filter(date__lte=as_of).order_by()
+               .values("subcategory__category_id", "kind", period=TruncMonth("date"))
+               .filter(period__in=periods).annotate(cents=Sum("amount_cents")))
+    for record in records:
+        sign = -1 if record["kind"] == Transaction.Kind.REFUND else 1
+        actuals[record["period"]][record["subcategory__category_id"]] += sign * record["cents"]
+
+    # A tracked month without purchases in this category counts as zero.
+    # A month without any ledger activity is unknown and stays out of the average.
+    covered = [p for p in window if p in actuals]
+    current = as_of.replace(day=1)
+
+    def label(period):
+        if not period:
+            return "—"
+        return period.strftime("%b %Y") + (" to date" if period == current else "")
+
+    columns = [
+        ("previous", "Last month", label(previous)),
+        ("average", "3-mo avg", f"{len(covered)} of 3 months"),
+        ("lastyear", "Last year", label(last_year)),
+    ]
+    for line in lines:
+        key = line["category"].pk
+        average = None
+        if covered:
+            total = sum(actuals[p][key] for p in covered)
+            average = int((Decimal(total) / len(covered)).to_integral_value(rounding=ROUND_HALF_UP))
+        amounts = [actuals[previous][key] if previous in actuals else None, average,
+                   actuals[last_year][key] if last_year in actuals else None]
+        line["history"] = [
+            {"key": column, "label": title, "period": period, "cents": cents,
+             "display": dollars(cents) if cents is not None else "—"}
+            for (column, title, period), cents in zip(columns, amounts)
+        ]
+    return {
+        "history_columns": columns,
+        "average_months": ", ".join(label(p) for p in covered),
+    }
+
+
 def overview(month, categories, rows, saved, form):
     totals = defaultdict(int)
     annual = defaultdict(int)
@@ -167,7 +218,8 @@ def overview(month, categories, rows, saved, form):
 @require_http_methods(["GET", "HEAD", "POST"])
 @private_view
 def budgets(request):
-    today = timezone.localdate().replace(day=1)
+    as_of = timezone.localdate()
+    today = as_of.replace(day=1)
     post = request.method == "POST"
     data = request.POST if post else request.GET
     key = data.get("month", "" if post else today.strftime("%Y-%m"))
@@ -209,10 +261,13 @@ def budgets(request):
         action = "saved" if planned else "cleared" if saved else "left blank"
         messages.success(request, f"{month:%B %Y} budget {action}.")
         return redirect(f"{reverse('myfinance_budgets')}?month={key}")
+    plan = overview(month, categories, rows, saved, form)
+    if plan["lines"] and not plan["locked"]:
+        plan.update(spending_history(month, as_of, plan["lines"]))
     return render(request, "myfinance/budgets.html", {
         "month": month, "today": today, "form": form, "version": token,
         "previous": shift(month, -1), "following": shift(month, 1),
         "last_year": shift(month, -12), "next_year": shift(month, 12),
         "copies": copy_options(month, form.active) if None not in saved else {},
-        **overview(month, categories, rows, saved, form),
+        **plan,
     }, status=status)

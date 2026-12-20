@@ -93,6 +93,12 @@ function budgetBasis(form) {
       document.getElementById("basis-category").textContent = row.dataset.name;
       document.getElementById("basis-amount").textContent = amount == null ? "No amount" : dollars(amount);
       document.getElementById("basis-icon").replaceChildren(category.querySelector(".badge").cloneNode(true));
+      const history = [...row.querySelectorAll(".actual-value")].map(cell => {
+        const copy = cell.cloneNode(true);
+        copy.removeAttribute("role");
+        return copy;
+      });
+      document.getElementById("basis-history").replaceChildren(...history);
       // Edit a temporary copy. Cancel and Escape leave the month's draft untouched.
       text.defaultValue = field.value;
       text.value = field.value;
@@ -118,14 +124,14 @@ function budgetSorting(form) {
   const body = form.querySelector("#budget-rows");
   const elements = [...body.children];
   const headings = [...form.querySelectorAll(".columns [data-key]")];
-  const columns = headings.map(heading => {
-    const title = heading.textContent;
+  const toggle = document.getElementById("show-history");
+  for (const heading of headings) {
+    heading.dataset.title ||= heading.textContent;
     const button = document.createElement("button");
     button.type = "button";
-    button.append(title,icon("sort-both"));
+    button.append(...heading.childNodes,icon("sort-both"));
     heading.replaceChildren(button);
-    return [heading.dataset.key,title];
-  });
+  }
   // Read the draft at sort time. Never move an input while someone is typing.
   function sort(order) {
     const rows = elements.map(element => {
@@ -133,11 +139,25 @@ function budgetSorting(form) {
       const field = element.querySelector("input");
       const monthly = field ? cents(field.value) : current === "" ? null : BigInt(current);
       const annual = annualCents(monthly,element.querySelector(".per-year").dataset.other);
-      return {element,name,monthly:monthly ?? null,annual};
+      const row = {element,name,monthly:monthly ?? null,annual};
+      for (const cell of element.querySelectorAll("[data-ref]")) {
+        row[cell.dataset.ref] = cell.dataset.cents === "" ? null : BigInt(cell.dataset.cents);
+      }
+      return row;
     });
     body.replaceChildren(...sortedCategories(rows,order).map(row => row.element));
   }
-  categoryControls(columns,headings,select,"name",sort);
+  function controls() {
+    form.closest(".allocations").classList.toggle("with-history", Boolean(toggle?.checked));
+    const visible = headings.filter(h => toggle?.checked || !h.classList.contains("actual-heading"));
+    for (const heading of headings) heading.removeAttribute("aria-sort");
+    categoryControls(visible.map(h => [h.dataset.key,h.dataset.title]),visible,select,select.value,sort);
+  }
+  if (toggle) {
+    toggle.parentElement.hidden = false;
+    toggle.addEventListener("change",controls);
+  }
+  controls();
   select.parentElement.hidden = false;
   // Keep tabbing between amounts predictable. Reorder once the editor loses focus.
   body.addEventListener("focusout", event => {

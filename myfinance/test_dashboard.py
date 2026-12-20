@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.test import Client, override_settings
 from django.urls import reverse
 
-from .models import MonthlyBudget, Transaction
+from .models import MonthlyBudget, Source, Transaction
 from .tests import FinanceTestCase
 
 
@@ -77,6 +77,18 @@ class DashboardTests(FinanceTestCase):
                 self.assertContains(page, 'id="accent-picker"', count=1)
                 self.assertContains(page, 'rel="manifest" href="/personal_finance/manifest.webmanifest"', count=1)
                 self.assertContains(page, 'data-worker="/personal_finance/sw.js"', count=1)
+
+    def test_latest_activity_per_source_includes_transfers_without_counting_them_in_spending(self):
+        card = Source.objects.create(name="Second source")
+        empty = Source.objects.create(name="Unused")
+        self.purchase(date=date(2026, 1, 1))
+        self.purchase(date=date(2026, 2, 1), source=card)
+        self.purchase(date=date(2026, 3, 5), kind="transfer", subcategory=None, merchant="")
+        data = self.client.get(self.data).json()
+        self.assertEqual(data["last_by_source"], {
+            str(self.source.pk): "2026-03-05", str(card.pk): "2026-02-01", str(empty.pk): None,
+        })
+        self.assertEqual(len(data["transactions"]), 2)
 
     def test_separate_budgets_exact_amounts_order_and_refresh(self):
         first = self.purchase(amount_cents=9007199254740993)
