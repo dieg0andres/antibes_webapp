@@ -60,12 +60,14 @@ class MyTodoistAdminTests(TestCase):
         self.assertEqual((label.icon, saved.icon), ("lightning", "office"))
         self.change(task, title="Ready", priority=1, project=project.pk, labels=[label.pk], completed="on")
         self.assertTrue(task.completed)
+        self.assertIsNotNone(task.completed_at)
         self.assertTrue(project.favorite)
         self.assertEqual(snapshot()["tasks"][0]["labels"], [label.pk])
         self.assertEqual(snapshot()["filters"][0]["priority"], 1)
         self.assertContains(self.client.get(url(Task, "changelist"), {"q": "Urgent"}), "Ready")
         self.change(task, title="Reopened", priority=1, project=project.pk, labels=[label.pk])
         self.assertFalse(task.completed)
+        self.assertIsNone(task.completed_at)
         for obj in (project, label):
             protected = self.client.post(url(obj, "delete", obj.pk), {"post": "yes", "revision": obj.revision})
             self.assertContains(protected, "protected")
@@ -102,6 +104,7 @@ class MyTodoistAdminTests(TestCase):
         for expected in (date(2027, 2, 28), date(2027, 3, 31)):
             self.change(task, **fields, due=task.due, completed="on")
             self.assertFalse(task.completed)
+            self.assertIsNone(task.completed_at)
             self.assertEqual(task.due, expected)
             self.assertEqual(task.repeat_anchor, date(2027, 1, 31))
         self.change(task, title=task.title, priority=2, recurrence="")

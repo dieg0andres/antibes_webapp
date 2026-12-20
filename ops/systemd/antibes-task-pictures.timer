@@ -1,0 +1,11 @@
+[Unit]
+Description=Check My Todoist picture retention hourly
+
+[Timer]
+# Keep clear of the 03:00 Houston backup.
+OnCalendar=*-*-* *:15:00 UTC
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
