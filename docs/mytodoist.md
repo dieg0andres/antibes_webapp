@@ -1,7 +1,9 @@
 # My Todoist
 
-Open `/mytodoist/` to manage a single personal task list. The Antibes homepage
-password protects the workspace and its edits. The Mac preview uses the project's
+Choose **My Todoist** under **Apps & games** in the
+[app directory](private_access.md#app-directory) or open `/mytodoist/`.
+Use **Antibes menu → App directory** to return. The Antibes password
+protects the workspace and its edits. The Mac preview uses the project's
 usual loopback-only access. [Django administration](private_access.md#django-administration)
 provides a separate login for managing the same records. If a record changes
 in another tab, review the latest version before saving again. Checking
@@ -17,7 +19,8 @@ in another tab, review the latest version before saving again. Checking
   Select a day to start there. **Today** resets the date strip.
 - **Inbox** holds tasks without a project. Deleting a project moves its
   tasks to Inbox. Deleting a label keeps its tasks.
-- **Filters & Labels** lets you create a filter by combining project, label,
+- **Filters & Labels** lists labels alphabetically, ignoring capitalization.
+  Create a filter by combining project, label,
   priority, relative date and text. All selected conditions must match.
   Renaming a project or label preserves its saved filters. Update dependent
   filters before deleting the project or label.
@@ -237,7 +240,8 @@ unless the task has changed since completion.
 
 ## Dashboard and refresh
 
-Open **Dashboard** from the sidebar or **Browse**. The dashboard shows
+Open **My Todoist Dashboard** in the directory or choose **Dashboard**
+from the sidebar or **Browse** in My Todoist. The dashboard shows
 open tasks for today and the next nine days. Select a total or cell to open
 the matching list by date, project and priority. Overdue and unscheduled
 tasks are separate. **Pull old tasks to today** moves all open overdue
@@ -278,15 +282,15 @@ open version has no matching verified release yet, it shows **Not recorded**.
 
 ## Data and release notes
 
-Django stores projects, tasks, labels and filters in the configured SQLite
-database. Both `/mytodoist/` and `/mytodoist/dashboard/` use the same
-database on the server running Antibes. The browser only stores display
-preferences. Neither page requires Todoist or a Todoist API token.
+The workspace at `/mytodoist/` and the dashboard at `/mytodoist/dashboard/`
+share projects, tasks, labels, filters, reminders and picture references in
+SQLite. [Picture files](#pictures-in-a-task) live outside the database.
+The browser remembers display and alert preferences. Neither page requires
+Todoist or a Todoist API token. There is no ongoing sync.
 
-The preview's one-time copy of open tasks lives in the worktree's ignored
-`db.sqlite3`. There is no ongoing sync. Preserve the mytodoist rows before
-removing a worktree with data that should be kept. Keep private fixtures out
-of Git. Do not replace the destination's whole database.
+Each local worktree starts with an empty, ignored `db.sqlite3`. Preserve any
+needed records and their matching pictures before removing the worktree.
+Keep private fixtures out of Git. Do not replace the destination's whole database.
 
 Migration `0006_label_filter_icons` adds an icon field to labels and saved
 filters. SQLite rebuilds both tables, copying existing rows with their

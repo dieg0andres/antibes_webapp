@@ -16,7 +16,7 @@ PAGE_GROUPS = {
         "bridge_remote_control": "Phone remote",
     },
     "Finance": {
-        "myfinance": "MyFinance",
+        "myfinance": "MyFinance Dashboard",
         "myfinance_transactions": "Transactions",
         "myfinance_add": "Add transaction",
         "myfinance_budgets": "Monthly budgets",
@@ -35,15 +35,23 @@ BRIDGE_SCREENS = {
     "calendar": "Calendar", "weather": "Weather", "stocks": "Stocks", "glance": "At a Glance",
 }
 DATA = {
-    "myfinance_data": "MyFinance dashboard",
-    "fleet_data": "Fleet health and usage",
-    "bridge_photos": "Bridge photos",
-    "bridge_weather": "Bridge weather",
-    "bridge_stocks": "Bridge stocks",
-    "bridge_remote_status": "Remote status",
-    "tag2_0_leaderboard": "Tag 2.0 leaderboard",
+    "myfinance_data": ("MyFinance dashboard data", "GET"),
+    "myfinance_details": ("MyFinance transaction details", "Transaction ID"),
+    "myfinance_edit": ("Edit MyFinance transaction", "Transaction ID"),
+    "mytodoist_summaries": ("My Todoist daily summaries", "GET + POST"),
+    "fleet_data": ("Fleet health and usage", "GET"),
+    "fleet_settings": ("Fleet alert settings", "GET + POST"),
+    "fleet_badge": ("Fleet badge count", "GET"),
+    "bridge_photos": ("Bridge photos", "GET"),
+    "bridge_weather": ("Bridge weather", "GET"),
+    "bridge_stocks": ("Bridge stocks", "GET"),
+    "bridge_remote_status": ("Remote status", "GET"),
+    "tag2_0_leaderboard": ("Tag 2.0 leaderboard", "GET + POST"),
 }
 ACTION_LABELS = {
+    "myfinance_unlock": "Unlock MyFinance",
+    "mytodoist_push": "My Todoist push notifications",
+    "fleet_push": "Fleet push notifications",
     "fleet_report": "Fleet machine report",
     "bridge_remote_start": "Start pairing",
     "bridge_remote_cancel": "Cancel pairing code",
@@ -54,6 +62,16 @@ ACTION_LABELS = {
     "bridge_remote_command": "Send command",
     "bridge_remote_poll": "Poll for commands",
     "bridge_remote_disconnect": "Disconnect remote",
+}
+FILES = {
+    "myfinance_manifest": ("MyFinance app manifest", "GET"),
+    "myfinance_worker": ("MyFinance service worker", "GET"),
+    "mytodoist_manifest": ("My Todoist app manifest", "GET"),
+    "mytodoist_worker": ("My Todoist service worker", "GET"),
+    "mytodoist_picture": ("My Todoist task picture", "Picture ID"),
+    "fleet_manifest": ("Fleet app manifest", "GET"),
+    "fleet_worker": ("Fleet service worker", "GET"),
+    "bridge_photo": ("Bridge photo", "Photo ID"),
 }
 ADMIN_LABELS = {
     "index": "Django admin", "login": "Sign in", "logout": "Sign out",
@@ -125,14 +143,15 @@ def build_directory():
         if section and url:
             pages[section].append({**row, "title": PAGE_GROUPS[section][name]})
         elif name in DATA:
-            methods = "GET + POST" if name == "tag2_0_leaderboard" else "GET"
-            groups["Data endpoints"].append({**row, "title": DATA[name], "note": methods})
+            title, note = DATA[name]
+            groups["Data endpoints"].append({**row, "title": title, "note": note})
         elif name in ACTION_LABELS:
             groups["Remote actions"].append({
                 **row, "title": ACTION_LABELS[name], "note": "POST only", "url": None,
             })
-        elif name == "bridge_photo":
-            groups["Files"].append({**row, "title": "Bridge photo", "note": "Photo ID"})
+        elif name in FILES:
+            title, note = FILES[name]
+            groups["Files"].append({**row, "title": title, "note": note})
         elif pattern.lookup_str == "django.views.static.serve":
             groups["Files"].append({**row, "title": "Media file", "note": "File path"})
         elif name.startswith("admin:"):
