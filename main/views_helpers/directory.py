@@ -16,6 +16,8 @@ PAGE_GROUPS = {
         "bridge_remote_control": "Phone remote",
     },
     "Finance": {
+        "myfinance_transactions": "MyFinance",
+        "myfinance_add": "Add transaction",
         "personal_finance_dashboard_ui": "Personal finance",
     },
     "Apps & games": {

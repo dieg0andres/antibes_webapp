@@ -36,6 +36,7 @@ urlpatterns = [
     path('tag2_0/', views.tag2_0, name='tag2_0'),
     path('tag2_0/leaderboard/', views.tag2_0_leaderboard, name='tag2_0_leaderboard'),
     path('tag2_0/leaderboard/ui/', views.tag2_0_leaderboard_ui, name='tag2_0_leaderboard_ui'),
+    path('personal_finance/', include('myfinance.urls')),
     path('personal_finance/dashboard/', views.personal_finance_dashboard, name='personal_finance_dashboard'),
     path('personal_finance/dashboard/ui/', views.personal_finance_dashboard_ui, name='personal_finance_dashboard_ui'),
     path('media/<path:path>', serve, {'document_root': settings.MEDIA_ROOT}),

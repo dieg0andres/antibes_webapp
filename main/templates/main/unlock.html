@@ -18,6 +18,7 @@
       <input type="hidden" name="page" value="{{ page }}">
       <input type="hidden" name="action" value="unlock">
       {% if page == 'mytodoist' %}<input type="hidden" name="task" value="{{ task }}">{% endif %}
+      {% if page == 'myfinance_edit' %}<input type="hidden" name="transaction_id" value="{{ transaction_id }}">{% endif %}
       <h1>Antibes</h1>
       <label for="password">Password</label>
       <div class="field">

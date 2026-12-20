@@ -1,5 +1,31 @@
 # MyFinance
 
+## Transactions
+
+Open `/personal_finance/transactions/` from **MyFinance** in the Antibes
+directory. The workspace uses the Antibes private password. It reads and
+writes the same SQLite records as Django admin. The separate Personal Finance
+dashboard still reads CSV snapshots.
+
+- Search merchants, descriptions, comments, categories, subcategories and
+  sources. Combine a month, source and category with **Filters** for type and
+  subcategory. Phones put all filters under **Filters**. The count and net
+  spending include all matches across pages. Refunds reduce spending and
+  transfers are excluded. Search terms stay out of the URL.
+- Select **Add transaction** or open `/personal_finance/add/` directly.
+  Enter an unsigned amount and choose Expense, Refund or Transfer. The date
+  starts on today in Houston. Select a merchant suggestion with a tap or
+  the arrow keys and Enter, or type a new name. Suggestions use the latest
+  transaction for that merchant. You can override the suggested category,
+  subcategory and source. The browser remembers the last source.
+- Choose **Save & add another** for a batch. Matching date, amount, merchant,
+  type and source trigger a warning so you can confirm a separate purchase.
+- Select a transaction to edit it. Saving updates the list with its existing
+  filters. An older draft cannot overwrite a more recent save. If a conflict
+  appears, review the newer version before trying again.
+
+## Administration
+
 Open `/admin/myfinance/` with a Django staff account that has MyFinance
 permissions. Each of the five models uses Django's view, add, change and
 delete permissions. The Antibes directory password alone gives no admin access.
@@ -86,8 +112,7 @@ historical row per month.
 
 ## Later phases
 
-The planned transaction form will suggest merchants from prior entries and
-allow new names. The planned monthly budget form at
+The planned monthly budget form at
 `/personal_finance/budgets/` will accept a month and one amount per active
-category, calculate the total and save the month together. These end-user
-pages and the dashboard redesign are separate from this admin-only phase.
+category, calculate the total and save the month together. The dashboard
+redesign and budget editor are future phases.

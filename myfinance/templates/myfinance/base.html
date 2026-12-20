@@ -1,0 +1,28 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Transactions{% endblock %} · MyFinance</title>
+  <link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}">
+  <script type="module" src="{% static 'myfinance/transactions.js' %}"></script>
+</head>
+<body>
+  {% include "myfinance/icons.html" %}
+  <header class="mast"><div class="wrap">
+    <a class="brand" href="{% url 'myfinance_transactions' %}">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <rect width="34" height="34" rx="10" fill="#076352"/>
+        <path d="M8 24v-6m9 6V12m9 12V7" stroke="#9af3c9" stroke-width="4.5" stroke-linecap="round"/>
+        <path d="M8 24v-6m9 6v-8" stroke="white" stroke-width="4.5" stroke-linecap="round"/>
+      </svg>MyFinance
+    </a>
+    <a href="{% url 'index' %}" class="directory"><svg class="icon"><use href="#grid"/></svg>Antibes</a>
+  </div></header>
+  <main class="wrap">
+    <div role="status" id="notice">{% for message in messages %}{{ message }}{% endfor %}</div>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

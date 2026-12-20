@@ -1,0 +1,5 @@
+{% extends "myfinance/base.html" %}
+{% block title %}{% if editing %}Edit{% else %}Add{% endif %} transaction{% endblock %}
+{% block content %}
+  <section class="standalone">{% include "myfinance/form.html" %}</section>
+{% endblock %}

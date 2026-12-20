@@ -17,7 +17,10 @@ from django.views.decorators.debug import sensitive_post_parameters, sensitive_v
 COOKIE = "__Host-antibes_access"
 LOCAL_COOKIE = "antibes_local_access"
 MAX_AGE = 400 * 24 * 60 * 60
-PAGES = {"index", "mytodoist", "mytodoist_dashboard", "personal_finance_dashboard_ui", "fleet"}
+PAGES = {
+    "index", "mytodoist", "mytodoist_dashboard", "personal_finance_dashboard_ui", "fleet",
+    "myfinance_transactions", "myfinance_add", "myfinance_edit",
+}
 MAX_FAILURES = 6
 WINDOW = 60
 
@@ -61,13 +64,14 @@ def _prompt(request, page, local, status=200):
         "host": settings.APP_DIRECTORY_HOST,
         "status": status,
         "task": _task_link(request),
+        "transaction_id": request.resolver_match.kwargs.get("pk") or request.POST.get("transaction_id", ""),
     }, status=status)
     if status == 429:
         response["Retry-After"] = str(WINDOW)
     return response
 
 
-def _access(request, view):
+def _access(request, view, *args, **kwargs):
     page = request.resolver_match.url_name
     local = local_directory(request)
     host, _ = split_domain_port(request.get_host())
@@ -78,7 +82,7 @@ def _access(request, view):
 
     if not settings.PRIVATE_PASSWORD_HASH:
         if local:
-            return view(request)
+            return view(request, *args, **kwargs)
         return HttpResponse("Private pages are temporarily unavailable.", status=503)
 
     cookie = LOCAL_COOKIE if local else COOKIE
@@ -101,16 +105,24 @@ def _access(request, view):
         status = _password_status(request.POST.get("password"))
         if status != 200:
             return _prompt(request, target, local, status)
-        response = redirect(target)
+        if target == "myfinance_edit":
+            value = request.POST.get("transaction_id", "")
+            if value.isascii() and value.isdecimal() and len(value) <= 19 and 0 < int(value) < 2**63:
+                response = redirect(target, pk=int(value))
+            else:
+                response = redirect("myfinance_transactions")
+        else:
+            response = redirect(target)
         if target == "mytodoist" and (task := _task_link(request)):
             response["Location"] += "?task=" + task
     elif request.get_signed_cookie(cookie, default=None, salt=salt, max_age=MAX_AGE) == "unlocked":
-        response = view(request)
+        response = view(request, *args, **kwargs)
         # Let the original cookie expire even when a browser keeps checking the badge.
         if (page == "mytodoist" and request.method == "GET" and request.GET.get("badge") == "remaining"
                 and request.headers.get("Accept") == "application/json"):
             return response
-    elif page == "mytodoist" and request.headers.get("Accept") == "application/json":
+    elif ((page.startswith("myfinance_") and request.headers.get("X-MyFinance") == "fragment")
+          or (page == "mytodoist" and request.headers.get("Accept") == "application/json")):
         return JsonResponse({"error": "Password required."}, status=403)
     elif page in PAGES and request.method in ("GET", "HEAD"):
         return _prompt(request, page, local)
@@ -128,8 +140,8 @@ def private_view(view):
     @wraps(view)
     @never_cache
     @sensitive_post_parameters("password")
-    def wrapped(request):
-        response = _access(request, view)
+    def wrapped(request, *args, **kwargs):
+        response = _access(request, view, *args, **kwargs)
         response["X-Robots-Tag"] = "noindex, nofollow"
         return response
 

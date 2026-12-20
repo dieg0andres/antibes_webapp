@@ -7,38 +7,18 @@ from django.contrib import admin
 from unfold.admin import ModelAdmin
 from unfold.widgets import UnfoldAdminDecimalFieldWidget, UnfoldAdminTextInputWidget
 
+from .forms import AmountForm, FinanceForm
 from .models import Category, MonthlyBudget, Source, Subcategory, Transaction
 
 
-class FinanceForm(forms.ModelForm):
+class AdminAmountForm(AmountForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for name in ("category", "subcategory", "source"):
-            if name in self.fields:
-                choices = self.instance.available_choices(name)
-                if name == "subcategory":
-                    choices = choices.select_related("category")
-                self.fields[name].queryset = choices
+        if "amount" in self.fields:
+            self.fields["amount"].widget = UnfoldAdminDecimalFieldWidget(attrs={"step": "0.01", "min": "0"})
 
 
-class AmountForm(FinanceForm):
-    amount = forms.DecimalField(
-        label="Amount (USD)", decimal_places=2, max_digits=18, min_value=Decimal("0"),
-        widget=UnfoldAdminDecimalFieldWidget(attrs={"step": "0.01", "min": "0"}),
-    )
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        if self.instance.amount_cents is not None:
-            self.initial["amount"] = Decimal(self.instance.amount_cents).scaleb(-2)
-
-    def clean_amount(self):
-        amount = self.cleaned_data["amount"]
-        self.instance.amount_cents = int(amount * 100)
-        return amount
-
-
-class BudgetForm(AmountForm):
+class BudgetForm(AdminAmountForm):
     month = forms.DateField(
         input_formats=["%Y-%m"], help_text="Choose a month and year.",
         widget=UnfoldAdminTextInputWidget(attrs={"type": "month"}),
@@ -83,7 +63,7 @@ class AmountAdmin(FinanceAdmin):
 
 @admin.register(Transaction)
 class TransactionAdmin(AmountAdmin):
-    form = AmountForm
+    form = AdminAmountForm
     fields = ("date", "kind", "amount", "source", "subcategory", "merchant", "description",
               "comments", "expensesdb_row", "created_at", "updated_at")
     readonly_fields = ("expensesdb_row", "created_at", "updated_at")
