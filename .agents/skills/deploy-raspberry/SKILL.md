@@ -253,20 +253,23 @@ Use a bounded HTTPS GET under `https://app.antibesln.com/static/` for
 at least one asset beneath each new or repaired static directory.
 Require HTTP 200, the expected content type and bytes matching the collected
 file. A Bridge JavaScript check alone misses failures in other folders.
-Resolve failures before recording the deployment.
+Resolve failures before reporting the release as successful.
 
-After the new web release passes verification, record its completion time
-on P1. From the release checkout with its environment active, run
+P1 automatically verifies the new web commit in the background and records
+the successful deployment. Confirm the result on P1 from the release
+checkout with its environment active. This command only reads the record.
 
 ```bash
-python manage.py record_mytodoist_deployment
+python manage.py check_mytodoist_deployment --wait 30
 ```
 
-Confirm the printed Houston time. The command associates the current My
-Todoist files with this deployment in an ignored local JSON file. It does
-not change SQLite. Skip it on baseline checks, health checks and ordinary
-restarts. Resume any paused services according to the maintenance plan,
-using step 6 for Fleet.
+Confirm the printed commit and Houston time. A new Git commit counts even
+when the My Todoist interface files are unchanged. If still pending, inspect
+the web service journal for the automatic check and retry the read-only
+command after the background retries. Never set the time by hand or restart
+just to change it. Report a missing timestamp separately from web health.
+Resume any paused services according to the maintenance plan, using step 6
+for Fleet.
 
 ## 6. Restart or resume Fleet only when authorized
 

@@ -65,3 +65,34 @@ raw_env = [
     "DJANGO_SETTINGS_MODULE=config.settings",
     # "SECRET_KEY=supersecret",   # prefer storing secrets outside this file (systemd EnvironmentFile)
 ]
+
+
+def on_starting(server):
+    """Pin the checkout to this preloaded master, before it forks workers."""
+    import os
+
+    if not os.environ.get("INVOCATION_ID"):
+        return
+    try:
+        from config.deployment import checkout_commit
+
+        server.app.antibes_commit = checkout_commit()
+    except Exception:
+        server.log.exception("Cannot identify the web release. Deployment time unchanged.")
+
+
+def post_worker_init(worker):
+    """Only the first worker of a new master starts a background check."""
+    commit = getattr(worker.app, "antibes_commit", None)
+    if not commit or worker.age != 1:
+        return
+    try:
+        from threading import Thread
+
+        from config.deployment import verify_after_start
+
+        # A blocking check in the master would prevent the very workers it needs.
+        Thread(target=verify_after_start, args=(commit, worker.ppid, worker.log),
+               name="verify-deployment", daemon=True).start()
+    except Exception:
+        worker.log.exception("Cannot start deployment verification. Deployment time unchanged.")

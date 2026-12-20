@@ -270,10 +270,11 @@ The version covers the workspace and dashboard templates, scripts, styles
 and notification worker. Editing tasks or deploying another Antibes app
 doesn't change it. The private version check returns no task data.
 
-The [deployment procedure](../.agents/skills/deploy-raspberry/SKILL.md)
-records the verified release in `.mytodoist-deployment.json` on P1.
-Restarts and routine checks leave this file alone. An unrecorded release
-shows **Not recorded** until verification finishes.
+P1 [verifies a new web commit automatically](recovery.md#automatic-deployment-time)
+and saves its Houston deployment time even for a manual release. A web
+release that keeps the same My Todoist files updates the time without
+prompting you to reload. A routine restart preserves the time. If the
+open version has no matching verified release yet, it shows **Not recorded**.
 
 ## Data and release notes
 

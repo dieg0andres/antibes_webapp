@@ -14,19 +14,20 @@ RECORD = settings.BASE_DIR / ".mytodoist-deployment.json"
 HOUSTON = ZoneInfo("America/Chicago")
 
 
-def record_deployment(version):
+def record_deployment(version, commit):
     # Replace the record atomically so live requests never read a partial write.
-    record = {"version": version, "deployed_at": timezone.now().isoformat()}
+    record = {"version": version, "commit": commit, "deployed_at": timezone.now().isoformat()}
     with TemporaryDirectory(dir=RECORD.parent) as directory:
         temp = Path(directory) / RECORD.name
         temp.write_text(json.dumps(record), encoding="utf-8")
         temp.replace(RECORD)
 
 
-def deployment_label(version):
+def deployment_label(version, *, commit=None):
     try:
         record = json.loads(RECORD.read_text(encoding="utf-8"))
-        if record["version"] != version:
+        # Old records still identify the open UI but cannot confirm a new web release.
+        if record["version"] != version or (commit is not None and record.get("commit") != commit):
             return None
         deployed = datetime.fromisoformat(record["deployed_at"])
         if timezone.is_naive(deployed):
