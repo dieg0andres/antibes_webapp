@@ -18,6 +18,7 @@ PAGE_GROUPS = {
     "Finance": {
         "myfinance_transactions": "MyFinance",
         "myfinance_add": "Add transaction",
+        "myfinance_budgets": "Monthly budgets",
         "personal_finance_dashboard_ui": "Personal finance",
     },
     "Apps & games": {

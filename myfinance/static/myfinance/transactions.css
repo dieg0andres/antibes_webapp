@@ -42,6 +42,19 @@ button, select, summary { cursor: pointer; }
   gap: 12px;
 }
 .mast .wrap { height: 70px; }
+.sections { display: flex; gap: 24px; align-self: stretch; margin: 0 auto 0 28px; }
+.sections a { display: flex; align-items: center; color: var(--muted); font-size: 14px; font-weight: 560; padding-top: 3px; border-bottom: 3px solid transparent; }
+.sections a[aria-current] { border-color: var(--green); color: var(--green); }
+.sections a:hover { color: var(--green); }
+@media (max-width: 560px) {
+  .sections { margin: 0; gap: 14px; }
+  .sections a { font-size: 13px; }
+  .directory span { display: none; }
+}
+@media (max-width: 385px) {
+  .mast .brand svg { display: none; }
+  .sections { gap: 10px; }
+}
 .brand, .directory, .btn, .pages div, .toggle, .buttons {
   display: inline-flex;
   align-items: center;

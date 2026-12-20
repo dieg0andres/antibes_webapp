@@ -1,6 +1,7 @@
 """Shared password for the directory and its private dashboards, separate from admin."""
 
 import fcntl
+import re
 import time
 from functools import wraps
 
@@ -19,7 +20,7 @@ LOCAL_COOKIE = "antibes_local_access"
 MAX_AGE = 400 * 24 * 60 * 60
 PAGES = {
     "index", "mytodoist", "mytodoist_dashboard", "personal_finance_dashboard_ui", "fleet",
-    "myfinance_transactions", "myfinance_add", "myfinance_edit",
+    "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_budgets",
 }
 MAX_FAILURES = 6
 WINDOW = 60
@@ -64,6 +65,7 @@ def _prompt(request, page, local, status=200):
         "host": settings.APP_DIRECTORY_HOST,
         "status": status,
         "task": _task_link(request),
+        "month": request.POST.get("month", "") if request.method == "POST" else request.GET.get("month", ""),
         "transaction_id": request.resolver_match.kwargs.get("pk") or request.POST.get("transaction_id", ""),
     }, status=status)
     if status == 429:
@@ -115,6 +117,8 @@ def _access(request, view, *args, **kwargs):
             response = redirect(target)
         if target == "mytodoist" and (task := _task_link(request)):
             response["Location"] += "?task=" + task
+        if target == "myfinance_budgets" and re.fullmatch(r"[1-9][0-9]{3}-(0[1-9]|1[0-2])", request.POST.get("month", "")):
+            response["Location"] += "?month=" + request.POST["month"]
     elif request.get_signed_cookie(cookie, default=None, salt=salt, max_age=MAX_AGE) == "unlocked":
         response = view(request, *args, **kwargs)
         # Let the original cookie expire even when a browser keeps checking the badge.

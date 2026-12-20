@@ -1,0 +1,193 @@
+from datetime import date
+from unittest.mock import patch
+
+from django.core.exceptions import ValidationError
+from django.db import OperationalError
+from django.test import Client, override_settings
+from django.urls import reverse
+
+from .models import Category, MonthlyBudget
+from .tests import FinanceTestCase
+
+
+@override_settings(DEBUG=True, LOCAL_APP_DIRECTORY=True, PRIVATE_PASSWORD_HASH="", SECURE_SSL_REDIRECT=False,
+                   ALLOWED_HOSTS=["127.0.0.1", "app.antibesln.com", "other.test"])
+class BudgetTests(FinanceTestCase):
+    def setUp(self):
+        self.client.defaults["HTTP_HOST"] = "127.0.0.1:8794"
+        self.url = reverse("myfinance_budgets")
+        self.food_field = f"amount_{self.food.pk}"
+        self.travel_field = f"amount_{self.travel.pk}"
+
+    def page(self, month):
+        return self.client.get(self.url, {"month": month})
+
+    def draft(self, month, food="", travel=""):
+        return {
+            "month": month, "version": self.page(month).context["version"],
+            self.food_field: food, self.travel_field: travel,
+        }
+
+    def history(self):
+        self.purchase()
+        return MonthlyBudget.objects.create(month=date(2025, 12, 1), amount_cents=3500000)
+
+    @override_settings(DEBUG=False, PRIVATE_PASSWORD_HASH="configured")
+    def test_private_budget_and_unlock_to_specific_month(self):
+        self.history()
+        client = Client(HTTP_HOST="app.antibesln.com")
+        page = client.get(self.url, {"month": "2025-12"}, secure=True)
+        self.assertTemplateUsed(page, "main/unlock.html")
+        self.assertContains(page, 'name="month" value="2025-12"')
+        self.assertNotContains(page, "35,000")
+        self.assertEqual(client.post(self.url, {}, secure=True).status_code, 403)
+        self.assertEqual(client.get(self.url, HTTP_HOST="other.test", secure=True).status_code, 404)
+        with patch("main.private_access._password_status", return_value=200):
+            login = client.post("/", {"page": "myfinance_budgets", "month": "2025-12"}, secure=True)
+            self.assertRedirects(login, self.url + "?month=2025-12", fetch_redirect_response=False)
+            invalid = client.post("/", {"page": "myfinance_budgets", "month": "2026-11&other=1"}, secure=True)
+            self.assertRedirects(invalid, self.url, fetch_redirect_response=False)
+        page = client.get(login.url, secure=True)
+        self.assertIn("no-store", page["Cache-Control"])
+        self.assertEqual(page["X-Robots-Tag"], "noindex, nofollow")
+        self.assertContains(page, "$35,000.00")
+
+    def test_default_month_navigation_and_csrf(self):
+        with patch("myfinance.budgets.timezone.localdate", return_value=date(2027, 1, 31)):
+            page = self.client.get(self.url)
+        self.assertEqual(page.context["month"], date(2027, 1, 1))
+        self.assertContains(page, 'href="?month=2026-12"')
+        self.assertContains(page, 'href="?month=2028-01"')
+        self.assertNotContains(page, "transactions.js")
+        self.assertContains(self.client.get(reverse("myfinance_transactions")), f'href="{self.url}"')
+        client = Client(enforce_csrf_checks=True, HTTP_HOST="127.0.0.1:8794")
+        data = self.draft("2027-01", "16.30")
+        self.assertEqual(client.post(self.url, data).status_code, 403)
+        data["csrfmiddlewaretoken"] = client.get(self.url).cookies["csrftoken"].value
+        self.assertRedirects(client.post(self.url, data), self.url + "?month=2027-01")
+        self.assertEqual(MonthlyBudget.total_cents(2027), 1630)
+
+    def test_create_edit_and_clear_in_a_mixed_year(self):
+        history = self.history()
+        MonthlyBudget.objects.create(month=date(2026, 1, 1), category=self.food, amount_cents=999)
+        MonthlyBudget.objects.create(month=date(2025, 1, 1), category=self.food, amount_cents=111)
+        page = self.client.post(self.url, self.draft("2025-03", "10.01", ".09"), follow=True)
+        self.assertEqual(page.context["monthly"], "$10.10")
+        self.assertEqual(page.context["yearly"], "$35,011.21")
+        self.assertEqual(page.context["count"], 3)
+        self.assertEqual(page.context["other_months"], 3500111)
+        self.assertEqual(page.context["lines"][0]["yearly"], "$11.12")
+        self.assertEqual(page.context["lines"][0]["other"], 111)
+        self.assertEqual(page.context["form"][self.food_field].value(), "10.01")
+        page = self.client.post(self.url, self.draft("2025-03", "", "20.20"), follow=True)
+        self.assertEqual(page.context["monthly"], "$20.20")
+        self.assertEqual(page.context["yearly"], "$35,021.31")
+        self.assertEqual(MonthlyBudget.total_cents(2025), 3502131)
+        self.assertEqual(MonthlyBudget.total_cents(2026), 999)
+        self.assertEqual(MonthlyBudget.objects.count(), 4)
+        history.refresh_from_db()
+        self.assertEqual(history.amount_cents, 3500000)
+        self.assertIsNone(history.category_id)
+
+    def test_explicit_zero_and_absent_plan_are_different(self):
+        page = self.client.post(self.url, self.draft("2027-04", "0"), follow=True)
+        self.assertEqual(page.context["monthly"], "$0.00")
+        self.assertEqual(page.context["yearly"], "$0.00")
+        self.assertEqual(page.context["count"], 1)
+        self.assertTrue(page.context["planned"])
+        self.assertEqual(MonthlyBudget.total_cents(2027), 0)
+        page = self.client.post(self.url, self.draft("2027-04"), follow=True)
+        self.assertContains(page, "budget cleared")
+        self.assertEqual(page.context["monthly"], "—")
+        self.assertEqual(page.context["yearly"], "—")
+        self.assertEqual(page.context["count"], 0)
+        self.assertIsNone(MonthlyBudget.total_cents(2027))
+
+    def test_historical_month_blocks_all_writes_and_copying(self):
+        history = self.history()
+        page = self.page("2025-12")
+        self.assertContains(page, "fixed historical budget of $35,000.00")
+        self.assertNotContains(page, "Save budget")
+        self.assertNotContains(page, self.food_field)
+        self.assertEqual(page.context["yearly"], "$35,000.00")
+        for month in ("2025-12", "2026-01", "2026-12"):
+            self.assertEqual(self.page(month).context["copies"], {})
+        data = self.draft("2025-12", "14000")
+        self.assertEqual(self.client.post(self.url, data).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {"month": "2025-12"}).status_code, 403)
+        self.assertEqual(MonthlyBudget.objects.get().pk, history.pk)
+        self.assertEqual(MonthlyBudget.total_cents(2025), 3500000)
+
+    def test_archived_allocations_are_locked_and_keep_counting(self):
+        row = MonthlyBudget.objects.create(month=date(2027, 6, 1), category=self.travel, amount_cents=4100)
+        self.travel.active = False
+        self.travel.save()
+        page = self.page("2027-06")
+        self.assertContains(page, "Archived")
+        self.assertNotContains(page, self.travel_field)
+        self.assertEqual(page.context["archived"], 4100)
+        data = self.draft("2027-06", "60", "100")
+        self.assertEqual(self.client.post(self.url, data).status_code, 409)
+        del data[self.travel_field]
+        page = self.client.post(self.url, data, follow=True)
+        self.assertEqual(page.context["yearly"], "$101.00")
+        row.refresh_from_db()
+        self.assertEqual(row.amount_cents, 4100)
+        self.assertEqual(self.page("2027-07").context["copies"], {"June 2027": {self.food_field: "60.00"}})
+
+    def test_copy_options_span_january_and_prior_year_without_writing(self):
+        MonthlyBudget.objects.create(month=date(2026, 12, 1), category=self.food, amount_cents=1001)
+        MonthlyBudget.objects.create(month=date(2026, 1, 1), category=self.travel, amount_cents=0)
+        page = self.page("2027-01")
+        self.assertEqual(page.context["copies"], {
+            "December 2026": {self.food_field: "10.01"}, "January 2026": {self.travel_field: "0.00"},
+        })
+        self.assertEqual(page.context["count"], 0)
+        self.assertIsNone(MonthlyBudget.total_cents(2027))
+
+    def test_invalid_or_missing_month_never_defaults_on_post(self):
+        for key in ("", "0", "2026-2", "2026-00", "2026-13", "2026-01-01", "2026-W05", "0000-01"):
+            with self.subTest(month=key):
+                self.assertEqual(self.page(key).status_code, 400)
+                self.assertEqual(self.client.post(self.url, {"month": key}).status_code, 400)
+        self.assertEqual(self.client.post(self.url).status_code, 400)
+        self.assertEqual(self.client.post(self.url, {"month": ["2026-01", "2026-02"]}).status_code, 400)
+        self.assertFalse(MonthlyBudget.objects.exists())
+
+    def test_invalid_amount_keeps_draft_and_saves_nothing(self):
+        for invalid in ("-1", "1.002", "1e3", "NaN", "11,00", ".", "99999999999999999"):
+            with self.subTest(amount=invalid):
+                response = self.client.post(self.url, self.draft("2027-05", "150", invalid))
+                self.assertIn(self.travel_field, response.context["form"].errors)
+                self.assertEqual(response.context["form"][self.food_field].value(), "150")
+        self.assertFalse(MonthlyBudget.objects.exists())
+
+    def test_stale_partial_and_retargeted_forms_cannot_erase_saved_amounts(self):
+        old = self.draft("2027-03", "250")
+        self.client.post(self.url, self.draft("2027-03", "100", "200"))
+        data = self.draft("2027-03", "400")
+        for payload in (old, {**data, "month": "2027-02"}, {**data, "amount_0": "1"},
+                        {**data, self.travel_field: ["10", ""]},
+                        {k: v for k, v in data.items() if k != self.travel_field}):
+            response = self.client.post(self.url, payload)
+            self.assertContains(response, "Review latest budget", status_code=409)
+            self.assertNotContains(response, "Save budget", status_code=409)
+        Category.objects.create(name="Household")
+        self.assertEqual(self.client.post(self.url, data).status_code, 409)
+        self.assertEqual(MonthlyBudget.total_cents(2027), 30000)
+
+    def test_late_failure_rolls_back_all_rows(self):
+        data = self.draft("2027-03", "10", "20")
+        for error in (ValidationError("Archived"), OperationalError("database is locked")):
+            with patch.object(MonthlyBudget, "clean", side_effect=[None, error]):
+                response = self.client.post(self.url, data)
+            self.assertContains(response, "Your changes were not saved", status_code=409)
+            self.assertNotContains(response, "budget saved", status_code=409)
+            self.assertFalse(MonthlyBudget.objects.exists())
+
+    def test_empty_category_list(self):
+        Category.objects.update(active=False)
+        page = self.page("2027-12")
+        self.assertContains(page, "Add an active category")
+        self.assertNotContains(page, "Save budget")
+        self.assertContains(page, 'href="?month=2028-01"')

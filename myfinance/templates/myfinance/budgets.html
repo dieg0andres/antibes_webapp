@@ -1,0 +1,108 @@
+{% extends "myfinance/base.html" %}
+{% load static %}
+{% block title %}{{ month|date:"F Y" }} budget{% endblock %}
+{% block assets %}
+  <link rel="stylesheet" href="{% static 'myfinance/budgets.css' %}">
+  <script type="module" src="{% static 'myfinance/budgets.js' %}"></script>
+{% endblock %}
+{% block content %}
+  <div class="heading budget-heading">
+    <h1>Budgets</h1>
+    <nav class="period" aria-label="Budget month">
+      {% if today != month %}<a class="today" href="?month={{ today|date:'Y-m' }}">This month</a>{% endif %}
+      {% if previous %}<a href="?month={{ previous|date:'Y-m' }}" aria-label="Previous month"><svg class="icon back"><use href="#chevron"/></svg></a>{% endif %}
+      <strong>{{ month|date:"F Y" }}</strong>
+      {% if following %}<a href="?month={{ following|date:'Y-m' }}" aria-label="Next month"><svg class="icon"><use href="#chevron"/></svg></a>{% endif %}
+    </nav>
+  </div>
+  <div class="plan">
+    <section class="totals panel" aria-label="Budget totals"
+             data-archived="{{ archived }}" data-other="{{ other_months }}"
+             data-saved="{{ planned|yesno:'1,0' }}">
+      <div>{{ month|date:"F" }} budget<strong id="monthly">{{ monthly }}</strong></div>
+      <div>{{ month.year }} budget<strong id="annual">{{ yearly }}</strong></div>
+      {% if locked %}
+        <span class="locked"><svg class="icon"><use href="#lock"/></svg>Historical budget</span>
+      {% elif form.active %}
+        <button class="btn primary" form="budget" type="submit">Save budget</button>
+      {% endif %}
+    </section>
+    <section class="allocations panel{% if locked %} readonly{% endif %}" aria-labelledby="breakdown">
+      <div class="plan-head">
+        <h2 id="breakdown">By category</h2>
+        {% if copies %}
+          {{ copies|json_script:"copies" }}
+          <select id="copy" aria-label="Copy into blank fields" hidden>
+            <option value="">Copy from…</option>
+            {% for label in copies %}<option>{{ label }}</option>{% endfor %}
+          </select>
+        {% endif %}
+      </div>
+      {% if locked %}
+        <p class="hint">This month has a fixed historical budget of {{ monthly }}. No category amounts were recorded.</p>
+      {% elif form.active %}
+        <p class="hint" id="guidance" role="status">Leave an amount blank to skip or clear it. Enter 0 for a zero budget.</p>
+      {% else %}
+        <p class="hint">Add an active category in MyFinance admin to start budgeting.</p>
+      {% endif %}
+      <form id="budget" method="post" action="{% url 'myfinance_budgets' %}" autocomplete="off">
+        {% if not locked and form.active %}
+          {% csrf_token %}
+          <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+          <input type="hidden" name="version" value="{{ version }}">
+          {% if form.errors %}<p class="error" role="alert">Nothing was saved. Check the highlighted fields below.</p>{% endif %}
+        {% endif %}
+        {% if lines or historical %}
+          <div class="allocation columns" aria-hidden="true">
+            <span>Category</span><span>{{ month|date:"M" }} budget</span><span>{{ month.year }} total</span>
+          </div>
+        {% endif %}
+        {% for line in lines %}
+          <div class="allocation">
+            <div class="category">
+              <span class="badge {{ line.symbol }}"><svg class="icon" aria-hidden="true"><use href="#{{ line.symbol }}"/></svg></span>
+              {% if line.field %}<label for="{{ line.field.id_for_label }}">{{ line.category }}</label>
+              {% else %}<span>{{ line.category }}{% if not line.category.active %} <small>Archived</small>{% endif %}</span>{% endif %}
+            </div>
+            {% if line.field %}
+              <div class="money">
+                <span aria-hidden="true">$</span>{{ line.field }}
+              </div>
+            {% else %}
+              <span>{{ line.monthly }}</span>
+            {% endif %}
+            <span class="per-year" data-other="{{ line.other }}">{{ line.yearly }}</span>
+            {{ line.field.errors }}
+          </div>
+        {% endfor %}
+        {% if historical %}
+          <div class="allocation past">
+            <div class="category"><span class="badge"><svg class="icon"><use href="#lock"/></svg></span>Historical budgets</div>
+            <span>{% if locked %}{{ monthly }}{% else %}—{% endif %}</span>
+            <span>{{ historical }}</span>
+          </div>
+        {% endif %}
+      </form>
+    </section>
+    <aside class="calendar panel">
+      <div class="plan-head">
+        <h2>{{ month.year }} overview</h2>
+        <nav class="period" aria-label="Budget year">
+          {% if last_year %}<a href="?month={{ last_year|date:'Y-m' }}" aria-label="Previous year"><svg class="icon back"><use href="#chevron"/></svg></a>{% endif %}
+          {% if next_year %}<a href="?month={{ next_year|date:'Y-m' }}" aria-label="Next year"><svg class="icon"><use href="#chevron"/></svg></a>{% endif %}
+        </nav>
+      </div>
+      <p class="hint"><span id="count">{{ count }}</span> of 12 months budgeted</p>
+      <nav class="months" aria-label="Months of {{ month.year }}">
+        {% for item in months %}
+          <a href="?month={{ item.date|date:'Y-m' }}"{% if item.date == month %} aria-current="date"{% endif %}>
+            {{ item.date|date:"F" }}
+            {% if item.locked %}<svg class="icon" role="img" aria-label="Historical"><use href="#lock"/></svg>{% endif %}
+            <span>{{ item.total }}</span>
+          </a>
+        {% endfor %}
+      </nav>
+      {% if historical %}<p class="legend"><svg class="icon"><use href="#lock"/></svg>Historical totals are included in {{ month.year }}.</p>{% endif %}
+    </aside>
+  </div>
+{% endblock %}

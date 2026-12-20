@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Transactions{% endblock %} · MyFinance</title>
   <link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}">
-  <script type="module" src="{% static 'myfinance/transactions.js' %}"></script>
+  {% block assets %}<script type="module" src="{% static 'myfinance/transactions.js' %}"></script>{% endblock %}
 </head>
 <body>
   {% include "myfinance/icons.html" %}
@@ -18,7 +18,11 @@
         <path d="M8 24v-6m9 6v-8" stroke="white" stroke-width="4.5" stroke-linecap="round"/>
       </svg>MyFinance
     </a>
-    <a href="{% url 'index' %}" class="directory"><svg class="icon"><use href="#grid"/></svg>Antibes</a>
+    <nav class="sections" aria-label="MyFinance">
+      <a href="{% url 'myfinance_transactions' %}"{% if request.resolver_match.url_name != 'myfinance_budgets' %} aria-current="page"{% endif %}>Transactions</a>
+      <a href="{% url 'myfinance_budgets' %}"{% if request.resolver_match.url_name == 'myfinance_budgets' %} aria-current="page"{% endif %}>Budgets</a>
+    </nav>
+    <a href="{% url 'index' %}" class="directory" aria-label="Antibes"><svg class="icon"><use href="#grid"/></svg><span>Antibes</span></a>
   </div></header>
   <main class="wrap">
     <div role="status" id="notice">{% for message in messages %}{{ message }}{% endfor %}</div>

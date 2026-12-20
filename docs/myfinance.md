@@ -24,6 +24,26 @@ dashboard still reads CSV snapshots.
   filters. An older draft cannot overwrite a more recent save. If a conflict
   appears, review the newer version before trying again.
 
+## Monthly budgets
+
+Open **Budgets** from MyFinance or visit `/personal_finance/budgets/`.
+The editor opens to the current month in Houston. Use the month arrows or
+choose a month in the year overview. The year arrows keep the selected month.
+Direct links such as `/personal_finance/budgets/?month=2027-01` work after
+unlocking the directory.
+
+- Enter dollar amounts for active categories. The monthly and calendar-year
+  totals update as you type. The annual total includes each planned month
+  once, including historical totals. A dash means there is no budget.
+- Leave an amount blank to skip a category. Clearing a saved amount removes
+  that allocation on save. Enter `0` for a deliberate zero budget.
+- When a category plan exists for the previous month or the same month last
+  year, **Copy from…** fills blank fields for matching active categories.
+  Review the amounts and choose **Save budget** to save just the selected
+  month. The entire form saves together. Reload if another tab changed it.
+- Archived allocations stay in the totals and are read-only. Locked historical
+  months have only a total. They cannot be edited or used as copy sources.
+
 ## Administration
 
 Open `/admin/myfinance/` with a Django staff account that has MyFinance
@@ -101,7 +121,7 @@ return `None` when no budget exists, distinct from an explicit zero.
 The import creates one historical total of **$35,000** for each distinct
 past month represented in the imported transactions. These rows use
 `HISTORICAL_MONTH_CENTS` with a null category.
-Those totals are read-only in admin. A month cannot mix an assumed total with
+Those totals are read-only in both the editor and admin. A month cannot mix an assumed total with
 category allocations. A missing budget never defaults to $35,000 as time passes.
 Neither `Budget_26` nor `Budget_27` is an input.
 
@@ -110,9 +130,4 @@ cross-record validation for archived selections and historical budgets.
 The database enforces unique allocations, the historical amount and one
 historical row per month.
 
-## Later phases
-
-The planned monthly budget form at
-`/personal_finance/budgets/` will accept a month and one amount per active
-category, calculate the total and save the month together. The dashboard
-redesign and budget editor are future phases.
+The dashboard redesign remains a future phase.
