@@ -37,6 +37,21 @@ test("Only installed Mac Safari reserves extra space for window controls", () =>
     assert.ok(!reservesSpace({...safari, platform: "iPhone", maxTouchPoints: 5}));
 });
 
+test("Only installed iPad apps get the extra header inset, including in desktop mode", () => {
+    const ipad = {vendor: "Apple Computer, Inc.", platform: "iPad", maxTouchPoints: 5};
+    const desktop = {...ipad, platform: "MacIntel"};
+    const hasInset = (navigator, standalone = true) =>
+        "ipadWindow" in appearance(null, false, false, {navigator, standalone}).dataset;
+    assert.ok(hasInset(ipad));
+    assert.ok(hasInset(desktop));
+    assert.ok(hasInset({...desktop, standalone: true}, false));
+    assert.ok(!hasInset(ipad, false));
+    assert.ok(!hasInset(desktop, false));
+    assert.ok(!hasInset({...desktop, maxTouchPoints: 0}));
+    assert.ok(!hasInset({...ipad, platform: "iPhone"}));
+    assert.ok(!hasInset({platform: "Linux armv8l", maxTouchPoints: 5}));
+});
+
 test("Follow Device responds immediately and explicit modes survive device changes", () => {
     const app = appearance();
     assert.equal(app.picker.value, "system");

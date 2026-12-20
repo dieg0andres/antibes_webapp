@@ -26,6 +26,11 @@
 /* Reserve a full row for the Mac window buttons even if the safe area is zero. */
 :root[data-mac-window] { --top: max(40px, env(safe-area-inset-top, 0px)); }
 
+/* Keep both sides of the installed iPad header below the status bar fade. */
+@media (min-width: 601px) {
+    :root[data-ipad-window] { --top: calc(env(safe-area-inset-top, 0px) + 32px); }
+}
+
 :root[data-theme="dark"] {
     color-scheme: dark;
     --paper: #1c1d20;

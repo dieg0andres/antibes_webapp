@@ -4,11 +4,14 @@
     const device = matchMedia("(prefers-color-scheme: dark)");
     const root = document.documentElement;
 
-    // A Safari Dock app can draw the Mac window buttons over the page.
-    // iPads can also report a Mac platform when using desktop sites.
-    if (navigator.vendor?.startsWith("Apple") && navigator.platform?.startsWith("Mac") &&
-        !navigator.maxTouchPoints && matchMedia("(display-mode: standalone)").matches) {
-        root.dataset.macWindow = "";
+    // An iPad requesting desktop sites can report the same platform as a Mac.
+    if (navigator.standalone || matchMedia("(display-mode: standalone)").matches) {
+        const mac = navigator.platform?.startsWith("Mac");
+        if (navigator.platform === "iPad" || (mac && navigator.maxTouchPoints > 1)) {
+            root.dataset.ipadWindow = "";
+        } else if (mac && !navigator.maxTouchPoints && navigator.vendor?.startsWith("Apple")) {
+            root.dataset.macWindow = "";
+        }
     }
 
     function apply(value) {
