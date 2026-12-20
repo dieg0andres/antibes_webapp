@@ -106,6 +106,10 @@ def _access(request, view):
             response["Location"] += "?task=" + task
     elif request.get_signed_cookie(cookie, default=None, salt=salt, max_age=MAX_AGE) == "unlocked":
         response = view(request)
+        # Let the original cookie expire even when a browser keeps checking the badge.
+        if (page == "mytodoist" and request.method == "GET" and request.GET.get("badge") == "remaining"
+                and request.headers.get("Accept") == "application/json"):
+            return response
     elif page == "mytodoist" and request.headers.get("Accept") == "application/json":
         return JsonResponse({"error": "Password required."}, status=403)
     elif page in PAGES and request.method in ("GET", "HEAD"):

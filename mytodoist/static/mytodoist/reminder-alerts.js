@@ -30,6 +30,14 @@ function notifyHiddenTab(key, title) {
 export function startReminderAlerts(api, container, zone, onDismiss, onBadge) {
     const cards = new Map();
     const format = new Intl.DateTimeFormat("en-GB", {timeZone: zone, dateStyle: "medium", timeStyle: "short"});
+    let badgeRequest = 0;
+
+    function locked() {
+        updates.invalidate();
+        ++badgeRequest;
+        render([]);
+        onBadge?.(0, {locked: true});
+    }
 
     function remove(key) {
         const entry = cards.get(key);
@@ -50,9 +58,7 @@ export function startReminderAlerts(api, container, zone, onDismiss, onBadge) {
                 signal: AbortSignal.timeout(15000),
             });
             if (response.status === 403) {
-                updates.invalidate();
-                render([]);
-                onBadge?.(0);
+                locked();
                 return;
             }
             // A stale dismissal cannot apply to a newer occurrence of the same reminder.
@@ -94,24 +100,51 @@ export function startReminderAlerts(api, container, zone, onDismiss, onBadge) {
         }
     }
 
+    // A slow count-only response must not undo a newer task edit or reminder poll.
+    async function read(query) {
+        const request = ++badgeRequest;
+        const response = await fetch(api.action + "?" + query, {
+            headers: {Accept: "application/json"}, cache: "no-store", credentials: "same-origin",
+            redirect: "error", signal: AbortSignal.timeout(15000),
+        });
+        if (response.status === 403) {
+            if (request === badgeRequest) locked();
+            return [];
+        }
+        if (!response.ok) throw new Error();
+        const {reminders, badge} = await response.json();
+        if (request === badgeRequest && Number.isSafeInteger(badge) && badge >= 0) onBadge?.(badge);
+        return reminders;
+    }
+
     const updates = refresher({
         blocked: () => false,
-        async read() {
-            const response = await fetch(api.action + "?reminders=due", {
-                headers: {Accept: "application/json"}, cache: "no-store", signal: AbortSignal.timeout(15000),
-            });
-            if (response.status === 403) return {reminders: [], badge: 0};
-            if (!response.ok) throw new Error();
-            return response.json();
-        },
-        apply({reminders, badge}) {
-            render(reminders);
-            onBadge?.(badge);
-        },
+        read: () => read("reminders=due"),
+        apply: render,
         failed() { /* Keep unacknowledged reminders and retry on the next poll. */ },
     });
-    onReturn(updates.refresh);
-    window.setInterval(updates.refresh, 30000);
-    updates.refresh();
+
+    // Align polls to :00 and :30 so Chicago midnight is always a refresh
+    // boundary, even on DST transitions. A sleeping browser may run them late.
+    const installed = window.navigator?.setAppBadge &&
+        (window.navigator.standalone || window.matchMedia("(display-mode: standalone)").matches);
+    let lastSlot, timer;
+    function poll(force = false) {
+        const now = Date.now();
+        const foreground = installed && !document.hidden;
+        const step = foreground ? 10000 : 30000;
+        timer = window.setTimeout(poll, step - now % step);
+        const slot = Math.floor(now / 30000);
+        if (force || slot !== lastSlot) {
+            lastSlot = slot;
+            return updates.refresh();
+        }
+        if (foreground) return read("badge=remaining").catch(() => {});
+    }
+    onReturn(() => {
+        window.clearTimeout(timer);
+        poll(true);
+    });
+    poll();
     return updates.refresh;
 }

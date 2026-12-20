@@ -81,6 +81,54 @@ test("Every push shows a visible alert, even with a missing or malformed payload
     assert.equal(calls[2].arguments[0], "My Todoist reminder");
 });
 
+test("A browser-scheduled badge sync has no alert, and never reads tasks or another app's tag", async t => {
+    const navigator = {setAppBadge: t.mock.fn(), clearAppBadge: t.mock.fn()};
+    let answer = () => Response.json({badge: 4});
+    const fetch = t.mock.fn(async () => answer());
+    const {self, fire} = worker(t, [], {navigator, fetch});
+    const event = {tag: "mytodoist-badge"};
+    const unregister = t.mock.fn();
+    self.registration.periodicSync = {unregister};
+    await fire("periodicsync", {tag: "fleet"});
+    assert.equal(fetch.mock.callCount(), 0);
+    await fire("periodicsync", event);
+    const [url, options] = fetch.mock.calls[0].arguments;
+    assert.equal(url.href, scope + "?badge=remaining");
+    assert.equal(options.credentials, "same-origin");
+    assert.equal(options.cache, "no-store");
+    assert.equal(options.redirect, "error");
+    assert.equal(navigator.setAppBadge.mock.calls[0].arguments[0], 4);
+    answer = () => { throw new Error("offline"); };
+    await fire("periodicsync", event);
+    assert.equal(navigator.clearAppBadge.mock.callCount(), 0);
+    answer = () => Response.json({badge: 0});
+    await fire("periodicsync", event);
+    assert.equal(navigator.clearAppBadge.mock.callCount(), 1);
+    assert.equal(unregister.mock.callCount(), 0);
+    answer = () => new Response(null, {status: 403});
+    await fire("periodicsync", event);
+    assert.equal(navigator.clearAppBadge.mock.callCount(), 2);
+    assert.equal(unregister.mock.calls[0].arguments[0], event.tag);
+    assert.equal(self.registration.showNotification.mock.callCount(), 0);
+});
+
+test("Locking the app stops periodic sync and discards a delayed private count", async t => {
+    let finish;
+    const navigator = {setAppBadge: t.mock.fn(), clearAppBadge: t.mock.fn()};
+    const fetch = () => new Promise(resolve => { finish = resolve; });
+    const {self, fire} = worker(t, [], {navigator, fetch});
+    const unregister = t.mock.fn();
+    self.registration.periodicSync = {unregister};
+    const pending = fire("periodicsync", {tag: "mytodoist-badge"});
+    await fire("message", {data: {type: "clear-badge"}});
+    finish(Response.json({badge: 5}));
+    await pending;
+    assert.equal(unregister.mock.callCount(), 1);
+    assert.equal(navigator.setAppBadge.mock.callCount(), 0);
+    assert.equal(navigator.clearAppBadge.mock.callCount(), 1);
+    assert.equal(self.registration.showNotification.mock.callCount(), 0);
+});
+
 test("Closed-app clicks open just the task, never an external URL or a different app", async t => {
     const fleet = {url: "https://example.org/fleet/", focus: t.mock.fn()};
     const {self, click} = worker(t, [fleet]);

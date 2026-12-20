@@ -6,11 +6,16 @@ import {startReminderAlerts} from "../mytodoist/static/mytodoist/reminder-alerts
 const due = {id: 3, task_id: 5, title: "Call Sam", trigger: "2026-12-19T15:30:00+00:00"};
 const response = reminders => Response.json({reminders});
 
-async function preview(t, {hidden = false, enabled = false} = {}) {
+async function preview(t, {hidden = false, enabled = false, installed = false, now = 0} = {}) {
     const api = {action: "/mytodoist/", elements: {csrfmiddlewaretoken: {value: "token"}}};
     const tray = {children: [], hidden: true, append(card) { this.children.push(card); }};
     const posted = [], notifications = [];
-    let poll;
+    let next, delay;
+    t.mock.method(Date, "now", () => now);
+    function poll() {
+        now += delay;
+        return next();
+    }
     const server = {due: [due], dismissals: 0};
     const document = Object.assign(new EventTarget(), {hidden, createElement() {
         const elements = {button: {}, strong: {textContent: due.title}};
@@ -24,7 +29,13 @@ async function preview(t, {hidden = false, enabled = false} = {}) {
         constructor(label, options) { notifications.push(this); this.options = options; }
         close() { this.closed = true; }
     }
-    const window = Object.assign(new EventTarget(), {Notification, setInterval(fn) { poll = fn; }});
+    const window = Object.assign(new EventTarget(), {
+        Notification,
+        navigator: {setAppBadge() {}},
+        matchMedia: () => ({matches: installed}),
+        setTimeout(fn, ms) { next = fn; delay = ms; },
+        clearTimeout() { next = null; },
+    });
     const localStorage = {getItem: key => enabled && key === "mytodoist.reminderNotifications" ? "on" : null};
     for (const [name, value] of Object.entries({window, document, Notification, localStorage})) {
         const previous = Object.getOwnPropertyDescriptor(globalThis, name);
@@ -41,8 +52,59 @@ async function preview(t, {hidden = false, enabled = false} = {}) {
     const refresh = startReminderAlerts(api, tray, "America/Chicago", () => server.dismissals++,
         count => { server.badge = count; });
     await new Promise(setImmediate);
-    return {tray, server, poll, refresh, posted, notifications};
+    return {tray, server, poll, refresh, posted, notifications, delay: () => delay};
 }
+
+test("A running app checks the badge at Chicago midnight without a count alert", async t => {
+    const now = Date.parse("2027-03-15T04:59:57.500Z"); // After the spring DST transition.
+    const {server, poll, notifications, delay} = await preview(t, {installed: true, now});
+    assert.equal(delay(), 2500);
+    server.read = () => Response.json({reminders: [], badge: 6});
+    await poll();
+    assert.equal(fetch.mock.calls.at(-1).arguments[0], "/mytodoist/?reminders=due");
+    assert.equal(server.badge, 6);
+    assert.equal(delay(), 10000);
+    assert.equal(notifications.length, 0);
+});
+
+test("An open second device reads just the count between reminder polls and keeps existing cards", async t => {
+    const {server, tray, poll, notifications, delay} = await preview(t, {installed: true});
+    server.read = () => Response.json({badge: 1});
+    await poll();
+    assert.equal(server.badge, 1);
+    const [url, options] = fetch.mock.calls.at(-1).arguments;
+    assert.equal(url, "/mytodoist/?badge=remaining");
+    assert.equal(options.cache, "no-store");
+    assert.equal(options.credentials, "same-origin");
+    assert.equal(options.redirect, "error");
+    assert.equal(tray.children.length, 1);
+    server.read = () => Response.json({badge: 0});
+    await poll();
+    assert.equal(server.badge, 0);
+    document.hidden = true;
+    server.read = () => Response.json({badge: 0, reminders: []});
+    await poll();
+    assert.equal(fetch.mock.calls.at(-1).arguments[0], "/mytodoist/?reminders=due");
+    assert.equal(delay(), 30000);
+    assert.equal(tray.children.length, 0);
+    assert.equal(notifications.length, 0);
+});
+
+test("A task save supersedes a delayed count, and a locked count clears private state", async t => {
+    const {server, tray, poll, refresh} = await preview(t, {installed: true});
+    let finish;
+    server.read = () => new Promise(resolve => { finish = resolve; });
+    const pending = poll();
+    server.read = () => Response.json({badge: 2, reminders: [due]});
+    await refresh();
+    finish(Response.json({badge: 3}));
+    await pending;
+    assert.equal(server.badge, 2);
+    server.read = () => new Response(null, {status: 403});
+    await poll();
+    assert.equal(server.badge, 0);
+    assert.equal(tray.hidden, true);
+});
 
 test("Due cards escape task titles and persist across polls, older responses and temporary outages", async t => {
     const {tray, server, refresh, poll} = await preview(t);

@@ -54,14 +54,16 @@ async function preview(t, options = {}) {
             return current;
         }),
     };
-    const registration = {scope: origin + (options.scope ?? push.scope), pushManager: manager};
+    const registration = {scope: origin + (options.scope ?? push.scope), pushManager: manager,
+        periodicSync: options.periodicSync};
     const serviceWorker = {
         register: t.mock.fn(async () => registration),
         ready: options.ready || Promise.resolve(registration),
     };
-    const navigator = {serviceWorker, userAgent: options.iPhone ? "iPhone" : "Mac", standalone: options.standalone};
+    const navigator = {serviceWorker, userAgent: options.iPhone ? "iPhone" : "Mac", standalone: options.standalone,
+        setAppBadge: t.mock.fn(), permissions: {query: t.mock.fn(async () => ({state: options.syncPermission}))}};
     const location = {href: origin + "/mytodoist/dashboard/"};
-    const matchMedia = () => ({matches: false});
+    const matchMedia = query => ({matches: query === "(display-mode: standalone)" && !!options.standalone});
     for (const [name, value] of Object.entries({window, document, navigator, location, localStorage, matchMedia, Notification})) {
         const previous = Object.getOwnPropertyDescriptor(globalThis, name);
         Object.defineProperty(globalThis, name, {value, configurable: true});
@@ -132,6 +134,47 @@ test("Checking and reopening settings never silently re-enable a revoked device"
     elements[".tool"].onclick();
     assert.equal(dialog.open, false);
     assert.match(reminderPicker({}, "2026-12-20"), /type="button"[^>]*data-push-settings/);
+});
+
+test("A registered installation schedules one quiet sync and removes only that tag on opt-out", async t => {
+    const tags = new Set(["other"]);
+    const periodicSync = {
+        getTags: async () => [...tags],
+        register: t.mock.fn(async tag => tags.add(tag)),
+        unregister: t.mock.fn(async tag => tags.delete(tag)),
+    };
+    const {open, actions, requests} = await preview(t, {standalone: true, periodicSync, syncPermission: "granted"});
+    assert.equal(periodicSync.register.mock.callCount(), 0);
+    await actions.enable.onclick();
+    await flush();
+    assert.deepEqual(navigator.permissions.query.mock.calls[0].arguments, [{name: "periodic-background-sync"}]);
+    assert.deepEqual(periodicSync.register.mock.calls[0].arguments, ["mytodoist-badge", {minInterval: 900000}]);
+    open();
+    await flush();
+    assert.equal(periodicSync.register.mock.callCount(), 1);
+    await actions.disable.onclick();
+    await flush();
+    assert.deepEqual([...tags], ["other"]);
+    assert.deepEqual(requests.map(r => r.body.action), ["subscribe", "status", "unsubscribe"]);
+});
+
+test("No periodic permission prompt or hidden push is used when quiet sync is unavailable", async t => {
+    const periodicSync = {getTags: async () => [], register: t.mock.fn()};
+    const {actions, requests, manager} = await preview(t, {existing: true, active: true, permission: "granted",
+        standalone: true, periodicSync, syncPermission: "prompt"});
+    assert.equal(periodicSync.register.mock.callCount(), 0);
+    assert.equal(manager.subscribe.mock.callCount(), 0);
+    assert.equal(Notification.requestPermission.mock.callCount(), 0);
+    assert.deepEqual(requests.map(r => r.body.action), ["status"]);
+    assert.equal(actions.test.hidden, false);
+});
+
+test("Background sync errors leave a working push registration alone", async t => {
+    const periodicSync = {getTags: async () => [], register: t.mock.fn(async () => { throw new Error("blocked"); })};
+    const {actions} = await preview(t, {existing: true, active: true, permission: "granted",
+        standalone: true, periodicSync, syncPermission: "granted"});
+    assert.equal(periodicSync.register.mock.callCount(), 1);
+    assert.equal(actions.test.hidden, false);
 });
 
 test("Expired test destinations no longer appear to be enabled", async t => {

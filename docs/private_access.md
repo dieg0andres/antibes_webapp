@@ -72,8 +72,9 @@ again on the devices you still use.
 
 ## Browser behavior
 
-The host-only, signed cookie lasts up to 400 days from the last protected
-request. Each visit renews it. Browsers can discard cookies earlier. **Lock**
+The host-only, signed cookie lasts up to 400 days. Protected visits renew it.
+My Todoist's count-only badge checks leave the expiry unchanged.
+Browsers can discard cookies earlier. **Lock**
 clears this browser's cookie and revokes its registered push destination.
 Close any other tabs displaying private data.
 If someone has copied a cookie or a device is lost, replace the password hash
