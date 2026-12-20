@@ -1,19 +1,17 @@
 import json
 import re
 from datetime import date, datetime, time
-from io import StringIO
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth.hashers import make_password
-from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .deployment import deployment_label
+from .deployment import deployment_label, record_deployment
 from .models import Label, Project, SavedFilter, Task
 from .views import APP_SHELL, ASSET_ROOT, _workspace_assets
 
@@ -144,10 +142,9 @@ class WorkspaceTests(TestCase):
                 ("2026-11-01T07:30:00Z", "Nov 1, 2026 · 1:30 AM CST"),
             ):
                 with self.subTest(instant=instant):
-                    output = StringIO()
                     with patch("mytodoist.deployment.timezone.now", return_value=datetime.fromisoformat(instant)):
-                        call_command("record_mytodoist_deployment", stdout=output)
-                    self.assertIn(label, output.getvalue())
+                        record_deployment(version, "test-commit")
+                    self.assertEqual(deployment_label(version, commit="test-commit"), label)
                     self.assertIsNone(deployment_label("other-version"))
                     for path in (self.url, reverse("mytodoist_dashboard")):
                         page = self.client.get(path)

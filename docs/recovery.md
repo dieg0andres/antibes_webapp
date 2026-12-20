@@ -67,6 +67,35 @@ the app with explicit permission follow [restart-raspberry](../.agents/skills/re
 Use [deploy-raspberry](../.agents/skills/deploy-raspberry/SKILL.md) for releases.
 An ordinary release leaves installed OS files untouched.
 
+### Automatic deployment time
+
+P1 uses the same startup path for manual and skill-driven web releases.
+Gunicorn captures the Git commit at master startup. Its first worker checks
+the release in the background so the site can serve requests even if the
+tunnel is down. No additional unit, timer or Git hook is required.
+
+The checker requires a clean checkout, the same systemd master and Git
+commit throughout, current migrations, collected My Todoist files and
+Bridge JavaScript, and a successful `ops/verify-webapp --assets` check.
+After success it atomically replaces `.mytodoist-deployment.json` with
+the commit, app file version and completion time. A Git pull alone, a
+health check, a worker recycle or a restart of the same verified release
+does not move the time. The first verified deployment with this feature
+upgrades the older record that lacked a commit.
+
+To confirm the time on P1, use the following read-only check.
+
+```bash
+source .venv/bin/activate
+unset SQLITE_PATH
+python manage.py check_mytodoist_deployment --wait 30
+```
+
+If a check fails, the worker retries after 5 seconds and then 15 seconds.
+Changing the master or checkout cancels the check. A failed deployment
+leaves the previous record intact. Inspect the web service journal and
+resolve the failed prerequisite before retrying the release.
+
 ## Installing or restoring the P1 service
 
 These steps apply to a separately approved first installation or repair.
