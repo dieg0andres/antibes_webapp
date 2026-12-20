@@ -32,6 +32,40 @@ class DirectoryTests(SimpleTestCase):
     def setUp(self):
         self.client.defaults["HTTP_HOST"] = "127.0.0.1:8000"
 
+    def test_directory_shares_finance_controls_but_keeps_its_own_preferences_and_identity(self):
+        page = self.client.get("/")
+        self.assertContains(page, 'data-appearance-key="antibes.directory.appearance"', count=1)
+        self.assertContains(page, 'name="theme-color"', count=1)
+        self.assertContains(page, "myfinance/appearance.js", count=1)
+        self.assertContains(page, "myfinance/theme.css", count=1)
+        self.assertTemplateUsed(page, "myfinance/appearance.html")
+        for control in ('id="appearance-toggle"', 'data-mode="dark"', 'data-mode="light"', 'id="accent-picker"'):
+            self.assertContains(page, control, count=1)
+        for finance_only in ('id="install-finance"', "myfinance/install.js", "myfinance/icons/"):
+            self.assertNotContains(page, finance_only)
+
+    def test_reference_groups_start_collapsed_and_all_shortcuts_have_icons(self):
+        page = self.client.get("/")
+        self.assertContains(page, '<details class="endpoints"', count=sum(map(bool, page.context["groups"].values())))
+        self.assertNotRegex(page.content.decode(), r"<details\b[^>]*\bopen\b")
+        for links in page.context["pages"].values():
+            for link in links:
+                self.assertContains(page, f'id="page-{link["name"]}"')
+        for fragment in page.context["screens"]:
+            self.assertContains(page, f'id="screen-{fragment}"')
+
+    def test_only_app_pages_and_bridge_screens_can_be_pinned(self):
+        page = self.client.get("/")
+        self.assertContains(page, 'id="show-paths" type="checkbox" role="switch" checked', count=1)
+        self.assertContains(page, 'id="favorites-heading"', count=1)
+        self.assertContains(page, 'id="pin-button"', count=1)
+        names = [link["name"] for links in page.context["pages"].values() for link in links]
+        names.extend(page.context["screens"])
+        self.assertEqual(len(set(names)), len(names))
+        self.assertContains(page, 'class="page-row"', count=len(names))
+        for name in names:
+            self.assertContains(page, f'class="page-row" data-name="{name}"', count=1)
+
     def test_directory_and_its_unlock_screen_share_classic_sail(self):
         directory = self.client.get("/")
         with self.settings(PRIVATE_PASSWORD_HASH="configured"):

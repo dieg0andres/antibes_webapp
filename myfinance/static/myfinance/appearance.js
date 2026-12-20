@@ -1,6 +1,8 @@
 // This script runs before the stylesheets so switching pages keeps the same palette.
 (() => {
-  const key = "myfinance.appearance";
+  const financeKey = "myfinance.appearance";
+  const root = document.documentElement;
+  const key = root.dataset.appearanceKey || financeKey;
   const colors = {
     Mint:"#59ead1", Sky:"#69c5ff", Blue:"#87a7ff", Violet:"#be9aff",
     Rose:"#ff95bf", Coral:"#ff9879", Gold:"#ffcb64",
@@ -9,7 +11,6 @@
     Mint:"#006959", Sky:"#066393", Blue:"#244ec2", Violet:"#693ab7",
     Rose:"#ab276b", Coral:"#af3b20", Gold:"#885000",
   };
-  const root = document.documentElement;
   let mode = "dark", accent = colors.Mint;
 
   // Shade the chosen color for readable text against glass in either mode.
@@ -36,7 +37,9 @@
     root.dataset.theme = mode;
     root.style.setProperty("--accent", "rgb(" + [r,g,b].join(",") + ")");
     // Keep the dashed budget line distinct from a blue or purple spending line.
-    root.style.setProperty("--budget-color", b > g && b > r ? "var(--gold)" : "var(--purple)");
+    if (key === financeKey) {
+      root.style.setProperty("--budget-color", b > g && b > r ? "var(--gold)" : "var(--purple)");
+    }
     document.querySelector('meta[name="theme-color"]').content = light ? "#edf4fb" : "#0b1020";
     const panel = document.getElementById("appearance");
     if (!panel) return;
@@ -54,7 +57,8 @@
 
   function load() {
     try {
-      const saved = JSON.parse(localStorage.getItem(key));
+      // The directory follows MyFinance until it has a preference of its own.
+      const saved = JSON.parse(localStorage.getItem(key) ?? localStorage.getItem(financeKey));
       mode = saved?.mode === "light" ? "light" : "dark";
       accent = typeof saved?.accent === "string" && /^#[0-9a-f]{6}$/i.test(saved.accent)
         ? saved.accent.toLowerCase() : colors.Mint;
@@ -70,7 +74,9 @@
   }
 
   load();
-  window.addEventListener("storage", event => { if (!event.key || event.key === key) load(); });
+  window.addEventListener("storage", event => {
+    if (!event.key || event.key === key || event.key === financeKey) load();
+  });
   window.addEventListener("pageshow", event => { if (event.persisted) load(); });
   document.addEventListener("DOMContentLoaded", () => {
     const panel = document.getElementById("appearance");

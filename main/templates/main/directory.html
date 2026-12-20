@@ -1,78 +1,99 @@
 {% load static %}
 <!doctype html>
-<html lang="en">
+<html lang="en" data-appearance-key="antibes.directory.appearance">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>App directory · Antibes</title>
   {% include "main/directory_head.html" %}
-  <link rel="stylesheet" href="{% static 'main/css/directory.css' %}?v=2">
-  <script defer src="{% static 'main/js/directory.js' %}"></script>
+  <script src="{% static 'myfinance/appearance.js' %}?v=2"></script>
+  <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=3">
+  <link rel="stylesheet" href="{% static 'main/css/directory.css' %}?v=4">
+  <script type="module" src="{% static 'main/js/directory.js' %}?v=3"></script>
 </head>
 <body>
-  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
-    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
-    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5c0-1.1-.9-2-2-2H5a2 2 0 0 0-2 2v9c0 1.1.9 2 2 2"/></symbol>
-    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
-    <symbol id="display" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M12 18v3m-5 0h10M2 14h20"/></symbol>
-    <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v17h18M7 14l5-5 3 3 6-7m-5 0h5v5"/></symbol>
-    <symbol id="apps" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><circle cx="17.5" cy="6.5" r="3.5"/></symbol>
-  </svg>
-  <header>
-    <div class="wrap bar">
+  {% include "main/directory_icons.html" %}
+  <header class="mast">
+    <div class="wrap">
       <a class="brand" href="{% url 'index' %}" aria-label="Antibes home">
-        <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-          <circle cx="11" cy="11" r="5" fill="#f3ab3d"/>
-          <path fill="#2153b7" d="M22 2 5 27l17-4z"/>
-          <path fill="#549af2" d="M25 9v14l11 4z"/>
-          <path fill="#173562" d="M2 30q11-5 22-1 8 3 14 0-6 8-16 5-10-4-20-4Z"/>
-        </svg>
-        Antibes
+        <img src="{% static 'main/icons/icon-192.png' %}" width="34" height="34" alt="">Antibes
       </a>
       <span class="environment">{% if local %}Local<span>&nbsp;development</span>{% else %}Production{% endif %}</span>
       <a class="admin-link" href="{% url 'admin:index' %}">
         Django admin <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
       </a>
+      {% include "myfinance/appearance.html" only %}
       {% if can_lock %}
         <form method="post" action="{% url 'index' %}">
           {% csrf_token %}
-          <button class="lock" type="submit" name="action" value="lock" title="Lock this browser">
+          <button class="btn lock" type="submit" name="action" value="lock" title="Lock this browser" aria-label="Lock this browser">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/>
             </svg>
-            Lock
+            <span>Lock</span>
           </button>
         </form>
       {% endif %}
     </div>
   </header>
   <main class="wrap">
-    <div class="intro">
+    <div class="heading">
       <h1>App directory</h1>
+      <label class="path-toggle" hidden>
+        Show paths
+        <input id="show-paths" type="checkbox" role="switch" checked autocomplete="off">
+      </label>
       <label class="search" hidden>
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
         <input type="search" aria-label="Search pages and endpoints" placeholder="Search by name or path" aria-keyshortcuts="/" autocomplete="off">
         <kbd aria-hidden="true">/</kbd>
       </label>
     </div>
+    <nav class="favorites glass" aria-labelledby="favorites-heading" hidden>
+      <h2 id="favorites-heading">
+        <svg class="icon" aria-hidden="true"><use href="#star"/></svg>Favorites
+      </h2>
+      <div class="favorite-links"></div>
+    </nav>
+    <template id="pin-button">
+      <button type="button" class="pin">
+        <svg class="icon" aria-hidden="true"><use href="#star"/></svg>
+      </button>
+    </template>
+    <template id="favorite">
+      <div class="favorite">
+        <a></a>
+        <button type="button">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        </button>
+      </div>
+    </template>
     <nav class="pages" aria-label="App pages">
       {% for section, links in pages.items %}
         {% if links %}
-          <section class="panel" data-group="{{ section }}">
+          <section class="glass" data-group="{{ section }}">
             <h2>
-              <span class="tile"><svg class="icon" aria-hidden="true"><use href="#{% cycle 'display' 'chart' 'apps' %}"/></svg></span>
               {{ section }}
+              <svg class="art" aria-hidden="true"><use href="#art-{{ section|slugify }}"/></svg>
             </h2>
             {% for link in links %}
-              <a class="page" href="{{ link.url }}" data-name="{{ link.name }}">
-                <span>{{ link.title }}</span>
-                <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
-                <code>{{ link.path }}</code>
-              </a>
+              <div class="page-row" data-name="{{ link.name }}">
+                <a class="page" href="{{ link.url }}">
+                  <svg class="icon" aria-hidden="true"><use href="#page-{{ link.name }}"/></svg>
+                  <span>{{ link.title }}</span>
+                  <code>{{ link.path }}</code>
+                </a>
+              </div>
               {% if link.name == 'bridge_enhanced' %}
                 <div class="screens">
                   {% for fragment, title in screens.items %}
-                    <a href="{{ link.url }}#{{ fragment }}" data-name="{{ fragment }}">{{ title }}</a>
+                    <div class="page-row" data-name="{{ fragment }}">
+                      <a class="page" href="{{ link.url }}#{{ fragment }}">
+                        <svg class="icon" aria-hidden="true"><use href="#screen-{{ fragment }}"/></svg>
+                        <span>{{ title }}</span>
+                        <code>{{ link.path }}#{{ fragment }}</code>
+                      </a>
+                    </div>
                   {% endfor %}
                 </div>
               {% endif %}
@@ -81,29 +102,35 @@
         {% endif %}
       {% endfor %}
     </nav>
-    {% for section, rows in groups.items %}
-      {% if rows %}
-        <details class="panel endpoints" data-group="{{ section }}" {% if section != 'Django admin' %}open{% endif %}>
-          <summary>
-            <h2>{{ section }}</h2>
-            <span class="count">{{ rows|length }}</span>
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </summary>
-          {% for row in rows %}
-            <div class="endpoint" data-name="{{ row.name }}">
-              {% if row.url %}<a href="{{ row.url }}">{% else %}<div>{% endif %}
-                <span>{{ row.title }}</span>
-                <code>{{ row.path }}</code>
-                {% if row.note %}<small>{{ row.note }}</small>{% endif %}
-              {% if row.url %}</a>{% else %}</div>{% endif %}
-              <button type="button" title="Copy path" aria-label="Copy {{ row.title }} path" hidden>
-                <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
-              </button>
-            </div>
-          {% endfor %}
-        </details>
-      {% endif %}
-    {% endfor %}
+    <section class="reference" aria-labelledby="reference-heading">
+      <h2 id="reference-heading">Technical reference</h2>
+      <div class="glass">
+        {% for section, rows in groups.items %}
+          {% if rows %}
+            <details class="endpoints" data-group="{{ section }}">
+              <summary>
+                <svg class="icon" aria-hidden="true"><use href="#ref-{{ section|slugify }}"/></svg>
+                {{ section }}
+                <span class="count">{{ rows|length }}</span>
+                <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </summary>
+              {% for row in rows %}
+                <div class="endpoint" data-name="{{ row.name }}">
+                  {% if row.url %}<a href="{{ row.url }}">{% else %}<div>{% endif %}
+                    <span>{{ row.title }}</span>
+                    <code>{{ row.path }}</code>
+                    {% if row.note %}<small>{{ row.note }}</small>{% endif %}
+                  {% if row.url %}</a>{% else %}</div>{% endif %}
+                  <button type="button" class="icon-btn" title="Copy path" aria-label="Copy {{ row.title }} path" hidden>
+                    <svg class="icon" aria-hidden="true"><use href="#copy"/></svg>
+                  </button>
+                </div>
+              {% endfor %}
+            </details>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </section>
     <p class="empty" hidden>No matches. Try another name or path.</p>
     <div role="status" class="sr-only"></div>
   </main>

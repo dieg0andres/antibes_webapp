@@ -75,6 +75,8 @@ class DashboardTests(FinanceTestCase):
                 self.assertContains(page, 'name="theme-color"', count=1)
                 self.assertContains(page, 'id="appearance-toggle"', count=1)
                 self.assertContains(page, 'id="accent-picker"', count=1)
+                self.assertContains(page, 'id="install-finance"', count=1)
+                self.assertNotContains(page, 'data-appearance-key=')
                 self.assertContains(page, 'rel="manifest" href="/personal_finance/manifest.webmanifest"', count=1)
                 self.assertContains(page, 'data-worker="/personal_finance/sw.js"', count=1)
 
