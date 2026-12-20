@@ -34,6 +34,104 @@ states. There is no service history or new database table. A process check
 alone cannot verify the rendered page or an end-to-end tunnel connection.
 See [recovery](recovery.md) for checks independent of the dashboard.
 
+## Notifications and incidents
+
+Select the bell in Fleet. **Incidents** shows current problems, up to 50
+recent closures from the last 90 days and the time of the last monitor check.
+The app badge counts open incidents. Tap an incident or a notification to
+open the machine and its relevant metric. Pending timers do not count.
+
+On iPhone or iPad, use Safari on the HTTPS site, choose Share → Add to Home
+Screen and open Fleet from its icon. On the Mac, use Safari or Chrome.
+Choose **Enable notifications** inside Fleet, allow the prompt and choose
+**Send test notification**. Enable each receiving device separately. Test
+delivery goes straight to this device and does not exercise the monitor.
+**Turn off** leaves other installations and My Todoist subscriptions alone.
+Locking Antibes revokes this browser's registered push destinations.
+
+**Machines** controls which checks run across the shared Fleet. Offline
+alerts default off for laptops. Only machines with a Tailscale node have an
+offline check and the local collector host cannot report its own outage.
+Service and resource switches appear only for configured sources. Maintenance
+pauses a machine for 30 minutes, 1 hour, 4 hours or 24 hours. Use **Resume now**
+to end the pause early. Save changes after editing. A stale edit from
+another device is rejected.
+
+**Rules** sets shared percentages, delays, recovery alerts and optional
+Houston quiet hours. These are the initial settings.
+
+| Check | Opens after | Priority |
+| --- | --- | --- |
+| Tailscale explicitly reports offline | 5 minutes | Critical |
+| Gunicorn, Nginx or Cloudflare tunnel stopped | 2 minutes | Critical |
+| Local Fleet collector stops reporting | 5 minutes | Critical |
+| Bridge Chromium stopped | 5 minutes | Warning |
+| CPU above 90% | 15 minutes | Warning |
+| Memory above 95% | 10 minutes | Warning |
+| Disk above 90% | First reading | Warning |
+
+- The monitor reads SQLite and cached service checks every 20 seconds.
+  Timers use distinct source readings, normally a minute apart. A gap over
+  100 seconds restarts a pending sequence. Unknown, starting and waiting
+  states do not open or resolve incidents. An open incident stays open
+  until a healthy reading arrives or the check is retired.
+- For the collector check, configure `collector` in the local host's services.
+  The monitor measures elapsed time since the last local sample. If there
+  has never been one it starts the timer when monitoring begins. This detects
+  missing local reports even after the service cache expires. A stopped
+  sampler can have the same symptom as a stopped collector.
+- One opening alert is scheduled per incident. A confirmed recovery includes
+  the duration and goes only to devices whose opening push the provider
+  accepted. Disabling a check or pausing a machine closes its incidents
+  without announcing recovery. Editing a threshold restarts the affected
+  checks. Closed incidents expire after 90 days. Only roster members appear.
+- Quiet hours start disabled. When enabled they suppress warnings and all
+  recoveries. A warning still present on the next fresh reading after quiet
+  hours can alert. Critical outages still alert during quiet hours.
+- Fleet has its own service worker under `/fleet/`, signing key, opt-in and
+  delivery receipts. A push can show a machine name and reading on the Lock
+  Screen. No dashboard is stored for offline viewing. The badge refreshes
+  on visible pushes and foreground dashboard updates. Silent changes may
+  wait until Fleet next opens. A provider can delay or drop a notification.
+  Pending sends expire after five minutes. An already accepted push can still
+  arrive after recovery. A crash during delivery can cause a retry.
+- The monitor and collector run on the same host. Loss of that host, its
+  database, the monitor itself or outbound internet access can prevent
+  notifications. A service process check cannot verify a whole website.
+
+### Running the monitor
+
+Use isolated sample data for local development. The separate `?demo=1`
+dashboard stays read-only and does not enroll devices or change settings.
+After migrating the worktree database and setting up a test roster, run
+these commands from the task root.
+
+```sh
+source .venv/bin/activate
+unset SQLITE_PATH
+python manage.py generate_push_key fleet
+python manage.py fleet_alerts --dry-run
+python manage.py fleet_alerts
+```
+
+The dry run counts pending pushes for existing incidents without evaluating
+new readings, sending or writing. The normal command loops. Use `--once`
+to evaluate and dispatch once. Without the key it records incidents only.
+Do not run two monitors in the same worktree. Enrollment and actual pushes
+contact the browser's provider. Automated tests use simulated providers.
+
+For a future release, follow the project deployment and database procedure.
+Migration `fleet.0002_alert_settings_and_incidents` adds two tables for alert
+preferences and the incident lifecycle, leaving existing samples and devices
+untouched. The monitor also uses the shared Web Push tables. Generate a
+separate environment-specific Fleet key on the target, keep it private,
+and verify the manifest, icons and worker. Review and install
+[antibes-fleet-alerts.service](../ops/systemd/antibes-fleet-alerts.service)
+separately. Restart this unit when changing monitor code, the roster or
+private credentials. Changes saved through Notifications take effect
+without a restart. Check the monitor timestamp and test a simulated outage
+and recovery with Fleet closed in a controlled test environment.
+
 ## Mac development
 
 Work in the task worktree. The local task has its own ignored `.env`, `db.sqlite3`, cache and `secret_store/fleet.json`. The shared Django environment is read-only. Web views do not import psutil. The collector uses the version listed in `fleet_agent/requirements.txt`. If missing, install both requirements files into a separate task environment.
@@ -197,5 +295,5 @@ the following commands.
 source .venv/bin/activate
 unset SQLITE_PATH
 python manage.py test fleet
-node --experimental-default-type=module --test tests/fleet.test.mjs
+node --experimental-default-type=module --test tests/fleet.test.mjs tests/fleet_alerts.test.mjs
 ```

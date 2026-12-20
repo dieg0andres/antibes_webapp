@@ -129,6 +129,13 @@ reminder payloads.
   The service worker displays a visible notification for every push and
   does not cache workspace data. See [Apple's Web Push guidance](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers).
 
+## Fleet
+
+[Fleet notifications](fleet.md#notifications-and-incidents) use the shared
+registration and dispatch code with an independent worker, monitor and
+signing identity. Fleet retains delivery receipts for open alerts through
+the recovery window so it can restrict recoveries to the original recipients.
+
 ## Adding another app later
 
 Keep each app's manifest ID, start URL, icon set, service worker scope,

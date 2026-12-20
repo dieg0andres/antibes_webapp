@@ -23,6 +23,8 @@ PREVIEW = {
     "django_content_type": "id app_label model",
     "django_migrations": "id app name applied",
     "django_session": "expire_date",
+    "fleet_alertsettings": "id revision checked_at",
+    "fleet_incident": "id machine rule started_at observed_at opened_at notified_at closed_at outcome",
     "fleet_machine": "key online address last_seen latest_at checked_at inventoried_at",
     "fleet_sample": ("id machine_id minute cpu memory_used memory_total disk_used disk_total "
                      "received sent interval active"),

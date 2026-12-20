@@ -85,13 +85,14 @@ def _access(request, view):
     # The hash is part of the signing namespace only. Replacing it invalidates
     # all previous signatures without putting password material in the browser.
     salt = "antibes.private." + settings.PRIVATE_PASSWORD_HASH
-    # Keep the installed task app's login form and redirect within its scope.
-    app_login = page in ("mytodoist", "mytodoist_dashboard") and request.POST.get("action") in ("unlock", "lock")
+    # Keep each installed app's form and redirect within its own scope.
+    app_login = (page in ("mytodoist", "mytodoist_dashboard", "fleet")
+                 and request.POST.get("action") in ("unlock", "lock"))
     if request.method == "POST" and (page == "index" or app_login):
         if request.POST.get("action") == "lock":
             from webpush.devices import lock_browser
 
-            response = redirect("mytodoist" if app_login else "index")
+            response = redirect("mytodoist" if page == "mytodoist_dashboard" else page)
             lock_browser(request, response)
             response.delete_cookie(cookie, samesite="Lax")
             return response
@@ -107,6 +108,8 @@ def _access(request, view):
     elif request.get_signed_cookie(cookie, default=None, salt=salt, max_age=MAX_AGE) == "unlocked":
         response = view(request)
         # Let the original cookie expire even when a browser keeps checking the badge.
+        if page == "fleet_badge":
+            return response
         if (page == "mytodoist" and request.method == "GET" and request.GET.get("badge") == "remaining"
                 and request.headers.get("Accept") == "application/json"):
             return response

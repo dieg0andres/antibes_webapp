@@ -9,21 +9,25 @@ from django.core.exceptions import RequestDataTooBig
 from django.http import HttpResponse, JsonResponse
 from django.http.request import split_domain_port
 from django.shortcuts import render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_variables
-from django.views.decorators.http import require_POST, require_safe
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from main.private_access import local_directory, private_view
+from . import alerts, pwa
 from .configuration import configuration
 from .history import snapshot
 from .recording import record
 
 
-@require_safe
+@require_http_methods(["GET", "HEAD", "POST"])
 @private_view
 def dashboard(request):
-    return render(request, "fleet/dashboard.html", {"local": local_directory(request)})
+    if request.method == "POST":
+        return HttpResponse(status=405)
+    return render(request, "fleet/dashboard.html", {"local": local_directory(request), "options": pwa.options()})
 
 
 @require_safe
@@ -34,7 +38,9 @@ def data(request):
             return HttpResponse(status=404)
         from .demo import demonstration
         return JsonResponse(demonstration())
-    return JsonResponse(snapshot(configuration()["machines"]))
+    roster = configuration()["machines"]
+    now = timezone.now()
+    return JsonResponse({**snapshot(roster, now), "alerts": alerts.activity(roster, now)})
 
 
 @csrf_exempt  # Only a machine bearer token is accepted. Never use the browser cookie here.

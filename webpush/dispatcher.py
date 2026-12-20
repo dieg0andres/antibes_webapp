@@ -15,11 +15,12 @@ LEASE = timedelta(seconds=60)
 MAX_ATTEMPTS = 8
 
 
-def prune(app):
-    """Discard old receipts only once their triggers are outside the send window."""
+def prune(app, *, retain_events=()):
+    """Keep receipts needed for follow-ups even outside the normal send window."""
     now = timezone.now()
     Subscription.objects.filter(app=app, expires_at__lte=now).delete()
-    Delivery.objects.filter(subscription__app=app, trigger__lt=now - WINDOW).delete()
+    expired = Delivery.objects.filter(subscription__app=app, trigger__lt=now - WINDOW)
+    expired.exclude(event__in=retain_events).delete()
 
 
 def _claim(device, event, trigger):
@@ -62,9 +63,11 @@ def _finish(receipt, device, status):
     return result if owner.update(status=status, retry_at=retry_at) else "superseded"
 
 
-def dispatch(app, generation, source, send, *, dry_run=False):
+def dispatch(app, generation, source, send, *, dry_run=False, eligible=None):
     """source() maps (event ID, UTC trigger) to the current notification payload.
 
+    An optional eligible(device, event) can restrict delivery to a subset
+    of this app's subscribers, such as recipients of an earlier incident.
     Keep app data out of stored delivery state. Only retry an occurrence while
     the source still considers it due. A dry run never loads device keys or writes.
     """
@@ -92,6 +95,8 @@ def dispatch(app, generation, source, send, *, dry_run=False):
             continue
         for device in devices:
             if trigger < device.created_at or (device.pk, event, trigger) in blocked:
+                continue
+            if eligible and not eligible(device, event):
                 continue
             if dry_run:
                 counts["pending"] += 1

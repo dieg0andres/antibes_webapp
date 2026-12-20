@@ -9,13 +9,15 @@
     {% include "mytodoist/pwa_head.html" %}
   {% elif page == "index" %}
     {% include "main/directory_head.html" %}
+  {% elif page == "fleet" %}
+    {% include "fleet/pwa_head.html" %}
   {% endif %}
   <link rel="stylesheet" href="{% static 'main/css/unlock.css' %}">
 </head>
 <body>
   <main>
     <img class="coast" src="{% static 'main/antibes.svg' %}" alt="" width="460" height="164">
-    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% if page == 'mytodoist' or page == 'mytodoist_dashboard' %}{% url page %}{% else %}{% url 'index' %}{% endif %}">
+    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% if page == 'mytodoist' or page == 'mytodoist_dashboard' or page == 'fleet' %}{% url page %}{% else %}{% url 'index' %}{% endif %}">
       {% csrf_token %}
       <input type="hidden" name="page" value="{{ page }}">
       <input type="hidden" name="action" value="unlock">
@@ -45,16 +47,18 @@
     </form>
   </main>
   <script>
-    {% if page == "mytodoist" or page == "mytodoist_dashboard" %}
+    {% if page == "mytodoist" or page == "mytodoist_dashboard" or page == "fleet" %}
     navigator.clearAppBadge?.().catch(() => {});
     {% endif %}
-    {% if page == "index" or page == "mytodoist" or page == "mytodoist_dashboard" %}
-    // Stop background badge checks on both the directory and app lock screens.
+    {% if page == "index" or page == "fleet" or page == "mytodoist" or page == "mytodoist_dashboard" %}
+    // Locking this browser revokes registrations for both private apps.
     if (navigator.serviceWorker) {
-      const scope = new URL("{% url 'mytodoist' %}", location.href).href;
-      navigator.serviceWorker.getRegistration(scope).then(registration => {
-        if (registration?.scope === scope) registration.active?.postMessage({type: "clear-badge"});
-      }).catch(() => {});
+      for (const path of ["{% url 'mytodoist' %}", "{% url 'fleet' %}"]) {
+        const scope = new URL(path, location.href).href;
+        navigator.serviceWorker.getRegistration(scope).then(registration => {
+          if (registration?.scope === scope) registration.active?.postMessage({type: "clear-badge"});
+        }).catch(() => {});
+      }
     }
     {% endif %}
     {% if page == "mytodoist" %}
@@ -64,6 +68,21 @@
           event.data?.type === "open-reminder" && Number.isSafeInteger(id) && id > 0) {
         document.querySelector("[name=task]").value = id;
       }
+    });
+    {% endif %}
+    {% if page == "fleet" %}
+    // Preserve the machine link through the in-scope password form and redirect.
+    const form = document.querySelector("form");
+    const login = form.getAttribute("action");
+    const preserveMachine = () => {
+      const valid = /^#now\/[a-z0-9-]{1,50}\/(cpu|disk|mem)$/.test(location.hash);
+      form.setAttribute("action", login + (valid ? location.hash : ""));
+    };
+    preserveMachine();
+    window.addEventListener("hashchange", preserveMachine);
+    navigator.serviceWorker?.addEventListener("message", event => {
+      if (event.source?.scriptURL === new URL("{% url 'fleet_worker' %}", location.href).href &&
+          event.data?.type === "fleet-open") location.hash = event.data.hash;
     });
     {% endif %}
     const field = document.getElementById("password");
