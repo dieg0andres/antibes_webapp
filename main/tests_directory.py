@@ -99,6 +99,8 @@ class DirectoryTests(SimpleTestCase):
             [link["name"] for link in response.context["pages"]["Finance"]],
             ["myfinance", "myfinance_transactions", "myfinance_add", "myfinance_budgets"],
         )
+        self.assertContains(response, "<span>MyFinance Dashboard</span>")
+        self.assertContains(response, "<span>MyFinance dashboard data</span>")
         self.assertContains(response, f'href="{reverse("myfinance_data")}"')
         self.assertNotContains(response, "/personal_finance/dashboard/")
         self.assertNotContains(response, "/trading/")
@@ -184,10 +186,33 @@ class DirectoryTests(SimpleTestCase):
                 else:
                     self.assertNotContains(response, f'href="{escape(row["path"])}"')
 
+    def test_private_app_routes_have_directory_labels_and_usage_notes(self):
+        groups = self.client.get("/").context["groups"]
+        for row in groups["Other"]:
+            self.assertFalse(row["name"].startswith(("myfinance_", "mytodoist_", "fleet_")), row["path"])
+        data = {row["name"]: row["note"] for row in groups["Data endpoints"]}
+        self.assertEqual(data["mytodoist_summaries"], "GET + POST")
+        self.assertEqual(data["fleet_settings"], "GET + POST")
+        self.assertEqual(data["fleet_badge"], "GET")
+        for name in ("myfinance_details", "myfinance_edit"):
+            self.assertEqual(data[name], "Transaction ID")
+
+        files = {row["name"]: row for row in groups["Files"]}
+        self.assertEqual(files["mytodoist_picture"]["note"], "Picture ID")
+        for app in ("myfinance", "mytodoist", "fleet"):
+            for suffix in ("manifest", "worker"):
+                name = f"{app}_{suffix}"
+                self.assertEqual(files[name]["url"], reverse(name))
+
     def test_actions_and_required_inputs_are_reference_only(self):
         response = self.client.get("/")
-        for action in ("start", "cancel", "pair", "rename", "rename_remote", "remove", "command", "poll", "disconnect"):
-            url = reverse(f"bridge_remote_{action}")
+        actions = {row["name"]: row["note"] for row in response.context["groups"]["Remote actions"]}
+        bridge = ("start", "cancel", "pair", "rename", "rename_remote", "remove", "command", "poll", "disconnect")
+        names = [f"bridge_remote_{action}" for action in bridge]
+        names.extend(["myfinance_unlock", "mytodoist_push", "fleet_push", "fleet_report"])
+        for name in names:
+            url = reverse(name)
+            self.assertEqual(actions[name], "POST only")
             self.assertContains(response, f"<code>{url}</code>")
             self.assertNotContains(response, f'href="{url}"')
         self.assertContains(response, "/media/&lt;path:path&gt;")

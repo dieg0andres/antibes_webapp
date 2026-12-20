@@ -7,9 +7,10 @@ Use a manual backup for a newer copy that day.
 
 The database and its copies share the external drive. These snapshots can
 recover lost rows or an earlier database version. Drive failure can destroy
-both. The snapshot covers the complete SQLite database, including Fleet and
-My Todoist. The backup also includes My Todoist pictures as described below.
-Bridge photos, pairing files, credentials and configuration are separate.
+both. The snapshot covers the complete SQLite database, including MyFinance
+transactions and budgets, My Todoist tasks and reminders, Fleet records and
+push subscriptions. My Todoist pictures have a matching archive when needed.
+Bridge photos, pairing files, server keys and configuration are separate.
 Keep all backups private and out of Git.
 
 | Location on P1 | Retention |
@@ -109,9 +110,12 @@ PY
 1. Select a snapshot from before the incident. Check an isolated copy and
    confirm it contains the desired records. Prefer recovering just the missing
    records when practical. A full restore rolls back all applications together.
-2. Get explicit approval for the recovery. For a full restore, pause the timer,
-   wait for any backup to finish, stop `antibes-webapp.service` and
-   `antibes-fleet.service` through systemd, then confirm all writers have stopped.
+2. Get explicit approval for the recovery. For a full restore, record which
+   units are running. Pause `antibes-backup.timer` and `antibes-task-pictures.timer`
+   and wait for any backup or picture cleanup to finish. Stop the web app
+   (`antibes-webapp`), collector (`antibes-fleet`) and any active notification
+   services (`antibes-reminders` and `antibes-fleet-alerts`) through systemd.
+   Confirm all writers have stopped.
 3. Take a final manual backup if the database is readable. Preserve the original
    database and its matching `-wal` and `-shm` files together in a private
    recovery directory. Never mix old sidecars with a restored file.
@@ -123,9 +127,11 @@ PY
    matching archive to `/mnt/data/mytodoist_images/` with the web app owner,
    directory mode 0700 and file mode 0600. Preserve the previous folder.
    For a partial recovery, restore only the files linked to the recovered rows.
-5. Restart the web app and collector, confirm private access, restored task
-   data and fresh Fleet samples, and resume the timer. Keep the original files
-   until recovery has been verified.
+5. Bring back the web app and collector if previously running. Verify private
+   access, MyFinance transactions and budgets, tasks and pictures, and fresh
+   Fleet samples. Review the restored notification schedules and registrations
+   before resuming the previously active senders and timers. Keep the original
+   files until recovery has been verified.
 
 ## Local tests
 
