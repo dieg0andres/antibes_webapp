@@ -11,7 +11,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from .models import Label, Project, SavedFilter, Task
-from .views import ASSET_ROOT, _workspace_assets
+from .views import APP_SHELL, ASSET_ROOT, _workspace_assets
 
 
 @override_settings(
@@ -58,6 +58,9 @@ class WorkspaceTests(TestCase):
             denied_read = client.get(self.url, secure=True, HTTP_ACCEPT="application/json")
             self.assertEqual(denied_read.status_code, 403)
             self.assertIn("no-store", denied_read["Cache-Control"])
+            version = client.get(self.url, {"check": "version"}, secure=True, HTTP_ACCEPT="application/json")
+            self.assertEqual(version.status_code, 403)
+            self.assertIn("no-store", version["Cache-Control"])
             token = locked.cookies["csrftoken"].value
             payload = {"kind": "task", "action": "save", "title": "Private", "priority": 3}
             denied = client.post(self.url, payload, HTTP_X_CSRFTOKEN=token, **origin)
@@ -96,6 +99,33 @@ class WorkspaceTests(TestCase):
                 for style in ("workspace", "dashboard", "phone"):
                     self.assertIn(f'href="/static/mytodoist/{style}.css?v={version}"', html)
 
+    def test_app_version_is_private_fresh_and_independent_of_tasks(self):
+        def check_version():
+            with self.assertNumQueries(0):
+                response = self.client.get(self.url, {"check": "version"}, HTTP_ACCEPT="application/json")
+            self.assertIn("no-store", response["Cache-Control"])
+            self.assertEqual(set(response.json()), {"version"})
+            return response.json()["version"]
+
+        version = check_version()
+        self.send("task", title="Private draft", priority=4)
+        self.assertEqual(check_version(), version)
+        for path in (self.url, reverse("mytodoist_dashboard")):
+            page = self.client.get(path)
+            self.assertContains(page, f'data-version="{version}"')
+            self.assertContains(page, f'Version <code>{version}</code>')
+            self.assertContains(page, "Check for updates")
+            self.assertContains(page, 'id="app-update"')
+            self.assertContains(page, "Update now")
+
+        with TemporaryDirectory() as directory:
+            extra = Path(directory) / "shell.html"
+            extra.write_text("first")
+            with patch("mytodoist.views.APP_SHELL", (*APP_SHELL, str(extra))):
+                before = check_version()
+                extra.write_text("second")
+                self.assertNotEqual(check_version(), before)
+
     def test_changing_a_picker_module_or_style_updates_the_asset_urls(self):
         def version():
             return self.client.get(self.url).context["version"]
@@ -105,11 +135,13 @@ class WorkspaceTests(TestCase):
             root = copytree(ASSET_ROOT, Path(directory) / "mytodoist")
             with patch("mytodoist.views.ASSET_ROOT", root):
                 self.assertEqual(version(), original)
-                for name in ("suggestions.js", "editors.js", "phone.css", "workspace.js"):
+                for name in ("suggestions.js", "editors.js", "phone.css", "workspace.js", "app-updates.js"):
                     before = version()
                     asset = root / name
                     asset.write_bytes(asset.read_bytes() + b"/* updated */")
                     self.assertNotEqual(version(), before, name)
+                    check = self.client.get(self.url, {"check": "version"}, HTTP_ACCEPT="application/json")
+                    self.assertEqual(check.json(), {"version": version()})
 
     def test_release_urls_change_when_nginx_receives_the_new_label_styles(self):
         with TemporaryDirectory() as directory:

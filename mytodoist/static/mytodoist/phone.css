@@ -150,6 +150,13 @@ h2 { font-size: clamp(18px, 4.9vw, 21px); font-weight: 680; letter-spacing: -.02
 .float-add .icon { stroke-width: 1.6; }
 #toast { bottom: calc(var(--dock-height) + var(--circle) + 20px); padding: 11px 15px; font-size: 15px; }
 #toast button { min-height: 30px; }
+#app-update {
+    bottom: calc(var(--dock-height) + var(--circle) + 20px);
+    width: min(380px, 100vw - 2 * var(--inset)); max-width: none; padding: 14px;
+    display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px; font-size: 16px;
+}
+#app-update span { grid-column: 1 / -1; margin: 0; text-align: center; }
+#app-update button { font-size: 15px; }
 @media (max-width: 360px) {
     :root { --inset: 9px; }
     .tab-strip { grid-template-columns: .9fr 1fr .9fr 1.55fr; }

@@ -9,6 +9,7 @@ import {bindSuggestions} from "./suggestions.js";
 import {planView} from "./dashboard.js";
 import {taskGestures} from "./gestures.js";
 import {onReturn, refresher} from "./refresh.js";
+import {setupAppUpdates} from "./app-updates.js";
 import {startReminderAlerts} from "./reminder-alerts.js";
 import {setupPush} from "./push-settings.js";
 import {remainingToday, updateBadge} from "./badge.js";
@@ -162,8 +163,12 @@ function openReminderTask() {
     else notify("This task is no longer available.");
 }
 
+function editingWorkspace() {
+    return pending || editor.open || Boolean(selection) || Boolean(editingCollection());
+}
+
 const updates = refresher({
-    blocked: () => pending || editor.open || Boolean(selection) || Boolean(editingCollection()),
+    blocked: () => editingWorkspace() || Boolean($("#menu:popover-open .app-version")),
     async read() {
         const response = await fetch(api.action, {headers: {Accept: "application/json"}, cache: "no-store"});
         if (response.status === 403) throw new Error("locked");
@@ -772,6 +777,7 @@ phone.addEventListener("change", () => {
     if (search.open) updateSearch();
 });
 window.setInterval(checkDay, 30000);
+setupAppUpdates(api, menu, () => editingWorkspace() || savingCollection || $("dialog[open]"));
 setupPush(api, config);
 loadData(JSON.parse($("#workspace-data").textContent));
 navigate();
