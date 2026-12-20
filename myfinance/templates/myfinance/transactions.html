@@ -4,9 +4,9 @@
     <h1>Transactions</h1>
     <label class="ledger-sort">Sort by
       <select name="sort" form="filters">
-        <option value="recent"{% if sort == 'recent' %} selected{% endif %}>Newest first</option>
-        <option value="amount"{% if sort == 'amount' %} selected{% endif %}>Amount · High to low</option>
-        <option value="merchant"{% if sort == 'merchant' %} selected{% endif %}>Merchant · A–Z</option>
+        {% for key, option in sort_options.items %}
+          <option value="{{ key }}"{% if sort == key %} selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
       </select>
     </label>
     <a class="btn primary" href="{% url 'myfinance_add' %}" data-editor aria-label="Add transaction">
@@ -27,7 +27,7 @@
           <label data-filter="{{ field.name }}"><span>{{ field.label }}</span>{{ field }}</label>
         {% endif %}{% endfor %}
       </div>
-      <noscript><button class="btn primary">Apply filters</button></noscript>
+      <button type="submit" class="btn primary apply-filters">Apply filters</button>
     </form>
     <div id="results" aria-live="polite">{% include "myfinance/results.html" %}</div>
   </section>

@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#0b1020">
   <title>{% block title %}Transactions{% endblock %} · MyFinance</title>
   <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}">
-  {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}">{% endblock %}
-  {% block assets %}<script type="module" src="{% static 'myfinance/transactions.js' %}"></script>{% endblock %}
+  {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}?v=2">{% endblock %}
+  {% block assets %}<script type="module" src="{% static 'myfinance/transactions.js' %}?v=2"></script>{% endblock %}
 </head>
 <body>
   {% include "myfinance/icons.html" %}

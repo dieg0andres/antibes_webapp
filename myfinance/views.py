@@ -1,3 +1,5 @@
+from typing import NamedTuple
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -49,23 +51,67 @@ def merchant_history():
     return list(history.values())
 
 
+class SortOption(NamedTuple):
+    column: str
+    direction: str
+    label: str
+
+
+# The first option for each column is its initial click direction. The same
+# options drive the dropdown, header actions and server-side allowlist.
+SORT_OPTIONS = {
+    "recent": SortOption("date", "descending", "Newest first"),
+    "oldest": SortOption("date", "ascending", "Oldest first"),
+    "amount": SortOption("amount", "descending", "Amount · High to low"),
+    "amount_asc": SortOption("amount", "ascending", "Amount · Low to high"),
+    "merchant": SortOption("merchant", "ascending", "Merchant · A–Z"),
+    "merchant_desc": SortOption("merchant", "descending", "Merchant · Z–A"),
+    "category": SortOption("category", "ascending", "Category · A–Z"),
+    "category_desc": SortOption("category", "descending", "Category · Z–A"),
+    "source": SortOption("source", "ascending", "Source · A–Z"),
+    "source_desc": SortOption("source", "descending", "Source · Z–A"),
+}
+
+
+def transaction_headers(sort):
+    active = SORT_OPTIONS[sort]
+    for column in ("merchant", "date", "category", "source", "amount"):
+        target = next(key for key, opt in SORT_OPTIONS.items() if opt.column == column and key != sort)
+        yield {
+            "column": column, "direction": active.direction if column == active.column else "",
+            "target": target, "hint": SORT_OPTIONS[target].label,
+        }
+
+
+def order_transactions(rows, option):
+    ascending = option.direction == "ascending"
+    if option.column == "date":
+        return rows.order_by("date", "pk") if ascending else rows.order_by("-date", "-pk")
+    if option.column == "amount":
+        # Order by the displayed amount. Refunds show a minus sign, transfers do not.
+        key = Case(When(kind=Transaction.Kind.REFUND, then=-F("amount_cents")),
+                   default=F("amount_cents"), output_field=BigIntegerField())
+    else:
+        label = {
+            "merchant": Coalesce(NullIf("merchant", Value("")), Value(Transaction.Kind.TRANSFER.label)),
+            "category": F("subcategory__category__name"),
+            "source": F("source__name"),
+        }[option.column]
+        key = Func(label, function="myfinance_label_key")
+    order = key.asc(nulls_last=True) if ascending else key.desc(nulls_last=True)
+    return rows.order_by(order, "-date", "-pk")
+
+
 @require_http_methods(["GET", "HEAD", "POST"])
 @private_view
 def transactions(request):
     # POST keeps private search text out of URLs and access logs.
     filters = Filters(request.POST if request.method == "POST" else None, prefix="filter")
-    rows = filters.results()
-    sort = request.POST.get("sort")
-    if sort == "amount":
-        # Order by the displayed amount. Refunds show a minus sign, transfers do not.
-        amount = Case(When(kind=Transaction.Kind.REFUND, then=-F("amount_cents")),
-                      default=F("amount_cents"), output_field=BigIntegerField())
-        rows = rows.order_by(amount.desc(), "-date", "-pk")
-    elif sort == "merchant":
-        merchant = Coalesce(NullIf("merchant", Value("")), Value(Transaction.Kind.TRANSFER.label))
-        rows = rows.order_by(Func(merchant, function="myfinance_merchant_key"), "-date", "-pk")
-    else:
+    sort = request.POST.get("sort_by", request.POST.get("sort"))
+    if sort not in SORT_OPTIONS:
         sort = "recent"
+    order = SORT_OPTIONS[sort]
+    rows = order_transactions(filters.results(), order)
     page = Paginator(rows, 25).get_page(request.POST.get("page", 1))
     for item in page:
         item.amount = dollars(item.amount_cents)
@@ -73,6 +119,7 @@ def transactions(request):
     fragment = request.headers.get("X-MyFinance") == "fragment"
     template = "results" if fragment else "transactions"
     return render(request, f"myfinance/{template}.html", {
+        "headers": transaction_headers(sort), "sort_options": SORT_OPTIONS, "sort_column": order.column,
         "filters": filters, "sort": sort, "page": page, "net": dollars(rows.spending_cents()),
         "count": f"{page.paginator.count:,}", "filtered": any(field.value() for field in filters), "fragment": fragment,
     })

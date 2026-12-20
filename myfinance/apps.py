@@ -5,7 +5,9 @@ from django.apps import AppConfig
 from django.db.backends.signals import connection_created
 
 
-def merchant_key(name):
+def label_key(name):
+    if name is None:
+        return None
     # SQLite's NOCASE only folds ASCII. Match the drawer's case/accent-insensitive
     # sort and compare embedded numbers naturally (Shop 2 before Shop 10).
     text = unicodedata.normalize("NFKD", name.casefold())
@@ -13,9 +15,9 @@ def merchant_key(name):
     return re.sub(r"\d+", lambda m: m[0].zfill(255), text)
 
 
-def register_merchant_key(sender, connection, **kwargs):
+def register_label_key(sender, connection, **kwargs):
     if connection.vendor == "sqlite":
-        connection.connection.create_function("myfinance_merchant_key", 1, merchant_key, deterministic=True)
+        connection.connection.create_function("myfinance_label_key", 1, label_key, deterministic=True)
 
 
 class MyFinanceConfig(AppConfig):
@@ -23,4 +25,4 @@ class MyFinanceConfig(AppConfig):
     verbose_name = "MyFinance"
 
     def ready(self):
-        connection_created.connect(register_merchant_key)
+        connection_created.connect(register_label_key)

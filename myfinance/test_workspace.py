@@ -6,7 +6,7 @@ from django.contrib.auth.hashers import make_password
 from django.test import Client, override_settings
 from django.urls import reverse
 
-from .models import MonthlyBudget, Subcategory, Transaction
+from .models import MonthlyBudget, Source, Subcategory, Transaction
 from .tests import FinanceTestCase
 
 
@@ -160,18 +160,25 @@ class WorkspaceTests(FinanceTestCase):
         filters["filter-month"] = "2026-01"
         self.assertContains(self.client.post(self.url, filters), "No matching transactions")
 
+    def assert_active_header(self, result, label, direction, target):
+        self.assertContains(result, 'name="sort_by"', count=5)
+        self.assertContains(result, "aria-sort=", count=1)
+        self.assertRegex(
+            result.content.decode(),
+            rf'aria-sort="{direction}">\s*<button[^>]*name="sort_by" value="{target}"[^>]*>\s*{label}\s',
+        )
+
     def test_sort_controls_default_to_newest_and_do_not_count_as_filters(self):
         earlier = self.purchase(merchant="Alpine")
         latest = self.purchase(merchant="Valley")
         for result in (self.client.get(self.url), self.client.post(self.url, {"sort": "invalid"})):
             self.assertContains(result, 'name="sort" form="filters"')
             self.assertContains(result, 'value="recent" selected')
-            self.assertContains(result, 'aria-sort="descending">Date')
+            self.assert_active_header(result, "Date", "descending", "oldest")
             self.assertEqual(list(result.context["page"]), [latest, earlier])
         result = self.client.post(self.url, {"sort": "merchant"})
         self.assertContains(result, 'value="merchant" selected')
-        self.assertContains(result, 'aria-sort="ascending">Merchant')
-        self.assertContains(result, "aria-sort=", count=1)
+        self.assert_active_header(result, "Merchant", "ascending", "merchant_desc")
         self.assertNotContains(result, "Clear filters")
         self.assertEqual(list(result.context["page"]), [earlier, latest])
 
@@ -184,10 +191,13 @@ class WorkspaceTests(FinanceTestCase):
         smaller = self.purchase(amount_cents=9007199254740992)
         newest = self.purchase(amount_cents=9007199254740993)
         result = self.client.post(self.url, {"sort": "amount"}, **FRAGMENT)
-        self.assertContains(result, 'aria-sort="descending">Amount')
+        self.assert_active_header(result, "Amount", "descending", "amount_asc")
         self.assertEqual(list(result.context["page"]), [newest, later, earlier, smaller, transfer, zero, refund])
         self.assertEqual(result.context["net"], self.client.get(self.url).context["net"])
         self.assertEqual(result.context["count"], "7")
+        result = self.client.post(self.url, {"sort": "amount", "sort_by": "amount_asc"}, **FRAGMENT)
+        self.assert_active_header(result, "Amount", "ascending", "amount")
+        self.assertEqual(list(result.context["page"]), [refund, zero, transfer, smaller, newest, later, earlier])
 
     def test_merchant_sort_uses_display_name_case_accents_and_numeric_order(self):
         zoo = self.purchase(merchant="Zoo")
@@ -199,6 +209,51 @@ class WorkspaceTests(FinanceTestCase):
         newer = self.purchase(merchant="alpha")
         result = self.client.post(self.url, {"sort": "merchant"}, **FRAGMENT)
         self.assertEqual(list(result.context["page"]), [newer, older, cafe, store2, store10, transfer, zoo])
+        reverse_order = self.client.post(self.url, {"sort": "merchant_desc"}, **FRAGMENT)
+        self.assertEqual(list(reverse_order.context["page"]), [zoo, transfer, store10, store2, cafe, newer, older])
+
+    def test_headers_and_menu_sort_the_same_records_in_both_directions(self):
+        source = Source.objects.create(name="another account")
+        flights = Subcategory.objects.create(category=self.travel, name="Flights")
+        first = self.purchase(merchant="Zoo", amount_cents=10)
+        second = self.purchase(merchant="Bakery", amount_cents=20, source=source, subcategory=flights)
+        third = self.purchase(merchant="Cafe", amount_cents=5, date=date(2026, 1, 1))
+        self.travel.active = False
+        self.travel.save()
+        source.active = False
+        source.save()
+        for column, ascending, descending, forward, backward in (
+            ("Merchant", "merchant", "merchant_desc", [second, third, first], [first, third, second]),
+            ("Date", "oldest", "recent", [first, second, third], [third, second, first]),
+            ("Category", "category", "category_desc", [third, first, second], [second, third, first]),
+            ("Source", "source", "source_desc", [second, third, first], [third, first, second]),
+            ("Amount", "amount_asc", "amount", [third, first, second], [second, first, third]),
+        ):
+            for key, target, direction, expected in (
+                (ascending, descending, "ascending", forward),
+                (descending, ascending, "descending", backward),
+            ):
+                with self.subTest(column=column, direction=direction):
+                    # A native header submission includes both the dropdown and the clicked button.
+                    header = self.client.post(self.url, {"sort": target, "sort_by": key})
+                    menu = self.client.post(self.url, {"sort": key}, **FRAGMENT)
+                    self.assertContains(header, f'value="{key}" selected')
+                    for result in (header, menu):
+                        self.assert_active_header(result, column, direction, target)
+                        self.assertEqual(list(result.context["page"]), expected)
+                        self.assertEqual(result.context["net"], "$0.35")
+                        self.assertNotContains(result, "Clear filters")
+
+    def test_unclassified_transfers_stay_last_for_category_sorts(self):
+        other = Subcategory.objects.create(category=self.travel, name="Other")
+        travel = self.purchase(subcategory=other)
+        uncategorized = self.purchase(kind="transfer", subcategory=None, merchant="")
+        food = self.purchase()
+        for mode, ordered in (("category", [food, travel]), ("category_desc", [travel, food])):
+            result = self.client.post(self.url, {"sort": mode})
+            self.assertEqual(list(result.context["page"]), [*ordered, uncategorized])
+            self.assertContains(result, '<span class="compact">Uncategorized</span>')
+            self.assertContains(result, '<span class="compact">Travel</span>')
 
     def test_sorting_precedes_pagination_and_preserves_filtered_totals(self):
         high = self.purchase(merchant="Market A", amount_cents=500, date=date(2025, 12, 1))
@@ -207,13 +262,14 @@ class WorkspaceTests(FinanceTestCase):
         low = self.purchase(merchant="Market Z", amount_cents=100)
         self.purchase(merchant="Market 1", kind="transfer", amount_cents=1000)
         self.purchase(merchant="Bakery", amount_cents=1000)
-        for mode in ("amount", "merchant"):
+        for mode in ("amount", "merchant", "merchant_desc", "amount_asc"):
             with self.subTest(mode=mode):
                 data = {"sort": mode, "filter-q": "market", "filter-kind": "expense"}
                 first = self.client.post(self.url, data, **FRAGMENT)
                 second = self.client.post(self.url, dict(data, page=2), **FRAGMENT)
-                self.assertEqual(first.context["page"][0], high)
-                self.assertEqual(list(second.context["page"]), [low])
+                start, end = (high, low) if mode in ("amount", "merchant") else (low, high)
+                self.assertEqual(first.context["page"][0], start)
+                self.assertEqual(list(second.context["page"]), [end])
                 for result in (first, second):
                     self.assertEqual(result.context["net"], "$54.00")
                     self.assertEqual(result.context["count"], "26")

@@ -156,7 +156,9 @@ function init() {
       const response = await request(filters.action, {method: "POST", body: data, signal: controller.signal});
       const html = await response.text();
       if (pending !== controller) return;
+      const headerFocused = results.querySelector("thead button:focus");
       results.innerHTML = html;
+      if (headerFocused) results.querySelector("th[aria-sort] button")?.focus({preventScroll:true});
       const months = results.querySelector("#months").content.querySelector("select");
       const month = filters.elements["filter-month"];
       month.replaceChildren(...months.options);
@@ -278,7 +280,10 @@ function init() {
   filters.addEventListener("submit", event => {
     event.preventDefault();
     clearTimeout(searchTimer);
-    refresh(Number(event.submitter?.value) || 1, event.submitter?.name === "page");
+    const button = event.submitter;
+    if (button?.name === "sort_by") filters.elements.sort.value = button.value;
+    if (button?.name === "page") refresh(Number(button.value), true);
+    else refresh();
   });
   document.addEventListener("click", event => {
     const link = event.target.closest("a");
