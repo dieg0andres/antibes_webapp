@@ -109,6 +109,24 @@ function changes(form, saved) {
   return {revision: saved.revision, rules, machines};
 }
 
+export async function alertRequest(url, csrf, body) {
+  // WebKit sends Origin: null on same-origin POSTs under no-referrer.
+  const response = await fetch(url, {
+    mode: "same-origin", referrerPolicy: "same-origin", cache: "no-store", redirect: "error",
+    signal: AbortSignal.timeout(15000),
+    ...(body ? {method: "POST", headers: {"Content-Type": "application/json", "X-CSRFToken": csrf},
+      body: JSON.stringify(body)} : {}),
+  });
+  // An installed app checks its subscription at startup. Reloading here would
+  // repeat a rejected check forever. The dashboard handles expired access.
+  if (response.status === 403) {
+    throw new Error("Fleet couldn’t verify this request. Reopen Fleet and try again.");
+  }
+  const json = await response.json();
+  if (!response.ok) throw Object.assign(new Error(json.error || "Please try again."), {status: response.status});
+  return json;
+}
+
 export function setupAlerts(root, refresh) {
   const dialog = root.querySelector("#fleet-alerts");
   const config = JSON.parse(root.querySelector("#fleet-options").textContent);
@@ -116,17 +134,7 @@ export function setupAlerts(root, refresh) {
   const get = selector => dialog.querySelector(selector);
   let data, saved, dirty = false, saving = false, loadId = 0, stale = false;
 
-  async function request(url, body) {
-    const response = await fetch(url, {
-      mode: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),
-      ...(body ? {method: "POST", headers: {"Content-Type": "application/json", "X-CSRFToken": csrf},
-        body: JSON.stringify(body)} : {}),
-    });
-    if (response.status === 403) location.reload();
-    const json = await response.json();
-    if (!response.ok) throw Object.assign(new Error(json.error || "Please try again."), {status: response.status});
-    return json;
-  }
+  const request = (url, body) => alertRequest(url, csrf, body);
 
   dialog.innerHTML = `<header><img src="/static/fleet/icons/icon-192.png" width="42" height="42" alt="">
     <div><h2 id="fleet-alert-title">Notifications</h2><small id="fa-health"></small></div>

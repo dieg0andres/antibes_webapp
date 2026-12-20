@@ -1,5 +1,5 @@
 import {icon, logo, svgDefs, wave} from "./icons.js?v=3";
-import {alertButton, setupAlerts} from "./alerts.js";
+import {alertButton, setupAlerts} from "./alerts.js?v=4";
 import {current, weekly, status, html, span} from "./metrics.js";
 import {dateLabel, drawTrend} from "./charts.js";
 import {grid, details} from "./components.js?v=2";
