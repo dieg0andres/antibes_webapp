@@ -142,6 +142,8 @@
 
         .player-card video {
             width: 100%;
+            scroll-margin-top: 5rem;
+            max-height: calc(100dvh - 6rem);
             border-radius: 14px;
             background: black;
         }
@@ -301,14 +303,14 @@
 
             <section class="player-panel">
                 <div class="player-card">
-                    <video id="main-player" controls poster="" preload="metadata">
+                    <video id="main-player" controls playsinline poster="" preload="metadata">
                         Your browser does not support the video tag.
                     </video>
                     <p id="player-meta" style="margin-top: 12px; color: var(--muted); font-size: 0.85rem;"></p>
                 </div>
                 <div class="player-info">
                     <h2 id="player-title">Select a video to preview</h2>
-                    <p>Drop a clip in the `/media/videos` directory and GioTube makes it available instantly. Pick a thumbnail to update the spotlight player.</p>
+                    <p>Drop a clip in the `/media/videos` directory and GioTube makes it available instantly. Pick a video below to start watching.</p>
                 </div>
             </section>
 
@@ -351,8 +353,9 @@
             }
         }
 
-        function setActiveVideo(video, index, autoplay = false) {
-            if (!video) {
+        function setActiveVideo(index) {
+            const video = gioVideos[index];
+            if (!video || (index === activeIndex && !player.error)) {
                 return;
             }
 
@@ -363,25 +366,27 @@
             player.load();
             highlightCard(index);
             activeIndex = index;
+        }
 
-            if (autoplay) {
-                player.play().catch(() => {});
-            }
+        function playVideo(index) {
+            setActiveVideo(index);
+            // Keep the native controls in view even if the browser requires a tap on Play.
+            player.play().catch(() => {});
+            player.focus({preventScroll: true});
+            player.scrollIntoView({block: 'start'});
         }
 
         cards.forEach((card, index) => {
-            card.addEventListener('click', () => setActiveVideo(gioVideos[index], index));
+            card.addEventListener('click', () => playVideo(index));
             card.addEventListener('keydown', (event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
-                    setActiveVideo(gioVideos[index], index);
+                    playVideo(index);
                 }
             });
         });
 
-        if (gioVideos.length) {
-            setActiveVideo(gioVideos[0], 0);
-        }
+        setActiveVideo(0);
 
         const startBtn = document.getElementById('start-watching-btn');
         startBtn?.addEventListener('click', () => {
@@ -392,7 +397,7 @@
             if (gioVideos.length > 1 && randomIndex === activeIndex) {
                 randomIndex = (randomIndex + 1) % gioVideos.length;
             }
-            setActiveVideo(gioVideos[randomIndex], randomIndex, true);
+            playVideo(randomIndex);
         });
     </script>
 </body>
