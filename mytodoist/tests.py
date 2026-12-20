@@ -286,6 +286,34 @@ class WorkspaceTests(TestCase):
                          ("warehouse", "purple", True, 2))
         self.assertEqual(self.client.get(self.url).context["data"]["projects"][0]["icon"], "warehouse")
 
+    def test_label_and_filter_icons_keep_their_defaults_and_accept_every_project_icon(self):
+        icons = self.client.get(self.url).context["options"]["icons"]
+        for kind, model, conditions in [
+            ("label", Label, {}),
+            ("filter", SavedFilter, {"project": self.work.pk, "label": self.label.pk, "priority": 1}),
+        ]:
+            with self.subTest(kind=kind):
+                choices = model._meta.get_field("icon").choices
+                self.assertEqual([key for key, _ in choices], [kind, *icons])
+                fields = {"color": "navy", "favorite": "on", **conditions}
+                result = self.send(kind, name="New", **fields)
+                item = model.objects.get(pk=result["id"])
+                self.assertEqual(item.icon, kind)
+                self.send(kind, item, name="New", icon="credit-card", **fields)
+                self.send(kind, item, name="Stale", icon="work", expected=409, **fields)
+                item.refresh_from_db()
+                # Older open forms still submit renames without the icon.
+                self.send(kind, item, name="Renamed", **fields)
+                item.refresh_from_db()
+                self.send(kind, item, name="Invalid", icon="unknown", expected=400, **fields)
+                rows = self.client.get(self.url).context["data"][kind + "s"]
+                row = next(row for row in rows if row["id"] == item.pk)
+                self.assertEqual((row["name"], row["icon"], row["color"], row["favorite"], row["revision"]),
+                                 ("Renamed", "credit-card", "navy", True, 3))
+                self.send(kind, item, name="Renamed", icon=kind, **fields)
+                item.refresh_from_db()
+                self.assertEqual(item.icon, kind)
+
     def test_favorites_and_saved_filters_survive_rename(self):
         result = self.send("filter", name="Next", project=self.work.id, priority=1, date="day-after",
                            label=self.label.id, color="green", favorite="on")

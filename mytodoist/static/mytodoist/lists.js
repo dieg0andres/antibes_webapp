@@ -23,10 +23,9 @@ function viewIcon(view, today) {
 }
 
 function collectionIcon(item, place) {
-    const action = item.kind === "project" ? "Change icon and color" : "Change color";
     return `<button type="button" id="${place}-${item.kind}-icon-${item.id}" class="collection-icon"
         data-action="collection-appearance" data-key="${key(item)}"
-        aria-label="${action} for ${esc(item.name)}" title="${action}"
+        aria-label="Change icon and color for ${esc(item.name)}" title="Change icon and color"
         aria-controls="menu">${symbol(item, place === "heading" ? 24 : 19)}</button>`;
 }
 
@@ -196,7 +195,7 @@ function taskRow(task, {data, view, today, selection}) {
             </button>
             ${metadata ? `<div class="metadata">${date}${repeat}${reminders}
                 ${labels.map(l => `<a class="tag tone ${esc(l.color)}" href="#${key(l)}">
-                    ${icon("label", 13)}${esc(l.name)}</a>`).join("")}
+                    ${icon(l.icon || "label", 13)}${esc(l.name)}</a>`).join("")}
                 ${projectLink}</div>` : ""}
         </div>
         <div class="row-actions">

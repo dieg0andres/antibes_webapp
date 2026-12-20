@@ -415,6 +415,22 @@ fieldset { border: 0; min-width: 0; }
 .icons label:has(:checked) { background: var(--selected); box-shadow: inset 0 0 0 1px currentColor; }
 :is(.icons, .swatches) label:has(:focus-visible) { outline: 1px solid var(--accent); outline-offset: 2px; }
 #editor .icons { max-height: clamp(124px, 90dvh - 452px, 244px); }
+/* Scroll the filter fields above the footer, keeping the icon grid reachable. */
+.filter-editor[open], .filter-editor #edit-form { display: flex; flex-direction: column; min-height: 0; }
+.filter-editor .form-body { overflow-y: auto; }
+.filter-fields, .filter-appearance {
+    display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: inherit;
+}
+/* Keep the dialog still when a search narrows the grid to a single row. */
+.filter-appearance .icons { height: 244px; }
+@media (min-width: 760px) {
+    dialog.filter-editor { width: 744px; margin-block: auto; }
+    .filter-editor .form-body { grid-template-columns: minmax(0, 1fr) 336px; column-gap: 24px; }
+    .filter-editor .dialog-heading { grid-column: 1 / -1; }
+}
+@media (max-width: 759px) {
+    .filter-appearance .icons { height: 124px; }
+}
 .collection-appearance {
     display: grid; gap: 8px; width: min(348px, calc(100vw - 46px)); padding: 8px;
 }

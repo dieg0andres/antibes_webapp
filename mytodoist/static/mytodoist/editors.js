@@ -126,35 +126,39 @@ function colorChoices(item, colors) {
 }
 
 function iconChoices(item, icons) {
+    // Keep the original label or filter symbol first so it can be restored.
+    const choices = item.kind === "project" ? icons : [item.kind, ...icons];
+    const selected = item.icon || choices[0];
     return `<fieldset class="icon-picker"><legend class="sr">Icon</legend>
         <div class="icon-filter">${icon("search", 17)}
-            <input type="search" aria-label="Search icons" placeholder="Search ${icons.length} icons" autocomplete="off">
+            <input type="search" aria-label="Search icons" placeholder="Search ${choices.length} icons" autocomplete="off">
         </div>
         <div class="icons ${esc(item.color || "charcoal")}">
-        ${icons.map(key => {
+        ${choices.map(key => {
             const name = titleCase(key.replaceAll("-", " "));
             return `<label title="${name}"><input type="radio" name="icon" aria-label="${name}"
-                value="${key}" ${(item.icon || "hash") === key ? "checked" : ""}>${icon(key, 21)}</label>`;
+                value="${key}" ${selected === key ? "checked" : ""}>${icon(key, 21)}</label>`;
         }).join("")}
         <p role="status" class="muted" hidden>No matching icons</p>
         </div></fieldset>`;
 }
 
 export function collectionAppearance(item, config) {
-    const project = item.kind === "project";
-    return `<form class="collection-appearance" aria-label="${project ? "Icon and color" : "Color"} for ${esc(item.name)}">
-        ${project ? iconChoices(item, config.icons) : ""}
+    return `<form class="collection-appearance" aria-label="Icon and color for ${esc(item.name)}">
+        ${iconChoices(item, config.icons)}
         ${colorChoices(item, config.colors)}
     </form>`;
 }
 
 export function collectionFields(item, data, config) {
-    const kind = item.kind;
-    return `<label>Name<input name="name" maxlength="80" required autofocus value="${esc(item.name)}"></label>
-        ${kind === "filter" ? filterFields(item, data, config) : ""}
-        ${colorChoices(item, config.colors)}
-        ${kind === "project" ? iconChoices(item, config.icons) : ""}
-        <label class="check-line"><input type="checkbox" name="favorite" ${item.favorite ? "checked" : ""}>Add to favorites</label>`;
+    const name = `<label>Name<input name="name" maxlength="80" required autofocus value="${esc(item.name)}"></label>`;
+    const favorite = `<label class="check-line"><input type="checkbox" name="favorite" ${item.favorite ? "checked" : ""}>Add to favorites</label>`;
+    const appearance = colorChoices(item, config.colors) + iconChoices(item, config.icons);
+    if (item.kind === "filter") {
+        return `<div class="filter-fields">${name}${filterFields(item, data, config)}${favorite}</div>
+            <div class="filter-appearance">${appearance}</div>`;
+    }
+    return name + appearance + favorite;
 }
 
 export function editorMarkup(item, action, data, config, today, phone = false) {

@@ -21,15 +21,14 @@ in another tab, review the latest version before saving again. Checking
   priority, relative date and text. All selected conditions must match.
   Renaming a project or label preserves its saved filters. Update dependent
   filters before deleting the project or label.
-- Click a project icon in the sidebar, **Browse**, **My Projects** or the
-  project heading. Scroll through 128 icons or search by name or topic,
-  such as `warehouse`, `travel` or `finance`. Choose from 24 colors below
-  the grid. Each pick saves immediately. Click outside to close the picker.
-  When adding or editing a project, choose a color to preview the icons
-  before saving.
-- Click a label or saved filter icon in **Filters & Labels**, **Favorites**
-  or the page heading to change its color. The 24 colors are the same as
-  for projects. Each choice saves immediately and keeps the existing icon.
+- Click a project, label or saved filter icon in the page heading, **Favorites**
+  or its list in **My Projects**, **Browse** or **Filters & Labels**.
+  Search the 128 project icons by name or topic, such as `warehouse`, `travel`
+  or `finance`. For labels and filters, the first option restores the original
+  symbol. Choose from 24 colors below the grid. Each pick saves immediately.
+  Click outside to close the picker.
+- When adding or editing a project, label or filter, choose a color to preview
+  the icons, then save the form. Label icons also appear next to task labels.
 - Click a project, label or filter name in a list to open its tasks. Click the
   title at the top of the page to rename it. Press **Enter** or click away to
   save, or press **Escape** to cancel. Clearing the title keeps the original name.
@@ -161,10 +160,10 @@ The preview's one-time copy of open tasks lives in the worktree's ignored
 removing a worktree with data that should be kept. Keep private fixtures out
 of Git. Do not replace the destination's whole database.
 
-A future release requires the `mytodoist` migrations and a separate transfer of
-any personal data to retain. The migrations create empty tables and add
-the recurrence fields. The standard
-Pi deployment does not run migrations or move private data.
+Migration `0006_label_filter_icons` adds an icon field to labels and saved
+filters. SQLite rebuilds both tables, copying existing rows with their
+original symbols. The migration keeps task links and filter conditions.
+Preview data stays local.
 
 From the worktree root, run the local tests with
 

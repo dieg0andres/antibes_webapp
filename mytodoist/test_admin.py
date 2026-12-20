@@ -54,8 +54,10 @@ class MyTodoistAdminTests(TestCase):
         saved = self.create(SavedFilter, name="Review", color="red", project=project.pk, label=label.pk)
         task = self.create(Task, title="Fresh", project=project.pk, labels=[label.pk], priority=2)
         self.change(project, name="Office", color="teal", icon="work", favorite="on")
-        self.change(label, name="Urgent", color="pink")
-        self.change(saved, name="Office review", color="red", project=project.pk, label=label.pk, priority=1)
+        self.change(label, name="Urgent", icon="lightning", color="pink")
+        self.change(saved, name="Office review", icon="office", color="red",
+                    project=project.pk, label=label.pk, priority=1)
+        self.assertEqual((label.icon, saved.icon), ("lightning", "office"))
         self.change(task, title="Ready", priority=1, project=project.pk, labels=[label.pk], completed="on")
         self.assertTrue(task.completed)
         self.assertTrue(project.favorite)
