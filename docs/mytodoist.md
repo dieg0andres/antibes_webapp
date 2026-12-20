@@ -26,10 +26,13 @@ in another tab, review the latest version before saving again. Checking
   such as `warehouse`, `travel` or `finance`. Choose from 24 colors below
   the grid. Each pick saves immediately. Click outside to close the picker.
   When adding or editing a project, choose a color to preview the icons
-  before saving. Labels and filters use the same palette.
-- Click a project name in a list to open it. Click the title at the top of
-  the project to rename it. Press **Enter** or click away to save, or press
-  **Escape** to cancel. Clearing the title keeps the original name.
+  before saving.
+- Click a label or saved filter icon in **Filters & Labels**, **Favorites**
+  or the page heading to change its color. The 24 colors are the same as
+  for projects. Each choice saves immediately and keeps the existing icon.
+- Click a project, label or filter name in a list to open its tasks. Click the
+  title at the top of the page to rename it. Press **Enter** or click away to
+  save, or press **Escape** to cancel. Clearing the title keeps the original name.
 - Use **…** on a project, filter or label to add it to Favorites or edit it.
 - The sun and moon switch at the top changes between light and dark mode.
   Both pages remember the same preference in this browser.
