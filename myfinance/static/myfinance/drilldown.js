@@ -1,5 +1,7 @@
-import {breakdown, label, member, money, ratio, sum} from "./reports.js";
-import {$, amount, button, day, el, empty, icon, link, path, pct, read, track} from "./dashboard_ui.js";
+import {breakdown, label, member, money, ratio, sortedTransactions, sum} from "./reports.js";
+import {$, amount, button, day, el, empty, icon, link, options, path, pct, read, track} from "./dashboard_ui.js";
+
+let sortOrder = "recent";
 
 export function drawer(data) {
   const dialog = $("drawer");
@@ -57,21 +59,39 @@ export function drawer(data) {
   }
 
   function transactions(rows, title, measure = "net") {
+    const sort = el("select", "");
+    options(sort, [
+      ["recent","Newest first"],
+      ["amount","Amount · High to low"],
+      ["merchant","Merchant · A–Z"],
+    ],sortOrder);
+    const toolbar = el("label","record-sort","Sort by",sort);
+    toolbar.hidden = rows.length < 2;
     const list = el("div","records");
+    let ordered = sortedTransactions(rows,sortOrder);
     let offset = 0;
-    function more() {
+    function more(limit = 30) {
       list.querySelector(".more")?.remove();
-      list.append(...rows.slice(offset, offset + 30).map(rowButton));
-      offset += 30;
-      if (offset < rows.length) list.append(button("more link",more,"Show more"));
+      list.append(...ordered.slice(offset, offset + limit).map(rowButton));
+      offset += limit;
+      if (offset < ordered.length) list.append(button("more link",() => more(),"Show more"));
     }
+    sort.onchange = () => {
+      sortOrder = sort.value;
+      ordered = sortedTransactions(rows,sortOrder);
+      const visible = offset;
+      list.replaceChildren();
+      offset = 0;
+      more(visible);
+      $("details").scrollTop = 0;
+    };
     more();
     const context = rows.length.toLocaleString() + (rows.length === 1 ? " transaction" : " transactions");
     const net = sum(rows);
     const value = measure === "count" ? context : measure === "refund" ? -net : net;
     const note = measure === "count" ? "Net spending · " + money(net) :
       measure === "refund" ? "Refunds · " + context : context;
-    open(title, note, value, [rows.length ? list : empty("No transactions in this selection.")]);
+    open(title, note, value, [toolbar, rows.length ? list : empty("No transactions in this selection.")]);
   }
 
   function ranked(rows, key, title, context, plan = null) {

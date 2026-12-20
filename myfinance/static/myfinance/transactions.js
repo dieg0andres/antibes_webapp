@@ -255,7 +255,11 @@ function init() {
     toggle.setAttribute("aria-expanded", String(filters.classList.toggle("open")));
   });
   const search = filters.querySelector("input[type=search]");
-  if (matchMedia("(max-width: 515px)").matches) search.placeholder = "Search";
+  const narrow = matchMedia("(max-width: 515px)");
+  const fullHint = search.placeholder;
+  const updateHint = () => { search.placeholder = narrow.matches ? "Search" : fullHint; };
+  narrow.addEventListener("change", updateHint);
+  updateHint();
   search.addEventListener("input", () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => refresh(), 230);

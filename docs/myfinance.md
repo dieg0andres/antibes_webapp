@@ -17,6 +17,11 @@ can also be bookmarked, for example `/personal_finance/#2026-10`.
   category totals. Net credits still count in spending and the category table.
   **Recent expenses** shows the latest ten entries per source across dates.
   Open a transaction for its description, comments and edit link.
+- Select **Net spending** or **Transactions** to open the transaction list.
+  **Sort by** orders the full selection by date (newest first), amount
+  (highest to lowest, with refunds below zero), or merchant (A–Z).
+  The drawer keeps your choice until you reload the dashboard. **Back**
+  returns to the sorted list, including any rows loaded with **Show more**.
 - The annual budget sums the monthly budgets on file. Net spending includes
   the entire selected period. When only some months have plans, remaining
   budget and percent used compare spending in those months with their plans.

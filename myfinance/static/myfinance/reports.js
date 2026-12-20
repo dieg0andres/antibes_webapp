@@ -64,6 +64,18 @@ export function group(items, key) {
 export const sum = rows => rows.reduce((total, row) => total + row.value, 0n);
 export const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
+const merchantNames = new Intl.Collator("en-US", {sensitivity:"base", numeric:true});
+
+export function sortedTransactions(rows, order) {
+  // Other dashboard views rely on the ledger's original order.
+  return [...rows].sort((a, b) => {
+    let result = 0;
+    if (order === "amount") result = compare(b.value, a.value);
+    if (order === "merchant") result = merchantNames.compare(a.merchant, b.merchant);
+    return result || compare(b.date, a.date) || compare(b.id, a.id);
+  });
+}
+
 export function slice(data, period, category = "") {
   const match = row => row.month.startsWith(period) && (!category || row.category === category);
   return {transactions: data.transactions.filter(match), budgets: data.budgets.filter(match)};

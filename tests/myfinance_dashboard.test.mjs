@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  breakdown, member, money, pivot, prepare, series, shift, slice, sum, summary,
+  breakdown, member, money, pivot, prepare, series, shift, slice, sortedTransactions, sum, summary,
 } from "../myfinance/static/myfinance/reports.js";
 
 const record = (date, subcategory, cents, kind = "expense", source = 1, merchant = "Shop") =>
@@ -30,6 +30,33 @@ const raw = {
 };
 const data = prepare(raw);
 const options = {rows:"category", columns:"month", period:"2026", measure:"net"};
+
+test("drawer sorts the entire selection by signed cents without disturbing other reports", () => {
+  const rows = Array.from({length:32}, (_, id) => ({
+    id, date:"2026-02-14", value: BigInt(id - 3), merchant:"Market",
+  }));
+  rows[30].value = 9007199254740993n;
+  rows[31].value = 9007199254740992n;
+  const original = structuredClone(rows);
+  const sorted = sortedTransactions(rows,"amount");
+  assert.deepEqual(sorted.slice(0,3).map(t => t.id),[30,31,29]);
+  assert.deepEqual(sorted.slice(-4).map(t => t.value),[0n,-1n,-2n,-3n]);
+  assert.deepEqual(rows,original);
+  assert.equal(sum(sorted),sum(original));
+});
+
+test("drawer orders merchants alphabetically, breaking ties by newest date and ID", () => {
+  const rows = [
+    {id:1, date:"2026-03-09", merchant:"Zoo", value:10n},
+    {id:2, date:"2026-03-04", merchant:"alpha", value:10n},
+    {id:3, date:"2026-03-04", merchant:"Alpha", value:10n},
+    {id:4, date:"2025-12-31", merchant:"Éclair", value:10n},
+  ];
+  const ids = order => sortedTransactions(rows,order).map(t => t.id);
+  assert.deepEqual(ids("merchant"),[3,2,4,1]);
+  assert.deepEqual(ids("recent"),[1,3,2,4]);
+  assert.deepEqual(ids("amount"),ids("recent"));
+});
 
 test("the report opens on the most recent transaction, keeping future plans selectable", () => {
   assert.equal(data.latest, "2026-03");

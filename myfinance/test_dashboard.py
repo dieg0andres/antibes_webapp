@@ -58,6 +58,22 @@ class DashboardTests(FinanceTestCase):
         month = self.client.get(reverse("myfinance_budgets"), {"month": "2027-03"})
         self.assertContains(month, f'href="{self.url}#2027-03"')
 
+    def test_dashboard_and_entry_pages_share_the_theme(self):
+        expense = self.purchase()
+        pages = [
+            (self.url, "dashboard"),
+            (reverse("myfinance_transactions"), "transactions"),
+            (reverse("myfinance_add"), "transactions"),
+            (reverse("myfinance_edit", args=[expense.pk]), "transactions"),
+            (reverse("myfinance_budgets"), "budgets"),
+        ]
+        for url, stylesheet in pages:
+            with self.subTest(url=url):
+                page = self.client.get(url)
+                self.assertContains(page, "myfinance/theme.css", count=1)
+                self.assertContains(page, f"myfinance/{stylesheet}.css", count=1)
+                self.assertContains(page, 'name="theme-color"', count=1)
+
     def test_separate_budgets_exact_amounts_order_and_refresh(self):
         first = self.purchase(amount_cents=9007199254740993)
         repeat = self.purchase(amount_cents=9007199254740993)

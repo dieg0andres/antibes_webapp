@@ -6,7 +6,7 @@
       <svg class="icon"><use href="#plus"/></svg><span>Add<span class="wide"> transaction</span></span>
     </a>
   </div>
-  <section class="ledger" aria-label="Transaction history">
+  <section class="ledger glass" aria-label="Transaction history">
     <form id="filters" method="post" action="{% url 'myfinance_transactions' %}">
       {% csrf_token %}
       <div class="toolbar">
@@ -24,5 +24,5 @@
     </form>
     <div id="results" aria-live="polite">{% include "myfinance/results.html" %}</div>
   </section>
-  <dialog aria-labelledby="editor-title"></dialog>
+  <dialog class="glass" aria-labelledby="editor-title"></dialog>
 {% endblock %}

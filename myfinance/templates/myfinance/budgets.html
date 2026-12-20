@@ -1,8 +1,10 @@
 {% extends "myfinance/base.html" %}
 {% load static %}
 {% block title %}{{ month|date:"F Y" }} budget{% endblock %}
-{% block assets %}
+{% block styles %}
   <link rel="stylesheet" href="{% static 'myfinance/budgets.css' %}">
+{% endblock %}
+{% block assets %}
   <script type="module" src="{% static 'myfinance/budgets.js' %}"></script>
 {% endblock %}
 {% block content %}
@@ -16,18 +18,18 @@
     </nav>
   </div>
   <div class="plan">
-    <section class="totals panel" aria-label="Budget totals"
+    <section class="totals glass" aria-label="Budget totals"
              data-archived="{{ archived }}" data-other="{{ other_months }}"
              data-saved="{{ planned|yesno:'1,0' }}">
-      <div>{{ month|date:"F" }} budget<strong id="monthly">{{ monthly }}</strong></div>
-      <div>{{ month.year }} budget<strong id="annual">{{ yearly }}</strong></div>
+      <div><span class="badge month-icon"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg></span>{{ month|date:"F" }} budget<strong id="monthly">{{ monthly }}</strong></div>
+      <div><span class="badge year-icon"><svg class="icon" aria-hidden="true"><use href="#target"/></svg></span>{{ month.year }} budget<strong id="annual">{{ yearly }}</strong></div>
       {% if locked %}
         <span class="locked"><svg class="icon"><use href="#lock"/></svg>Historical budget</span>
       {% elif form.active %}
         <button class="btn primary" form="budget" type="submit">Save budget</button>
       {% endif %}
     </section>
-    <section class="allocations panel{% if locked %} readonly{% endif %}" aria-labelledby="breakdown">
+    <section class="allocations glass{% if locked %} readonly{% endif %}" aria-labelledby="breakdown">
       <div class="plan-head">
         <h2 id="breakdown">By category</h2>
         {% if copies %}
@@ -84,7 +86,7 @@
         {% endif %}
       </form>
     </section>
-    <aside class="calendar panel">
+    <aside class="calendar glass">
       <div class="plan-head">
         <h2>{{ month.year }} overview</h2>
         <nav class="period" aria-label="Budget year">
