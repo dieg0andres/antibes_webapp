@@ -3,6 +3,7 @@ const statusText = document.querySelector("[role=status]");
 const groups = document.querySelectorAll("[data-group]");
 const pages = document.querySelector(".pages");
 const empty = document.querySelector(".empty");
+const appearance = document.getElementById("appearance");
 search.parentElement.hidden = false;
 
 // Wrap long routes between path segments without changing the copied text.
@@ -44,6 +45,7 @@ search.addEventListener("input", filterDirectory);
 window.addEventListener("pageshow", filterDirectory);
 document.addEventListener("keydown", event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if ("popover" in appearance && appearance.matches(":popover-open")) return;
     if (event.key === "/" && event.target !== search) {
         event.preventDefault();
         search.focus();
