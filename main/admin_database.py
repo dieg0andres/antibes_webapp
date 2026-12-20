@@ -33,6 +33,9 @@ PREVIEW = {
                        "description revision"),
     "mytodoist_task_labels": "id task_id label_id",
     "mytodoist_taskreminder": "id task_id at interval every clock before dismissed",
+    # A Web Push endpoint and its keys belong only to the sending service.
+    "webpush_subscription": "id app created_at expires_at",
+    "webpush_delivery": "id subscription_id trigger attempts status retry_at",
 }
 
 
