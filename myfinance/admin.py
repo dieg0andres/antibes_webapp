@@ -85,13 +85,19 @@ class AmountAdmin(FinanceAdmin):
 class TransactionAdmin(AmountAdmin):
     form = AmountForm
     fields = ("date", "kind", "amount", "source", "subcategory", "merchant", "description",
-              "comments", "created_at", "updated_at")
-    readonly_fields = ("created_at", "updated_at")
+              "comments", "expensesdb_row", "created_at", "updated_at")
+    readonly_fields = ("expensesdb_row", "created_at", "updated_at")
     list_display = ("date", "kind", "amount", "merchant", "subcategory", "source")
     list_filter = ("kind", "source", "subcategory__category", "date")
     list_select_related = ("source", "subcategory__category")
     search_fields = ("merchant", "description", "comments", "subcategory__name", "subcategory__category__name")
     date_hierarchy = "date"
+
+    def get_search_results(self, request, queryset, search_term):
+        results, duplicates = super().get_search_results(request, queryset, search_term)
+        if search_term.isascii() and search_term.isdecimal() and len(search_term) <= 9:
+            results |= queryset.filter(expensesdb_row=int(search_term))
+        return results, duplicates
 
     def get_form(self, request, obj=None, **kwargs):
         kwargs["help_texts"] = {

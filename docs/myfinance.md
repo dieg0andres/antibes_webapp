@@ -1,4 +1,4 @@
-# MyFinance foundation
+# MyFinance
 
 Open `/admin/myfinance/` with a Django staff account that has MyFinance
 permissions. Each of the five models uses Django's view, add, change and
@@ -11,7 +11,7 @@ It imports no data and adds no scheduled jobs. The existing Personal Finance
 dashboard and its CSV export continue to work independently. Bridge and
 Retirement retain their existing spreadsheet settings.
 
-## Review in an isolated checkout
+## Review in a blank checkout
 
 Use fictional records for this exercise. The worktree has its own database.
 
@@ -32,6 +32,39 @@ Use fictional records for this exercise. The worktree has its own database.
 5. Delete test transactions and allocations before deleting their referenced
    entries. The admin prevents deleting entries still in use.
 
+## Import historical expenses
+
+`import_expensesdb` is a one-time offline import. It reads an unformatted
+snapshot of **ExpensesDB** and has no Google client or spreadsheet write path.
+Keep the snapshot, reconciliation report, backups and review credentials
+private and outside Git. Preserve the worktree database and its private
+files before removing the worktree.
+
+The input is a JSON object with `sheet` set to `ExpensesDB`, the numeric
+`sheet_id`, and a `values` array. Use the unformatted values of B1:I through
+the last row, retaining the header and any intervening blank rows in their
+original order. The columns are Date, Category, Subcategory, Merchant,
+Description, Amount, Source and Comments. Dates are Sheets serial days.
+The importer takes the calendar date and converts amounts to integer cents.
+It rejects sub-cent amounts beyond floating-point noise.
+
+1. In a local checkout with the schema applied, confirm the target SQLite
+   database and take a verified backup. Start with all five finance tables empty.
+2. Run `python manage.py import_expensesdb PATH` for a dry run. It executes
+   the full import and reconciliation in a transaction, then rolls back.
+3. Inspect any blank amounts. Preserve those rows for follow-up and use
+   `--skip-blank-amount-row N` once per reviewed blank row. The set must match
+   the snapshot exactly. Explicit zeros are imported.
+4. Repeat the verified command with `--apply` to commit. Verify the result
+   against the source and back up the populated local database.
+
+Positive and zero amounts count as expenses, including card payments.
+Negative amounts are represented as refunds with an unsigned amount.
+Each priced row retains a unique read-only ExpensesDB row number that can
+be searched in transaction admin. Identical purchases remain distinct.
+Replaying the import verifies existing rows and totals without editing
+them. A mismatch stops the import. There is no synchronization with Sheets.
+
 ## Budget rules
 
 The database stores a month as its first calendar day. The monthly total is
@@ -39,14 +72,14 @@ the sum of the categories. The annual total sums the months in that year.
 `MonthlyBudget.total_cents(year, month)` and `MonthlyBudget.total_cents(year)`
 return `None` when no budget exists, distinct from an explicit zero.
 
-During the later expense import, create one historical total of **$35,000**
-for each distinct past month represented in the imported transactions.
-Use `HISTORICAL_MONTH_CENTS` with a null category after saving those transactions.
+The import creates one historical total of **$35,000** for each distinct
+past month represented in the imported transactions. These rows use
+`HISTORICAL_MONTH_CENTS` with a null category.
 Those totals are read-only in admin. A month cannot mix an assumed total with
 category allocations. A missing budget never defaults to $35,000 as time passes.
 Neither `Budget_26` nor `Budget_27` is an input.
 
-Use normal model saves in the future importer. Django bulk writes skip the
+The importer uses normal model saves. Django bulk writes skip the
 cross-record validation for archived selections and historical budgets.
 The database enforces unique allocations, the historical amount and one
 historical row per month.

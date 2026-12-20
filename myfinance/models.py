@@ -133,6 +133,8 @@ class Transaction(MoneyRecord):
         TRANSFER = "transfer", "Transfer"
 
     date = models.DateField(default=timezone.localdate, db_index=True)
+    # Row number in the frozen ExpensesDB snapshot. Manual entries have no row.
+    expensesdb_row = models.PositiveIntegerField("ExpensesDB row", unique=True, null=True, editable=False)
     kind = models.CharField(max_length=8, choices=Kind, default=Kind.EXPENSE)
     source = models.ForeignKey(Source, on_delete=models.PROTECT, related_name="transactions")
     subcategory = models.ForeignKey(Subcategory, on_delete=models.PROTECT, related_name="transactions",
@@ -185,7 +187,9 @@ class MonthlyBudget(MoneyRecord):
     class Meta:
         ordering = ["-month", "category"]
         constraints = [
-            models.CheckConstraint(condition=Q(month__day=1), name="budget_first_of_month"),
+            # SQLite stores DateField as ISO text. Use a native check so an independent
+            # SQLite backup can run integrity_check without Django's date functions.
+            models.CheckConstraint(condition=Q(month__endswith="-01"), name="budget_first_of_month"),
             models.UniqueConstraint(fields=["month", "category"], name="budget_month_category"),
             # SQLite treats NULLs as distinct in the ordinary unique constraint.
             models.UniqueConstraint(fields=["month"], condition=Q(category__isnull=True),
