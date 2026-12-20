@@ -55,6 +55,32 @@ has changed since the page loaded, the app leaves the whole group unchanged.
 Copying a link doesn't grant access. A link to the loopback preview works
 only on the Mac running it.
 
+## Pictures in a task
+
+Click **Description** in a new or existing task and paste a screenshot with
+**⌘ V**. On a Mac, **Control + Shift + Command + 4** copies a selected area to
+the clipboard. **Add pictures** also accepts several files. On a phone,
+choose **Add pictures** for the photo library or **Take photo** to request
+the camera. The available choices depend on the device.
+
+Pictures appear below the text. Tap one to enlarge it, then tap again for
+actual size. Use the arrows to browse or **×** in the viewer to close.
+Use **×** on a thumbnail to remove that picture. **Save** or **Add task**
+uploads new pictures and applies removals. Canceling discards the edits.
+The picture count in a task row opens the editor.
+
+Each task can hold ten still PNG, JPEG or WebP pictures. Upload up to 16 MB
+and 50 megapixels per picture and 32 MB of new files per save. The app
+applies the orientation, removes metadata and saves a PNG or JPEG copy up
+to 4096 pixels on its longest side. Keep your originals for archival use.
+
+On P1, migration `0008_taskimage` adds a table of task links and filenames.
+The files live in `/mnt/data/mytodoist_images/`, outside public media. Local
+development uses the worktree's ignored `mytodoist_images/` directory.
+Both previews and larger pictures require the same private access as tasks.
+Deleting a task removes its pictures after the database commit. See
+[database backups](database_backup.md) for retention and recovery.
+
 ## Quick Add
 
 Type `Check printer tomorrow at 3pm #work @calls p2` in a new task name.

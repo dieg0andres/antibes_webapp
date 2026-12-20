@@ -8,13 +8,28 @@ Use a manual backup for a newer copy that day.
 The database and its copies share the external drive. These snapshots can
 recover lost rows or an earlier database version. Drive failure can destroy
 both. The snapshot covers the complete SQLite database, including Fleet and
-mytodoist. Photos, Bridge pairing files, credentials and configuration live
-outside SQLite. Keep all backups private and out of Git.
+My Todoist. The backup also includes My Todoist pictures as described below.
+Bridge photos, pairing files, credentials and configuration are separate.
+Keep all backups private and out of Git.
 
 | Location on P1 | Retention |
 | --- | --- |
 | `/mnt/data/sqlite/backups/daily/antibes_YYYY-MM-DD.sqlite3` | Eight daily snapshots |
 | `/mnt/data/sqlite/backups/manual/antibes_YYYY-MM-DD_HHMMSS_ffffff.sqlite3` | Until deliberately removed |
+
+## My Todoist pictures
+
+When the snapshot contains task pictures, the backup creates a matching
+`.pictures.zip` next to the `.sqlite3` file. The archive includes exactly
+the files referenced by the snapshot, from `/mnt/data/mytodoist_images/`.
+The script checks the archive contents and checksums before publishing the
+database. No archive is needed for older snapshots or tasks without pictures.
+Keep each pair together. Daily archives rotate with their database snapshots.
+Manual pairs stay until deliberately removed.
+
+A missing picture stops the backup before rotation. If the task or picture
+was removed during the copy, retry the backup. Otherwise check the drive and
+recover the missing file from an earlier pair before retrying.
 
 ## Manual backups
 
@@ -81,8 +96,11 @@ source = Path(sys.argv[1]).resolve(strict=True)
 with tempfile.TemporaryDirectory(dir=source.parent) as scratch:
     restored = Path(scratch) / "restored.sqlite3"
     shutil.copyfile(source, restored)
+    pictures = source.with_suffix(".pictures.zip")
+    if pictures.is_file():
+        shutil.copyfile(pictures, restored.with_suffix(".pictures.zip"))
     verify(restored)
-    print("Restored copy passed schema, integrity and foreign key checks.")
+    print("Restored copy passed database and picture checks.")
 PY
 ```
 
@@ -101,6 +119,10 @@ PY
    with the correct owner and permissions. Snapshots are standalone SQLite files.
    Re-enable WAL on the restored database if it was in use. Check integrity and
    compatibility with the deployed migrations before starting any writer.
+   When restoring a snapshot with task pictures, also restore the verified
+   matching archive to `/mnt/data/mytodoist_images/` with the web app owner,
+   directory mode 0700 and file mode 0600. Preserve the previous folder.
+   For a partial recovery, restore only the files linked to the recovered rows.
 5. Restart the web app and collector, confirm private access, restored task
    data and fresh Fleet samples, and resume the timer. Keep the original files
    until recovery has been verified.

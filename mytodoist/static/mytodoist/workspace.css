@@ -578,3 +578,48 @@ body:has(dialog[open], #menu:popover-open, input.collection-name:not([hidden]), 
     .nav-row .tool { opacity: 1; }
     .nav-row .count { margin-right: 20px; }
 }
+
+/* The description stays plain text. Pictures belong to the same edit until Save. */
+.task-pictures { min-width: 0; margin-top: -9px; }
+.picture-actions, .picture-add, .picture-controls, .picture-controls button {
+    display: flex; align-items: center; gap: 7px;
+}
+.picture-actions { flex-wrap: wrap; gap: 4px 10px; }
+.picture-hint { color: var(--muted); font-size: 12px; }
+.picture-add {
+    padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px;
+    color: var(--accent); font-size: 13px; font-weight: 550;
+}
+.picture-add:hover, .picture-controls button:enabled:hover { background: var(--hover); }
+.take-photo { display: none; }
+@media (pointer: coarse) {
+    .take-photo { display: flex; }
+    .picture-hint { display: none; }
+}
+.picture-warning { color: var(--red); font-size: 13px; margin-top: 5px; }
+.picture-strip:not(:empty) { display: flex; gap: 14px; overflow-x: auto; padding: 10px 12px 10px 3px; }
+.picture-tile { position: relative; flex: none; }
+.picture-preview {
+    display: block; width: 100px; height: 74px; overflow: hidden; cursor: zoom-in;
+    border-radius: 9px; background: var(--sidebar); border: 1px solid var(--border);
+}
+.picture-preview img { width: 100%; height: 100%; object-fit: cover; }
+.picture-remove {
+    position: absolute; right: -9px; top: -9px; display: grid; place-items: center; width: 25px; height: 25px;
+    border-radius: 50%; border: 1px solid var(--border); color: var(--ink); background: var(--paper);
+}
+.picture-remove:hover { color: var(--red); }
+.picture-viewer {
+    margin: auto; width: min(1120px, 96vw); max-height: 92dvh; overflow: hidden;
+}
+.picture-viewer::backdrop { background: #080a10b8; }
+.picture-controls { position: relative; justify-content: center; height: 48px; font-variant-numeric: tabular-nums; }
+.picture-controls button { justify-content: center; width: 42px; height: 42px; border-radius: 8px; }
+.picture-controls [data-close] { position: absolute; right: 4px; }
+.picture-canvas {
+    display: block; width: 100%; max-height: calc(92dvh - 50px); overflow: auto;
+    background: var(--sidebar); cursor: zoom-in; overscroll-behavior: contain;
+}
+.picture-canvas img { display: block; margin: auto; max-width: 100%; max-height: calc(92dvh - 50px); }
+.picture-canvas[aria-pressed="true"] { cursor: zoom-out; }
+.picture-canvas[aria-pressed="true"] img { max-width: none; max-height: none; }

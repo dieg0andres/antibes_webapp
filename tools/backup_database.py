@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 import sqlite3
 import sys
 import tempfile
@@ -9,6 +10,7 @@ import time
 from contextlib import closing
 from datetime import date, datetime
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 from zoneinfo import ZoneInfo
 
 import environ
@@ -23,7 +25,7 @@ REQUIRED_TABLES = {
 }
 
 
-def verify(snapshot: Path):
+def verify_database(snapshot: Path):
     # Check the closed file on its own, independent of the live WAL.
     with closing(sqlite3.connect(snapshot.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
@@ -34,6 +36,44 @@ def verify(snapshot: Path):
             raise ValueError("SQLite integrity check failed")
         if db.execute("PRAGMA foreign_key_check").fetchone():
             raise ValueError("SQLite foreign key check failed")
+        if "mytodoist_taskimage" not in tables:
+            # The pre-migration manual backup and older daily copies have no pictures.
+            if db.execute("SELECT 1 FROM django_migrations WHERE app='mytodoist' AND name='0008_taskimage'").fetchone():
+                raise ValueError("Missing table: mytodoist_taskimage")
+            return []
+        names = [name for name, in db.execute("SELECT filename FROM mytodoist_taskimage ORDER BY id")]
+        if any(not re.fullmatch(r"[a-f0-9]{32}\.(jpg|png)", name) for name in names):
+            raise ValueError("Invalid My Todoist picture name")
+        return names
+
+
+def verify_pictures(archive, names):
+    if not names:
+        return
+    if archive.is_symlink() or not archive.is_file():
+        raise ValueError("Missing My Todoist picture archive")
+    with ZipFile(archive) as pictures:
+        if pictures.namelist() != names or pictures.testzip() is not None:
+            raise ValueError("My Todoist picture archive failed verification")
+
+
+def verify(snapshot: Path):
+    verify_pictures(snapshot.with_suffix(".pictures.zip"), verify_database(snapshot))
+
+
+def copy_pictures(archive, names):
+    # Only include immutable files referenced by this exact SQLite snapshot.
+    folder = MOUNT / "mytodoist_images"
+    if folder.is_symlink():
+        raise ValueError("Unexpected My Todoist picture directory")
+    archive.touch(mode=0o600, exist_ok=False)
+    with ZipFile(archive, "w") as pictures:
+        for name in names:
+            path = folder / name
+            if path.is_symlink() or not path.is_file() or not path.stat().st_size:
+                raise ValueError("Missing or invalid My Todoist picture")
+            pictures.write(path, name)
+    verify_pictures(archive, names)
 
 
 def copy_database(source: Path, destination: Path):
@@ -67,6 +107,9 @@ def prune_daily(directory: Path, today: date):
             snapshots.append(path)
     for old in sorted(snapshots, reverse=True)[KEEP_DAILY:]:
         old.unlink()
+        archive = old.with_suffix(".pictures.zip")
+        if archive.is_file() and not archive.is_symlink():
+            archive.unlink()
         print(f"Removed expired snapshot {old.name}")
 
 
@@ -97,9 +140,19 @@ def backup(database: Path, kind: str, now: datetime) -> Path:
         with tempfile.TemporaryDirectory(dir=directory, prefix=".building-") as scratch:
             candidate = Path(scratch) / "snapshot.sqlite3"
             copy_database(source, candidate)
-            verify(candidate)
-            # Publish atomically without overwriting another run's snapshot.
-            os.link(candidate, target)
+            names = verify_database(candidate)
+            archive = candidate.with_suffix(".pictures.zip")
+            published = target.with_suffix(".pictures.zip")
+            if names:
+                copy_pictures(archive, names)
+                os.link(archive, published)
+            # The SQLite file is the publication marker for the verified pair.
+            try:
+                os.link(candidate, target)
+            except OSError:
+                if names:
+                    published.unlink()
+                raise
         result = "Created and verified"
 
     # Persist the new directory entry before retiring any older snapshot.
@@ -124,7 +177,7 @@ def main():
         parser.error("SQLITE_PATH is missing")
     try:
         backup(Path(database), args.kind, datetime.now(ZoneInfo("America/Chicago")))
-    except (OSError, sqlite3.Error, ValueError) as exc:
+    except (OSError, sqlite3.Error, ValueError, BadZipFile) as exc:
         sys.exit(f"Antibes {args.kind} backup failed: {exc}")
 
 

@@ -47,6 +47,12 @@ if not SQLITE_PATH:
 if not os.path.exists(SQLITE_PATH):
     raise FileNotFoundError(f"SQLite database file not found at {SQLITE_PATH}")
 
+# Keep task pictures outside public media. Local worktrees have their own store.
+MYTODOIST_IMAGE_DIR = (
+    Path("/mnt/data/mytodoist_images") if Path(SQLITE_PATH).resolve().parent == Path("/mnt/data/sqlite")
+    else BASE_DIR / "mytodoist_images"
+)
+
 OWM_API_KEY = env('OWM_API_KEY')
 WEATHER_CACHE_KEY = env('WEATHER_CACHE_KEY')
 WEATHER_CACHE_TTL = env('WEATHER_CACHE_TTL')

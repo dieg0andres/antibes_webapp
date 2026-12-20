@@ -102,6 +102,13 @@ class Task(models.Model):
         return self.title
 
 
+class TaskImage(models.Model):
+    """Private, immutable pictures in the order they were attached."""
+
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="pictures")
+    filename = models.CharField(max_length=36, unique=True, editable=False)
+
+
 class TaskReminder(models.Model):
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="reminders")
     # A fixed trigger or the starting instant for an independent repeat.
