@@ -64,18 +64,19 @@ once every worker has restarted. With an empty or absent hash the protected
 routes on the public host return HTTP 503. No new database tables or migrations are needed
 for password protection.
 
-If [My Todoist Web Push](web_push.md) is installed, restart
-`antibes-reminders.service` along with the web service after changing the
-password hash or Django secret. Both processes must read the new settings
-for prior notification registrations to stop working. Enable notifications
+After changing the password hash or Django secret, restart the web service
+and each installed sender. [My Todoist](web_push.md) uses
+`antibes-reminders.service` and [Fleet](fleet.md#notifications-and-incidents)
+uses `antibes-fleet-alerts.service`. Each process must load the new settings
+to invalidate prior notification registrations. Enable notifications
 again on the devices you still use.
 
 ## Browser behavior
 
 The host-only, signed cookie lasts up to 400 days. Protected visits renew it.
-My Todoist's count-only badge checks leave the expiry unchanged.
+My Todoist and Fleet count-only badge checks leave the expiry unchanged.
 Browsers can discard cookies earlier. **Lock**
-clears this browser's cookie and revokes its registered push destination.
+clears this browser's cookie and revokes its registered push destinations.
 Close any other tabs displaying private data.
 If someone has copied a cookie or a device is lost, replace the password hash
 to revoke all copies. Six failed attempts within one minute temporarily block

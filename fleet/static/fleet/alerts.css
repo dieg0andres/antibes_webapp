@@ -1,0 +1,147 @@
+.af-app .af-alerts {
+  display:flex; align-items:center; gap:7px; position:relative; flex:none;
+  background:#ffffff18; border:1px solid #ffffff26; border-radius:18px;
+  padding:0 12px; height:34px; color:var(--af-inverse); font-size:13px; font-weight:560;
+}
+.af-app .af-alerts:hover { background:#ffffff29 }
+.af-app .af-alerts svg { font-size:17px }
+.af-alerts b {
+  color:white; background:#d52f4c; border-radius:20px; padding:0 5px;
+  min-width:18px; line-height:18px; font-size:11px; text-align:center;
+}
+@container (max-width:580px) {
+  .af-app .af-alerts { width:40px; height:40px; padding:0; justify-content:center; border-radius:50% }
+  .af-alerts span { display:none }
+  .af-alerts b { position:absolute; right:-6px; top:-5px }
+}
+@container (max-width:350px) {
+  .af-app .af-bar:has(.af-alerts) .af-preview { display:none }
+  .af-app .af-alerts { margin-left:auto }
+}
+
+body:has(#fleet-alerts[open]) { overflow:hidden }
+#fleet-alerts {
+  padding:0; width:min(630px,94vw); max-width:none; height:min(770px,90dvh); max-height:none;
+  border:none; border-radius:20px; background:var(--af-raised); color:var(--af-text);
+  box-shadow:0 18px 68px #03092050; font-size:14px; line-height:1.42;
+  font-variant-numeric:tabular-nums; overflow:hidden;
+  --pad:clamp(15px,4vw,24px);
+}
+#fleet-alerts[open] { display:flex; flex-direction:column }
+#fleet-alerts::backdrop { background:#020c24a1; backdrop-filter:blur(4px) }
+#fleet-alerts * { box-sizing:border-box; min-width:0 }
+#fleet-alerts :is(h2,h3,p) { margin:0 }
+#fleet-alerts :is(button,select,input) { color:inherit; font:inherit; accent-color:var(--af-blue) }
+#fleet-alerts :is(button,select,input[type=checkbox],label) { cursor:pointer; touch-action:manipulation }
+#fleet-alerts button {
+  border:1px solid var(--af-line); border-radius:9px; min-height:38px; background:var(--af-surface);
+  font-size:13px; font-weight:600; padding:7px 13px; color:var(--af-brand);
+}
+#fleet-alerts button:enabled:hover { filter:brightness(.95) }
+#fleet-alerts button:disabled { cursor:default; opacity:.54 }
+#fleet-alerts .fa-primary { background:#195bc6; border-color:#195bc6; color:white }
+#fleet-alerts .af-icon { width:1em; height:1em; flex:none }
+#fleet-alerts header {
+  display:flex; gap:13px; flex:none; align-items:center; padding:19px var(--pad);
+  background:linear-gradient(105deg,var(--af-sea),var(--af-sea-end)); color:white;
+}
+#fleet-alerts header img { border-radius:11px }
+#fleet-alerts h2 { font-size:21px; line-height:1.2; letter-spacing:-.5px }
+#fleet-alerts header small { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--af-silver); margin-top:4px }
+#fa-health::before { content:""; width:7px; height:7px; background:#38dfab; border-radius:100% }
+#fa-health.fa-idle::before { background:var(--af-gold) }
+#fleet-alerts [data-close] {
+  font-size:21px; display:grid; place-items:center; width:38px; margin-left:auto; border:0;
+  border-radius:50%; background:#ffffff18; color:white; padding:0; flex:none;
+}
+#fleet-alerts nav { display:flex; background:var(--af-surface); border-bottom:1px solid var(--af-line); flex:none }
+#fleet-alerts nav button {
+  flex:1; min-height:49px; border:0; border-radius:0; padding:0 2px; font-size:14px; color:var(--af-muted);
+}
+#fleet-alerts nav [aria-pressed=true] { color:var(--af-brand); box-shadow:inset 0 -3px var(--af-blue) }
+#fleet-alerts form { display:flex; flex-direction:column; min-height:0; flex:1 }
+#fleet-alerts section { padding:var(--pad); overflow:auto; overscroll-behavior:contain; flex:1; min-height:0 }
+#fleet-alerts :is(p,small) { font-size:13px; font-weight:400; color:var(--af-muted) }
+#fleet-alerts p + .fa-box { margin-top:15px }
+#fleet-alerts .fa-box + p { margin-top:11px }
+#fleet-alerts .fa-box { background:var(--af-surface); border:1px solid var(--af-line); border-radius:13px }
+#fleet-alerts .fa-box > * + * { border-top:1px solid var(--af-divider) }
+#fleet-alerts h3 { display:flex; gap:9px; align-items:baseline; font-size:16px; margin:22px 0 9px; letter-spacing:-.25px }
+#fleet-alerts h3 small { margin-left:auto; font-size:12px; letter-spacing:0 }
+#fleet-alerts .fa-empty { padding:20px; text-align:center }
+.fa-device {
+  display:flex; flex-wrap:wrap; align-items:center; column-gap:12px; padding:15px 16px;
+  border-radius:13px; background:var(--af-tint);
+}
+.fa-device > div:first-child { flex:1 1 220px }
+#fleet-alerts .fa-device p { margin:4px 0; font-size:12px }
+#fleet-alerts output { display:block; color:var(--af-brand); font-size:13px; overflow-wrap:anywhere }
+.fa-device output:not(:empty) { width:100%; margin-top:6px }
+.fa-actions { display:flex; flex-wrap:wrap; gap:7px; margin:6px 0 }
+.fa-event {
+  padding:14px 15px; display:flex; align-items:center; gap:12px; text-decoration:none;
+  color:var(--af-text); font-size:13px; --severity:var(--af-muted);
+}
+.fa-event:first-child { border-top-left-radius:12px; border-top-right-radius:12px }
+.fa-event:last-child { border-bottom-left-radius:12px; border-bottom-right-radius:12px }
+.fa-event:hover { background:var(--af-tint) }
+.fa-event:focus-visible { outline-offset:-3px }
+.fa-event.fa-critical { --severity:light-dark(#ba1e40,#ff869c) }
+.fa-event.fa-warning { --severity:var(--af-warn) }
+.fa-event.fa-good { --severity:light-dark(#057454,#58dbae) }
+.fa-event > svg:first-child { color:var(--severity); font-size:22px }
+.fa-event > svg:last-child { color:var(--af-muted); font-size:17px }
+.fa-event strong,.fa-event small { display:block }
+.fa-event strong { font-size:14px }
+.fa-event span { overflow-wrap:anywhere }
+#fleet-alerts .fa-event small { font-size:12px; margin-top:3px }
+.fa-event b { margin-left:auto; font-size:12px; color:var(--severity); flex:none }
+.fa-machine {
+  display:grid; align-items:center; grid-template-columns:38px 1fr auto; gap:2px 12px; padding:11px 16px;
+}
+.fa-machine > svg { width:38px; grid-row:span 2 }
+.fa-machine strong { overflow-wrap:anywhere }
+.fa-machine > div { display:flex; gap:14px; grid-column:2/-1; flex-wrap:wrap }
+.fa-machine > label { display:flex; align-items:center; gap:5px; color:var(--af-brand) }
+#fleet-alerts select { background:transparent; border:none; font-size:13px; font-weight:550; min-height:34px }
+.fa-toggle { display:inline-flex; gap:7px; font-size:13px; align-items:center; min-height:34px }
+.fa-toggle input { width:17px; height:17px; margin:0 }
+.fa-rule { display:flex; align-items:center; gap:9px; padding:10px 15px; color:var(--af-muted); font-size:13px }
+.fa-rule > :first-child { color:var(--af-text); flex:1; font-weight:530 }
+.fa-number,.fa-times { display:inline-flex; gap:7px; align-items:center; flex:none }
+#fleet-alerts input:not([type=checkbox]) {
+  font-variant-numeric:tabular-nums; font-size:15px; background:var(--af-raised); color:var(--af-text);
+  border:1px solid var(--af-line); border-radius:7px; padding:5px; min-height:36px;
+}
+.fa-number input { width:63px; text-align:center }
+.fa-times input { width:124px }
+#fleet-alerts footer {
+  display:flex; align-items:center; gap:8px; padding:14px var(--pad); background:var(--af-surface);
+  border-top:1px solid var(--af-line); flex:none;
+}
+#fleet-alerts footer output { flex:1 }
+@media (max-width:560px) {
+  #fleet-alerts { width:100%; height:100dvh; border-radius:0; margin:0 }
+  #fleet-alerts header { padding-block:calc(13px + env(safe-area-inset-top)) 13px }
+  #fleet-alerts section { padding-bottom:calc(18px + env(safe-area-inset-bottom)) }
+  #fleet-alerts footer { flex-wrap:wrap; justify-content:flex-end; padding-bottom:calc(13px + env(safe-area-inset-bottom)) }
+  #fleet-alerts footer output:not(:empty) { flex-basis:100% }
+  .fa-machine { grid-template-columns:28px 1fr auto; gap:4px 6px; padding:9px 10px }
+  .fa-machine > svg { width:28px; grid-row:auto }
+  .fa-machine > div { grid-column:1/-1; justify-content:space-between; gap:4px; padding-inline:3px }
+  #fleet-alerts .fa-machine > label .af-icon { display:none }
+  .fa-machine > label { max-width:145px }
+  .fa-toggle { min-height:40px; font-size:13px; gap:5px }
+  .fa-rule { gap:5px; padding:10px; flex-wrap:wrap }
+  .fa-number { gap:4px }
+  .fa-number input { width:50px; appearance:textfield }
+  .fa-number input::-webkit-inner-spin-button { appearance:none }
+  #fleet-alerts input:not([type=checkbox]) { font-size:16px }
+  .fa-times { flex-basis:100% }
+  .fa-times input { flex:1 }
+  .fa-event { gap:7px; padding:12px 10px }
+  #fleet-alerts .fa-event > svg:first-child { font-size:17px }
+  #fleet-alerts .fa-event > svg:last-child { display:none }
+  .fa-device { padding:13px }
+  #fleet-alerts button { min-height:42px }
+}

@@ -3,7 +3,7 @@ body { margin:0; font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-seri
 [hidden] { display:none!important }
 #fleet-machine-profile { max-width:1210px; margin:auto; padding:clamp(12px,3vw,40px) 3vw; }
 #fleet-message { padding:16px; text-align:center; }
-#fleet-machine-profile .af-app {
+#fleet-machine-profile :is(.af-app, #fleet-alerts) {
   --af-base:light-dark(#eef2f8,#080f20);
   --af-surface:light-dark(#fff,#101a2d);
   --af-raised:light-dark(#f8fafd,#162339);
@@ -32,6 +32,8 @@ body { margin:0; font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-seri
   --af-p:clamp(12px,2.35cqw,24px);
   --af-h:534px;
   --af-shadow:0 1px 3px light-dark(#102c5010,#0003), 0 8px 22px light-dark(#102c5009,#0001);
+}
+#fleet-machine-profile .af-app {
   container-type:inline-size;
   border:1px solid var(--af-line);
   border-radius:16px;

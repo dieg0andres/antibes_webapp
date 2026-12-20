@@ -37,3 +37,32 @@ class Sample(models.Model):
 
     def __str__(self):
         return f"{self.machine_id} · {self.minute:%Y-%m-%d %H:%M %Z}"
+
+
+class AlertSettings(models.Model):
+    """One policy shared by all installations of this private app."""
+
+    revision = models.PositiveIntegerField(default=0)
+    rules = models.JSONField(default=dict)
+    machines = models.JSONField(default=dict)
+    checked_at = models.DateTimeField(null=True)
+
+
+class Incident(models.Model):
+    # A device can be on the roster before its first sample. Don't create
+    # Machine rows on behalf of the collector or retain private roster details.
+    machine = models.SlugField()
+    rule = models.SlugField()
+    started_at = models.DateTimeField()
+    observed_at = models.DateTimeField()
+    opened_at = models.DateTimeField(null=True)
+    notified_at = models.DateTimeField(null=True)
+    closed_at = models.DateTimeField(null=True, db_index=True)
+    outcome = models.CharField(max_length=16, blank=True)
+    detail = models.CharField(max_length=160, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["machine", "rule"], condition=models.Q(closed_at__isnull=True),
+                                    name="fleet_one_active_check"),
+        ]

@@ -1,4 +1,5 @@
-import {icon, logo, svgDefs, wave} from "./icons.js";
+import {icon, logo, svgDefs, wave} from "./icons.js?v=3";
+import {alertButton, setupAlerts} from "./alerts.js";
 import {current, weekly, status, html, span} from "./metrics.js";
 import {dateLabel, drawTrend} from "./charts.js";
 import {grid, details} from "./components.js?v=2";
@@ -8,6 +9,7 @@ const el = root.querySelector(".af-app");
 const message = document.getElementById("fleet-message");
 const local = root.hasAttribute("data-local");
 const demo = local && new URLSearchParams(location.search).get("demo") === "1";
+const alerts = demo ? null : setupAlerts(root, refresh);
 const pair = (key,text) => span("pair",icon(key) + text);
 let data, observer, loading = false, expanded = false;
 let failedAt = 0, period;
@@ -60,7 +62,7 @@ function header(week) {
   return `<div class="af-banner">${wave}<div class="af-bar">
     <a class="af-brand" href="${root.dataset.home}" aria-label="Antibes home">${logo}Antibes</a>
     ${span("breadcrumb","/")}<a href="${demo ? "?demo=1" : location.pathname}" class="af-name">Fleet</a>
-    ${preview}<button type="button" class="af-theme" data-theme-toggle></button></div>
+    ${preview}${alertButton(data.alerts)}<button type="button" class="af-theme" data-theme-toggle></button></div>
     <div class="af-title"><div><h1>${week ? "Weekly usage" : "Network health"}</h1>
     <div class="af-sub">${summary}</div></div>
     <div class="af-tabs" role="group" aria-label="Time period">
@@ -108,7 +110,9 @@ el.addEventListener("click", e => {
   if (!button) return;
   const a = button.dataset;
   const {week, d, metric} = route();
-  if ("themeToggle" in a) {
+  if ("alerts" in a) {
+    alerts.open();
+  } else if ("themeToggle" in a) {
     dark = !dark;
     try { localStorage.setItem("fleet-theme",dark ? "dark" : "light"); } catch {}
     appearance();
@@ -142,7 +146,7 @@ window.addEventListener("hashchange", () => render());
 function focusedControl() {
   const active = document.activeElement;
   if (!el.contains(active)) return null;
-  for (const attr of ["data-view","data-metric","data-pick","data-theme-toggle","data-specs","data-back","data-period"]) {
+  for (const attr of ["data-view","data-metric","data-pick","data-alerts","data-theme-toggle","data-specs","data-back","data-period"]) {
     if (active.hasAttribute(attr)) return `[${attr}="${active.getAttribute(attr)}"]`;
   }
   return null;
@@ -162,7 +166,7 @@ async function refresh() {
     }
     if (!response.ok) throw Error();
     const result = await response.json();
-    if (!Array.isArray(result.machines) || result.demo !== demo) throw Error();
+    if (!Array.isArray(result.machines) || result.demo !== demo || (!demo && !result.alerts)) throw Error();
     failedAt = 0;
     message.hidden = true;
     const active = document.activeElement;
@@ -171,12 +175,14 @@ async function refresh() {
     const focus = inspecting ? ".af-scrub" : picking ? ".af-picker" : focusedControl();
     const position = inspecting ? active.value : null;
     data = result;
+    alerts?.update(result);
     render(focus);
     if (position !== null && document.activeElement?.matches(".af-scrub")) {
       document.activeElement.value = position;
       document.activeElement.dispatchEvent(new Event("input"));
     }
   } catch {
+    alerts?.update(null);
     failedAt ||= Date.now();
     message.hidden = false;
     message.textContent = "Fleet could not refresh. Retrying in 30 seconds.";
@@ -187,7 +193,10 @@ async function refresh() {
   }
 }
 
-window.addEventListener("pagehide", () => { el.hidden = true; });
+window.addEventListener("pagehide", () => {
+  el.hidden = true;
+  root.querySelector("dialog")?.close();
+});
 window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });
 document.addEventListener("visibilitychange", refresh);
 refresh();
