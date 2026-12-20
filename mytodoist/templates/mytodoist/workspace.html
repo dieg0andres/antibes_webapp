@@ -36,6 +36,11 @@
   </dialog>
   <div id="toast" role="status" hidden></div>
   <aside id="reminder-alerts" aria-label="Task reminders" aria-live="polite" hidden></aside>
+  <aside id="app-update" aria-label="App update" hidden>
+    <span role="status"></span>
+    <button type="button" class="secondary" data-later>Later</button>
+    <button type="button" class="primary" data-update>Update now</button>
+  </aside>
 
   <template id="account">
     <button type="button" class="menu-row" data-push-settings>Notifications</button>
@@ -47,8 +52,14 @@
         <button class="menu-row" type="submit" name="action" value="lock">Lock this browser</button>
       </form>
     {% endif %}
+    <div class="app-version">
+      <div>Version <code>{{ version }}</code></div>
+      <p role="status">Checking for updates…</p>
+      <button type="button" class="menu-row" data-update>Check for updates</button>
+    </div>
   </template>
-  <form id="api" action="{% url 'mytodoist' %}" data-action-url="{% url 'mytodoist_dashboard' %}" method="post" hidden>{% csrf_token %}</form>
+  <form id="api" action="{% url 'mytodoist' %}" data-action-url="{% url 'mytodoist_dashboard' %}"
+        data-version="{{ version }}" method="post" hidden>{% csrf_token %}</form>
   {{ data|json_script:"workspace-data" }}
   {{ options|json_script:"workspace-options" }}
   <noscript>Enable JavaScript to manage your tasks.</noscript>

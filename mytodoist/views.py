@@ -25,6 +25,12 @@ from .revisions import StaleEdit, reserve
 
 FORMS = {"task": TaskForm, "project": ProjectForm, "filter": FilterForm, "label": LabelForm}
 ASSET_ROOT = Path(__file__).with_name("static") / "mytodoist"
+APP_SHELL = (
+    "mytodoist/templates/mytodoist/workspace.html",
+    "mytodoist/templates/mytodoist/pwa_head.html",
+    "main/templates/main/mytodoist_dashboard.html",
+    "mytodoist/service-worker.js",
+)
 
 
 @transaction.atomic
@@ -127,8 +133,8 @@ def edit(data):
     return item.pk
 
 
-def _workspace_assets():
-    """Keep the task editor, its imports and its styles on the same release."""
+def _workspace_release():
+    """Identify the web app files a reload can replace, independently of task data."""
     # Between git pull and collectstatic, Nginx still serves the previous files.
     # Do not let a browser cache those bytes under the incoming release's URLs.
     collected = Path(settings.STATIC_ROOT) / "mytodoist"
@@ -138,8 +144,14 @@ def _workspace_assets():
     for asset in [*scripts, *sorted(root.glob("*.css"))]:
         digest.update(f"mytodoist/{asset.name}\0".encode())
         digest.update(asset.read_bytes())
-    version = digest.hexdigest()[:16]
+    for name in APP_SHELL:
+        digest.update(name.encode() + b"\0")
+        digest.update((settings.BASE_DIR / name).read_bytes())
+    return digest.hexdigest()[:16], scripts
 
+
+def _workspace_assets():
+    version, scripts = _workspace_release()
     # Relative imports don't inherit the version on workspace.js.
     imports = {}
     for script in scripts:
@@ -188,6 +200,9 @@ def workspace(request):
         return JsonResponse({"id": item_id, "data": snapshot()})
 
     if request.headers.get("Accept") == "application/json":
+        if request.GET.get("check") == "version":
+            version, _ = _workspace_release()
+            return JsonResponse({"version": version})
         if request.GET.get("badge") == "remaining":
             return JsonResponse({"badge": remaining_today()})
         if request.GET.get("reminders") == "due":

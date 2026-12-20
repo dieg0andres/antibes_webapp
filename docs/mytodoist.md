@@ -195,6 +195,24 @@ a newer change. When the badge count differs from the loaded list, the app
 refreshes that list once it is safe to do so. The visible dashboard also
 refreshes every five minutes.
 
+## App updates
+
+My Todoist checks for new app files on launch, when you return to the app,
+when the connection comes back and when you open the Antibes menu. On a
+phone, go to **Browse → Antibes menu**. On a tablet or computer, select
+**DIEGO** in the sidebar. The version shown there identifies the interface
+loaded on that device. **Check for updates** compares it to the server.
+A green **You’re up to date** means the two versions matched on the last check.
+
+Choose **Update now** to reload the current view. The app checks again
+before reloading and waits for you to finish any edits or task selections.
+**Later** hides the notice for that version on the open page. You can still
+update through the Antibes menu. No reinstall is needed.
+
+The version covers the workspace and dashboard templates, scripts, styles
+and notification worker. Editing tasks or deploying another Antibes app
+doesn't change it. The private version check returns no task data.
+
 ## Data and release notes
 
 Django stores projects, tasks, labels and filters in the configured SQLite
