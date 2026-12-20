@@ -7,7 +7,7 @@ import {remainingToday, updateBadge} from "../mytodoist/static/mytodoist/badge.j
 
 const script = readFileSync(new URL("../mytodoist/static/mytodoist/appearance.js", import.meta.url), "utf8");
 
-function appearance(saved, dark = true, blocked = false) {
+function appearance(saved, dark = true, blocked = false, {navigator = {}, standalone = false} = {}) {
     const handlers = {};
     const addEventListener = (name, handler) => { handlers[name] = handler; };
     const device = {matches: dark, addEventListener(name, handler) { handlers.device = handler; }};
@@ -18,12 +18,24 @@ function appearance(saved, dark = true, blocked = false) {
     const dataset = {}, picker = {}, meta = {};
     const document = {documentElement: {dataset}, addEventListener,
         querySelector: name => name === "#appearance" ? picker : meta};
-    runInNewContext(script, {document, window: {addEventListener}, localStorage, matchMedia: () => device});
+    const matchMedia = query => query === "(display-mode: standalone)" ? {matches: standalone} : device;
+    runInNewContext(script, {document, window: {addEventListener}, localStorage, matchMedia, navigator});
     return {dataset, picker, meta, saved: () => saved,
         choose: value => handlers.change({target: {id: "appearance", value}}),
         device: dark => { device.matches = dark; handlers.device(); },
         storage: value => handlers.storage({key: "mytodoist.theme", newValue: value})};
 }
+
+test("Only installed Mac Safari reserves extra space for window controls", () => {
+    const safari = {vendor: "Apple Computer, Inc.", platform: "MacIntel", maxTouchPoints: 0};
+    const reservesSpace = (navigator, standalone = true) =>
+        "macWindow" in appearance(null, false, false, {navigator, standalone}).dataset;
+    assert.ok(reservesSpace(safari));
+    assert.ok(!reservesSpace(safari, false));
+    assert.ok(!reservesSpace({...safari, vendor: "Google Inc."}));
+    assert.ok(!reservesSpace({...safari, maxTouchPoints: 5})); // iPad in desktop mode
+    assert.ok(!reservesSpace({...safari, platform: "iPhone", maxTouchPoints: 5}));
+});
 
 test("Follow Device responds immediately and explicit modes survive device changes", () => {
     const app = appearance();

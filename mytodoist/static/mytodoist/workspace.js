@@ -280,7 +280,7 @@ function showMenu(anchor, html) {
     const x = anchor.closest("#sidebar, .collection-icon") ? box.left : box.right - width;
     const y = box.bottom + height + 12 > innerHeight ? box.top - height - 5 : box.bottom + 5;
     menu.style.left = Math.max(8, Math.min(x, innerWidth - width - 8)) + "px";
-    menu.style.top = Math.max(8, y) + "px";
+    menu.style.top = `max(var(--top) + 8px, ${y}px)`;
 }
 
 function clearCollectionTrigger() {

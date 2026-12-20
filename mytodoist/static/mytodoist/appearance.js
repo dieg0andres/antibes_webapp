@@ -4,6 +4,13 @@
     const device = matchMedia("(prefers-color-scheme: dark)");
     const root = document.documentElement;
 
+    // A Safari Dock app can draw the Mac window buttons over the page.
+    // iPads can also report a Mac platform when using desktop sites.
+    if (navigator.vendor?.startsWith("Apple") && navigator.platform?.startsWith("Mac") &&
+        !navigator.maxTouchPoints && matchMedia("(display-mode: standalone)").matches) {
+        root.dataset.macWindow = "";
+    }
+
     function apply(value) {
         const mode = value === "light" || value === "dark" ? value : "system";
         const dark = mode === "system" ? device.matches : mode === "dark";
