@@ -102,6 +102,7 @@ INSTALLED_APPS = [
     'main',
     'fleet',
     'mytodoist',
+    'webpush',
 ]
 
 UNFOLD = {"SITE_TITLE": "Antibes", "SITE_HEADER": "Antibes"}
