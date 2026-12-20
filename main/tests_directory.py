@@ -59,7 +59,8 @@ class DirectoryTests(SimpleTestCase):
         response = self.client.get("/")
         self.assertEqual(
             [link["name"] for link in response.context["pages"]["Finance"]],
-            ["myfinance_transactions", "myfinance_add", "myfinance_budgets", "personal_finance_dashboard_ui"],
+            ["myfinance", "myfinance_transactions", "myfinance_add", "myfinance_budgets",
+             "personal_finance_dashboard_ui"],
         )
         self.assertContains(response, f'href="{reverse("personal_finance_dashboard")}"')
         self.assertNotContains(response, "/trading/")

@@ -1,0 +1,115 @@
+import {breakdown, label, member, money, ratio, sum} from "./reports.js";
+import {$, amount, button, day, el, empty, icon, link, path, pct, read, track} from "./dashboard_ui.js";
+
+export function drawer(data) {
+  const dialog = $("drawer");
+  const history = [];
+  function open(title, context, total, contents) {
+    const area = $("details");
+    if (dialog.open) history.push({nodes:[...area.childNodes], scroll:area.scrollTop, focus:document.activeElement});
+    const heading = el("h2", "", title);
+    heading.id = "detail-title";
+    area.replaceChildren(el("p", "eyebrow", context), heading,
+      el("strong", "big", typeof total === "string" ? total : money(total)), ...contents);
+    $("back").hidden = !history.length;
+    if (!dialog.open) dialog.showModal();
+    area.scrollTop = 0;
+    area.focus({preventScroll:true});
+  }
+  $("close").onclick = () => dialog.close();
+  dialog.onclose = () => { history.length = 0; };
+  dialog.onclick = e => {
+    if (e.target === dialog && e.clientX < dialog.getBoundingClientRect().left) dialog.close();
+  };
+  $("back").onclick = () => {
+    const prev = history.pop();
+    if (!prev) return;
+    $("details").replaceChildren(...prev.nodes);
+    $("details").scrollTop = prev.scroll;
+    $("back").hidden = !history.length;
+    prev.focus.focus({preventScroll:true});
+  };
+
+  async function detail(row) {
+    const lines = el("dl", "fields");
+    for (const [key, value] of [["Category", data.categories[row.category].name],
+      ["Subcategory", data.subcategories[row.subcategory].name], ["Source", data.sources[row.source]]]) {
+      lines.append(el("dt", "", key), el("dd", "", value));
+    }
+    const notes = el("div", "notes", "Loading description…");
+    open(row.merchant, member(data,"kind",row.kind) + " · " + day(row.date), row.value,
+      [lines, notes, link(path("edit",row.id),"primary",icon("pencil"),"Edit transaction")]);
+    try {
+      const extra = await read(path("details",row.id));
+      notes.replaceChildren(el("h3","","Description"), el("p","",extra.description || "No description"));
+      if (extra.comments) notes.append(el("h3","","Comments"),el("p","",extra.comments));
+    } catch (error) {
+      notes.textContent = error.message;
+    }
+  }
+
+  function rowButton(row) {
+    return button("row-button", () => detail(row),
+      el("span", "row-copy", el("strong","",row.merchant),
+        el("small","",day(row.date) + " · " + data.sources[row.source]),
+        el("small","",member(data,"subcategory",row.subcategory))),
+      amount(row.value), icon("chevron"));
+  }
+
+  function transactions(rows, title, measure = "net") {
+    const list = el("div","records");
+    let offset = 0;
+    function more() {
+      list.querySelector(".more")?.remove();
+      list.append(...rows.slice(offset, offset + 30).map(rowButton));
+      offset += 30;
+      if (offset < rows.length) list.append(button("more link",more,"Show more"));
+    }
+    more();
+    const context = rows.length.toLocaleString() + (rows.length === 1 ? " transaction" : " transactions");
+    const net = sum(rows);
+    const value = measure === "count" ? context : measure === "refund" ? -net : net;
+    const note = measure === "count" ? "Net spending · " + money(net) :
+      measure === "refund" ? "Refunds · " + context : context;
+    open(title, note, value, [rows.length ? list : empty("No transactions in this selection.")]);
+  }
+
+  function ranked(rows, key, title, context, plan = null) {
+    const groups = breakdown({transactions:rows}, key);
+    const total = sum(rows);
+    const list = el("div","records");
+    const max = Math.max(...groups.map(g => Math.abs(Number(g.net))), 1);
+    const qualify = new Set(rows.map(row => row.category)).size > 1;
+    for (const g of groups) {
+      const name = member(data,key,g.id,qualify);
+      const go = () => {
+        if (key === "merchant") transactions(g.transactions,name);
+        else ranked(g.transactions,key === "category" ? "subcategory" : "merchant",name,context);
+      };
+      list.append(button("row-button",go,
+        el("span","row-copy",el("strong","",name),track(Math.abs(Number(g.net))/max*100,
+          g.net < 0n ? "var(--purple)" : "var(--mint)")),
+        el("span","row-end",amount(g.net),el("small","",pct(ratio(g.net,total)))),icon("chevron")));
+    }
+    const content = [];
+    if (plan?.budget != null) {
+      if (plan.partial) content.push(el("p","plan-line",money(plan.comparable) + " spent in budgeted months"));
+      content.push(el("p","plan-line","Budget " + money(plan.budget) + " · Remaining " + money(plan.remaining)));
+    }
+    content.push(el("div","subhead", el("h3","", {category:"Categories",subcategory:"Subcategories",merchant:"Merchants"}[key]),
+      button("link", () => transactions(rows,title), rows.length.toLocaleString() + " transactions",icon("chevron"))));
+    content.push(groups.length ? list : empty("No spending recorded."));
+    open(title,context,total,content);
+  }
+
+  function allocations(records, title) {
+    const list = el("div","records");
+    for (const row of records) {
+      list.append(link($("routes").dataset.budgets + "?month=" + row.month,"row-button",
+        el("span","row-copy",el("strong","",member(data,"category",row.category)),el("small","",label(row.month))),
+        amount(row.value),icon("chevron")));
+    }
+    open(title,"Budget allocations",sum(records),[list]);
+  }
+  return {transactions, ranked, rowButton, allocations};
+}

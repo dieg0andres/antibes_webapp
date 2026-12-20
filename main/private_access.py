@@ -20,7 +20,7 @@ LOCAL_COOKIE = "antibes_local_access"
 MAX_AGE = 400 * 24 * 60 * 60
 PAGES = {
     "index", "mytodoist", "mytodoist_dashboard", "personal_finance_dashboard_ui", "fleet",
-    "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_budgets",
+    "myfinance", "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_budgets",
 }
 MAX_FAILURES = 6
 WINDOW = 60

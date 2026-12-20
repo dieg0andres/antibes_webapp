@@ -1,0 +1,62 @@
+"""Read-only reports over the same ledger as transaction and budget entry."""
+
+from django.db import transaction
+from django.http import Http404, JsonResponse
+from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
+from django.views.decorators.http import require_safe
+
+from main.private_access import private_view
+
+from .models import Category, MonthlyBudget, Source, Subcategory, Transaction
+from .views import SYMBOLS
+
+
+@transaction.atomic
+def snapshot():
+    # One consistent SQLite read. Keep notes out of the dashboard until a row
+    # is opened. Strings preserve integer cents across the JSON boundary.
+    rows = Transaction.objects.exclude(kind=Transaction.Kind.TRANSFER).values_list(
+        "pk", "date", "kind", "amount_cents", "subcategory_id", "merchant", "source_id",
+    )
+    plans = MonthlyBudget.objects.order_by("month").values_list("month", "category_id", "amount_cents")
+    now = timezone.localtime()
+    return {
+        "today": now.date().isoformat(),
+        "read": now.strftime("%b %-d, %Y at %-I:%M %p %Z"),
+        "categories": {c.pk: {"name": c.name, "icon": SYMBOLS.get(c.name.casefold(), "card")}
+                       for c in Category.objects.all()},
+        "subcategories": {s.pk: {"name": s.name, "category": s.category_id}
+                          for s in Subcategory.objects.all()},
+        "sources": dict(Source.objects.values_list("pk", "name")),
+        "transactions": [
+            {"id": pk, "date": day.isoformat(), "kind": kind, "cents": str(cents),
+             "subcategory": sub, "merchant": merchant, "source": source}
+            for pk, day, kind, cents, sub, merchant, source in rows
+        ],
+        "budgets": [
+            {"month": month.strftime("%Y-%m"), "category": category, "cents": str(cents)}
+            for month, category, cents in plans
+        ],
+    }
+
+
+@require_safe
+@private_view
+def overview(request):
+    return render(request, "myfinance/dashboard.html", {"snapshot": snapshot()})
+
+
+@require_safe
+@private_view
+def data(request):
+    return JsonResponse(snapshot())
+
+
+@require_safe
+@private_view
+def details(request, pk):
+    if not 0 < pk < 2**63:
+        raise Http404
+    row = get_object_or_404(Transaction.objects.exclude(kind=Transaction.Kind.TRANSFER), pk=pk)
+    return JsonResponse({"description": row.description, "comments": row.comments})

@@ -53,7 +53,7 @@ class WorkspaceTests(FinanceTestCase):
 
     def test_entry_requires_csrf_and_handles_direct_and_inline_saves(self):
         client = Client(enforce_csrf_checks=True, HTTP_HOST="127.0.0.1:8794")
-        self.assertRedirects(client.get(reverse("myfinance")), self.url)
+        self.assertContains(client.get(reverse("myfinance")), f'href="{self.url}"')
         self.assertEqual(client.post(self.add, self.fields).status_code, 403)
         token = client.get(self.add).cookies["csrftoken"].value
         result = client.post(self.add, dict(self.fields, another="1", csrfmiddlewaretoken=token))

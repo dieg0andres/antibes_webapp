@@ -51,9 +51,9 @@ button, select, summary { cursor: pointer; }
   .sections a { font-size: 13px; }
   .directory span { display: none; }
 }
-@media (max-width: 385px) {
-  .mast .brand svg { display: none; }
-  .sections { gap: 10px; }
+@media (max-width: 500px) {
+  .mast .wrap:has(.sections) { flex-wrap: wrap; height: auto; gap: 0; padding-top: 12px; }
+  .sections { order: 3; justify-content: space-around; height: 44px; width: 100%; }
 }
 .brand, .directory, .btn, .pages div, .toggle, .buttons {
   display: inline-flex;

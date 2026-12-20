@@ -1,11 +1,46 @@
 # MyFinance
 
+## Dashboard
+
+Open **MyFinance** in the Antibes directory or visit `/personal_finance/`.
+The private dashboard opens on the latest month with spending activity.
+Use the arrows, choose a period, or switch to **Annual**. The selected period
+can also be bookmarked, for example `/personal_finance/#2026-10`.
+
+- The spending chart compares the 12 months ending in the selected month.
+  **Annual** opens a comparison across years. Choose the calendar year,
+  all recorded months, or years in the chart menu. Select a point to see
+  ranked subcategories. The stacked view breaks down each period by category.
+  With a category selected, stacks show subcategories and open merchant totals.
+- Select a category in the spending mix or table to explore subcategories,
+  merchants and individual transactions. The ring shows the shares of positive
+  category totals. Net credits still count in spending and the category table.
+  **Recent expenses** shows the latest ten entries per source across dates.
+  Open a transaction for its description, comments and edit link.
+- The annual budget sums the monthly budgets on file. Net spending includes
+  the entire selected period. When only some months have plans, remaining
+  budget and percent used compare spending in those months with their plans.
+  Historical totals apply only at the whole-month level. A dash means no
+  budget or no applicable percentage, including a zero denominator.
+- **Pivot table** starts with categories by month for the selected year.
+  Pick row and column dimensions, swap them, choose a measure, change the
+  period, filter by source or search row names. Click a heading to sort.
+  Cells and totals open the records behind them. Refunds as a separate
+  measure show positive amounts returned. Budget uses only category, month
+  and year, with a separate historical total. Download CSV exports every
+  matching row and column, including those outside the visible page.
+
+Loading the dashboard or choosing **Refresh** reads SQLite. The private
+`/personal_finance/data/` endpoint supplies the same snapshot as the page.
+Filtering and pivot calculations run in the browser using integer cents.
+Descriptions and comments load only when an individual entry is opened.
+There is no background spreadsheet refresh. The separate legacy dashboard
+at `/personal_finance/dashboard/ui/` still uses CSV snapshots.
+
 ## Transactions
 
-Open `/personal_finance/transactions/` from **MyFinance** in the Antibes
-directory. The workspace uses the Antibes private password. It reads and
-writes the same SQLite records as Django admin. The separate Personal Finance
-dashboard still reads CSV snapshots.
+Open **Transactions** or go to `/personal_finance/transactions/`. The workspace
+uses the Antibes private password and shares SQLite records with Django admin.
 
 - Search merchants, descriptions, comments, categories, subcategories and
   sources. Combine a month, source and category with **Filters** for type and
@@ -129,5 +164,3 @@ The importer uses normal model saves. Django bulk writes skip the
 cross-record validation for archived selections and historical budgets.
 The database enforces unique allocations, the historical amount and one
 historical row per month.
-
-The dashboard redesign remains a future phase.

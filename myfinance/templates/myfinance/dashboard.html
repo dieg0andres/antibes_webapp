@@ -1,0 +1,110 @@
+{% extends "myfinance/base.html" %}
+{% load static %}
+{% block title %}Dashboard{% endblock %}
+{% block styles %}
+  <meta name="theme-color" content="#0b1020">
+  <link rel="stylesheet" href="{% static 'myfinance/dashboard.css' %}">
+{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}"></script>{% endblock %}
+{% block actions %}
+  <button id="refresh" class="icon-btn" title="Refresh from SQLite" aria-label="Refresh dashboard"><svg class="icon"><use href="#refresh-icon"/></svg></button>
+  <a class="primary" href="{% url 'myfinance_add' %}"><svg class="icon"><use href="#plus"/></svg><span>Add <span class="wide">transaction</span></span></a>
+{% endblock %}
+{% block content %}
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="total-bars" viewBox="0 0 24 24"><path d="M5 20V9m7 11V4m7 16v-8" stroke-width="4"/></symbol>
+    <symbol id="refresh-icon" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-1 5M20 5v6h-6"/></symbol>
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 14h1m5 0h1M8 17h1"/></symbol>
+    <symbol id="trend" viewBox="0 0 24 24"><path d="M3 19l6-8 4 3 8-10m-7 0h7v7"/></symbol>
+    <symbol id="bars" viewBox="0 0 24 24"><path d="M4 20V9m8 11V4m8 16v-8M2 14h4m4-5h4m4 8h4" stroke-width="2.8"/></symbol>
+    <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="wallet" viewBox="0 0 24 24"><path d="M19 8V5a1 1 0 0 0-1-1L5 6a2 2 0 0 0 0 4h15v10H5a2 2 0 0 1-2-2V8m17 5h-5v4h5"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><path d="M7 6h14M7 12h14M7 18h14M3 6h.2M3 12h.2M3 18h.2"/></symbol>
+    <symbol id="receipt" viewBox="0 0 24 24"><path d="M5 21V3l4 2 3-2 3 2 4-2v18l-4-2-3 2-3-2-4 2ZM9 10h6m-6 4h4"/></symbol>
+    <symbol id="pie" viewBox="0 0 24 24"><path d="M10 3a9 9 0 1 0 11 11H10zM14 3v7h7a9 9 0 0 0-7-7Z"/></symbol>
+    <symbol id="pivot-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M10 4v16m5-11v11"/></symbol>
+    <symbol id="swap" viewBox="0 0 24 24"><path d="M4 8h16l-4-4m4 12H4l4 4"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12l-5-5m5 5 5-5M4 15v5h16v-5"/></symbol>
+  </svg>
+  <noscript>This dashboard needs JavaScript to calculate totals and display charts.</noscript>
+  <div id="alerts" role="status"></div>
+  <div class="heading">
+    <div>
+      <h1>Spending overview</h1>
+      <p id="as-of"></p>
+    </div>
+    <div class="filters">
+      <select id="category" aria-label="Filter by category"></select>
+      <div class="switch" id="period-mode" role="group" aria-label="Time period">
+        <button data-value="month">Monthly</button><button data-value="year">Annual</button>
+      </div>
+      <div class="stepper">
+        <button id="prev" class="icon-btn" aria-label="Previous period"><svg class="icon back"><use href="#chevron"/></svg></button>
+        <div><svg class="icon"><use href="#calendar"/></svg><select id="period" aria-label="Report period"></select></div>
+        <button id="next" class="icon-btn" aria-label="Next period"><svg class="icon"><use href="#chevron"/></svg></button>
+      </div>
+    </div>
+  </div>
+  <section id="metrics" aria-label="Summary" aria-live="polite"></section>
+  <div class="charts">
+    <section class="glass history">
+      <div class="section-head">
+        <h2>Spending vs budget</h2>
+        <div class="controls">
+          <select id="range" aria-label="Chart period"></select>
+          <div class="switch" id="chart-mode" role="group" aria-label="Chart style">
+            <button data-value="trend" title="Trend" aria-label="Trend"><svg class="icon"><use href="#trend"/></svg></button>
+            <button data-value="stack" title="Stacked breakdown" aria-label="Stacked breakdown"><svg class="icon"><use href="#bars"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="legend" id="chart-legend"></div>
+      <div id="plot-wrap"><div id="plot"></div></div>
+      <div id="tooltip" hidden></div>
+    </section>
+    <section class="glass mix">
+      <div class="section-head">
+        <h2 id="mix-heading">Spending mix</h2>
+        <button id="mix-all" class="link">View all <svg class="icon"><use href="#chevron"/></svg></button>
+      </div>
+      <div id="mix"></div>
+    </section>
+  </div>
+  <section class="glass analysis" aria-label="Explore spending">
+    <div class="tabs" role="group" aria-label="Analysis view">
+      <button data-tab="breakdown"><svg class="icon"><use href="#pie"/></svg><span id="split-title">Categories</span></button>
+      <button data-tab="pivot"><svg class="icon"><use href="#pivot-icon"/></svg>Pivot table</button>
+      <button data-tab="recent"><svg class="icon"><use href="#receipt"/></svg>Recent expenses</button>
+      <span id="context"></span>
+    </div>
+    <div id="breakdown"></div>
+    <div id="pivot" hidden>
+      <div class="pivot-tools">
+        <label>Rows<select id="rows"></select></label>
+        <button id="swap-axes" class="icon-btn" aria-label="Swap rows and columns" title="Swap rows and columns"><svg class="icon"><use href="#swap"/></svg></button>
+        <label>Columns<select id="columns"></select></label>
+        <label>Values<select id="measure"></select></label>
+        <label>Period<select id="pivot-period"></select></label>
+        <label id="source-label">Source<select id="source"></select></label>
+        <label>Find rows<input type="search" id="find" placeholder="Search…"></label>
+        <button id="export" title="Download CSV" class="icon-btn" aria-label="Download CSV"><svg class="icon"><use href="#download"/></svg></button>
+      </div>
+      <div id="pivot-grid"></div>
+    </div>
+    <div id="recent" hidden></div>
+  </section>
+  <footer>
+    <span id="read"></span>
+    <span>Refunds reduce spending. Transfers are excluded.</span>
+    <a href="{% url 'myfinance_data' %}" id="json" target="_blank" rel="noopener">View JSON</a>
+  </footer>
+  <dialog id="drawer" aria-labelledby="detail-title">
+    <div class="drawer-bar">
+      <button id="back" class="link"><svg class="icon back"><use href="#chevron"/></svg>Back</button>
+      <button id="close" aria-label="Close details" class="icon-btn"><svg class="icon"><use href="#close"/></svg></button>
+    </div>
+    <div id="details" tabindex="-1"></div>
+  </dialog>
+  <div id="routes" data-budgets="{% url 'myfinance_budgets' %}" data-edit="{% url 'myfinance_edit' 0 %}" data-details="{% url 'myfinance_details' 0 %}"></div>
+  {{ snapshot|json_script:"ledger" }}
+{% endblock %}
