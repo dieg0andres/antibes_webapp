@@ -6,6 +6,14 @@ from .models import Label, Project, SavedFilter, Task
 
 
 class CollectionForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Quick Add and older tabs can omit the icon. Keep the current one
+        # on edits and use the model default on creation.
+        if self.is_bound and self._meta.model in (Label, SavedFilter):
+            self.data = self.data.copy()
+            self.data.setdefault(self.add_prefix("icon"), self.instance.icon)
+
     def clean_name(self):
         name = self.cleaned_data["name"]
         model = self._meta.model
@@ -25,13 +33,13 @@ class ProjectForm(CollectionForm):
 class LabelForm(CollectionForm):
     class Meta:
         model = Label
-        fields = ["name", "color", "favorite"]
+        fields = ["name", "icon", "color", "favorite"]
 
 
 class FilterForm(CollectionForm):
     class Meta:
         model = SavedFilter
-        fields = ["name", "color", "favorite", "project", "inbox", "label", "priority", "date", "keyword"]
+        fields = ["name", "icon", "color", "favorite", "project", "inbox", "label", "priority", "date", "keyword"]
 
     def clean(self):
         data = super().clean()

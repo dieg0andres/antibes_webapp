@@ -1,5 +1,7 @@
 // Include familiar search terms that aren't the names of the drawings.
 const topics = {
+    "tag": "label",
+    "drop": "filter",
     "work office business briefcase": "work team person handshake presentation chart office laptop mail",
     "planning goals tasks": "folder clipboard calendar clock target flag idea rocket",
     "technology computer software": "phone video laptop globe link code database server",
@@ -51,6 +53,9 @@ export function bindIconSearch(form) {
         else showSelected();
     }
     search.addEventListener("input", filter);
+    if (form.closest("dialog")) {
+        search.addEventListener("focus", () => search.closest(".icon-picker").scrollIntoView({block: "nearest"}));
+    }
     search.addEventListener("keydown", event => {
         if (event.isComposing) return;
         if (event.key === "Escape" && search.value) {
@@ -69,13 +74,13 @@ export function bindIconSearch(form) {
 }
 
 // A save replaces the whole collection form. Carry every filter condition
-// through a name or color change using the original revision.
+// through a name, icon or color change using the original revision.
 export function collectionValues(item) {
     const form = new FormData();
     form.set("name", item.name);
+    form.set("icon", item.icon);
     form.set("color", item.color);
     if (item.favorite) form.set("favorite", "on");
-    if (item.kind === "project") form.set("icon", item.icon);
     if (item.kind === "filter") {
         if (item.inbox) form.set("inbox", "on");
         if (item.project_id) form.set("project", item.project_id);
@@ -95,9 +100,8 @@ export function bindAppearance(form, item, save) {
         saving = true;
         // A second pick can arrive before the first save returns. Keep the
         // latest pair and submit it against the revision we just wrote.
-        while (item.color !== color.value || (icon && item.icon !== icon.value)) {
-            const next = {...item, color: color.value};
-            if (icon) next.icon = icon.value;
+        while (item.color !== color.value || item.icon !== icon.value) {
+            const next = {...item, color: color.value, icon: icon.value};
             if (!await save(next)) {
                 form.closest("[popover]")?.hidePopover();
                 return;

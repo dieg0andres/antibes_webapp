@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {fixedViews, pageMarkup, sideMarkup} from "../mytodoist/static/mytodoist/lists.js";
-import {collectionFields, collectionAppearance} from "../mytodoist/static/mytodoist/editors.js";
+import {fixedViews, pageMarkup, searchResults, sideMarkup} from "../mytodoist/static/mytodoist/lists.js";
+import {collectionFields, collectionAppearance, labelOption} from "../mytodoist/static/mytodoist/editors.js";
 import {bindAppearance, matchingIcons, collectionValues, renameCollection} from "../mytodoist/static/mytodoist/project-edit.js";
 import {projectIcons} from "../mytodoist/static/mytodoist/project-icons.js";
 import {icon} from "../mytodoist/static/mytodoist/ui.js";
 
 const today = "2026-12-31";
 const work = {kind:"project", id:1, name:"Studio", icon:"work", color:"green", favorite:true};
-const label = {kind:"label", id:2, name:"Calls", color:"blue"};
-const filter = {kind:"filter", id:3, name:"Urgent", color:"red", project_id:1, priority:1};
+const label = {kind:"label", id:2, name:"Calls", icon:"phone", color:"blue"};
+const filter = {kind:"filter", id:3, name:"Urgent", icon:"flag", color:"red", project_id:1, priority:1};
 const data = {tasks:[], projects:[work], labels:[label], filters:[filter]};
 const view = kind => fixedViews.find(v => v.kind === kind);
 
@@ -45,6 +45,7 @@ test("Label and filter icons stay separate from navigation, even with matching I
         for (const item of [tag, saved]) {
             for (const list of [sidebar, html]) {
                 assert.ok(list.includes(`data-action="collection-appearance" data-key="${item.kind}/1"`));
+                assert.ok(list.includes(icon(item.icon, 19)));
                 assert.ok(list.includes(`href="#${item.kind}/1"`));
                 assert.doesNotMatch(list, /<img|rename-collection/);
             }
@@ -54,30 +55,57 @@ test("Label and filter icons stay separate from navigation, even with matching I
         const heading = render(item);
         assert.ok(heading.includes(`title="Rename ${item.kind}"`));
         assert.ok(heading.includes(`data-action="rename-collection" data-key="${item.kind}/1"`));
-        assert.match(heading, /title="Change color"/);
+        assert.match(heading, /title="Change icon and color"/);
+        assert.ok(heading.includes(icon(item.icon, 24)));
         assert.doesNotMatch(heading, /<img/);
         assert.doesNotMatch(render(item, new Set()), /collection-appearance|rename-collection/);
-        const palette = collectionAppearance(item, {colors:["red","blue"]});
-        assert.match(palette, /name="color"/);
-        assert.doesNotMatch(palette, /name="icon"|Search icons|<img/);
     }
 });
 
-test("Quick label and filter edits keep favorites, conditions and Inbox without sending an icon", () => {
+test("Label and filter pickers offer their original symbol plus every searchable project icon", () => {
+    const config = {colors:["red","blue"], icons:["hash","phone","flag","credit-card"], dates:[]};
+    for (const item of [label, filter]) {
+        const blank = collectionFields({kind:item.kind}, data, config);
+        const palette = collectionAppearance({...item, name:'"><img>'}, config);
+        assert.doesNotMatch(palette, /<img|name="(name|favorite)"/);
+        const editor = collectionFields(item, data, config);
+        for (const [html, selected] of [[blank, item.kind], [palette, item.icon], [editor, item.icon]]) {
+            assert.match(html, /aria-label="Search icons"/);
+            assert.match(html, /name="color"/);
+            const radios = [...html.matchAll(/name="icon"[^>]*value="([^"]+)"([^>]*)>/g)];
+            assert.deepEqual(radios.map(m => m[1]), [item.kind, ...config.icons]);
+            assert.deepEqual(radios.filter(m => m[2].includes("checked")).map(m => m[1]), [selected]);
+        }
+    }
+    assert.deepEqual(matchingIcons(["label","phone"], "tag"), ["label"]);
+    assert.deepEqual(matchingIcons(["filter","flag"], "drop"), ["filter"]);
+});
+
+test("Custom icons follow labels onto tasks and label options, and both kinds into search", () => {
+    const task = {kind:"task", id:1, title:"Call back", labels:[label.id], priority:1, due:today, project_id:work.id};
+    const html = pageMarkup({data:{...data, tasks:[task]}, today, view:work, display:{}});
+    assert.ok(html.includes(icon("phone", 13) + label.name));
+    assert.ok(labelOption(label).includes(icon("phone", 16)));
+    for (const item of [label, filter]) {
+        assert.ok(searchResults(data, item.name, today).includes(icon(item.icon, 19)));
+    }
+});
+
+test("Quick label and filter edits keep custom icons, favorites, conditions and Inbox", () => {
     const fields = item => Object.fromEntries(collectionValues(item));
-    assert.deepEqual(fields(label), {name:"Calls", color:"blue"});
+    assert.deepEqual(fields(label), {name:"Calls", icon:"phone", color:"blue"});
     assert.deepEqual(fields({...filter, favorite:true, label_id:2, date:"week", keyword:"Sales & support"}), {
-        name:"Urgent", color:"red", favorite:"on", project:"1", label:"2", priority:"1",
+        name:"Urgent", icon:"flag", color:"red", favorite:"on", project:"1", label:"2", priority:"1",
         date:"week", keyword:"Sales & support",
     });
     assert.deepEqual(fields({...filter, project_id:null, inbox:true, priority:null, label_id:null}), {
-        name:"Urgent", color:"red", inbox:"on",
+        name:"Urgent", icon:"flag", color:"red", inbox:"on",
     });
 });
 
-test("Rapid filter color choices preserve the filter and use the last successful revision", async () => {
+test("Rapid filter color and icon choices preserve the filter and use the last successful revision", async () => {
     const color = {value:"teal"};
-    const form = {elements:{color}, querySelector: () => ({focus() {}})};
+    const form = {elements:{color, icon:{value:filter.icon}}, querySelector: () => ({focus() {}})};
     const submitted = [];
     bindAppearance(form, {...filter, revision:2}, draft => {
         submitted.push(draft);
@@ -85,10 +113,11 @@ test("Rapid filter color choices preserve the filter and use the last successful
     });
     const saved = form.onchange();
     color.value = "mint_green";
+    form.elements.icon.value = "leaf";
     await form.onchange();
     await saved;
     assert.deepEqual(submitted, [
-        {...filter, color:"teal", revision:2}, {...filter, color:"mint_green", revision:3},
+        {...filter, color:"teal", revision:2}, {...filter, color:"mint_green", icon:"leaf", revision:3},
     ]);
 });
 

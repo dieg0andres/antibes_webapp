@@ -55,17 +55,26 @@ def project_icon_choices():
     return [(name, name.replace("-", " ").title()) for name in ICONS]
 
 
+def label_icon_choices():
+    return [("label", "Label"), *project_icon_choices()]
+
+
+def filter_icon_choices():
+    return [("filter", "Filter"), *project_icon_choices()]
+
+
 class Project(Collection):
     icon = models.CharField(max_length=16, choices=project_icon_choices, default="hash")
 
 
 class Label(Collection):
-    pass
+    icon = models.CharField(max_length=16, choices=label_icon_choices, default="label")
 
 
 class SavedFilter(Collection):
     """Store references so changing a project or label name keeps the same results."""
 
+    icon = models.CharField(max_length=16, choices=filter_icon_choices, default="filter")
     project = models.ForeignKey(Project, blank=True, null=True, on_delete=models.PROTECT)
     inbox = models.BooleanField(default=False)
     label = models.ForeignKey(Label, blank=True, null=True, on_delete=models.PROTECT)

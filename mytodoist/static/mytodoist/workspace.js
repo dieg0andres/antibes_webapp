@@ -322,7 +322,7 @@ function openEditor(item, action = "save") {
     menu.hidePopover();
     editing = {item, action};
     editor.innerHTML = editorMarkup(item, action, data, config, today, phone.matches);
-    editor.className = action === "save" && item.kind === "task" ? "task-editor" : "";
+    editor.className = action === "save" ? item.kind + "-editor" : "";
     if (!editor.open) editor.showModal();
     if (item.kind === "task" && action === "save") {
         const form = $("#edit-form");
@@ -331,7 +331,7 @@ function openEditor(item, action = "save") {
             {existing: Boolean(item.id), zone: config.zone});
     }
     editor.querySelector("[autofocus]")?.focus();
-    if (item.kind === "project" && action === "save") bindIconSearch($("#edit-form"));
+    if (item.kind !== "task" && action === "save") bindIconSearch($("#edit-form"));
 }
 
 function syncTaskFields() {
@@ -558,7 +558,7 @@ document.addEventListener("click", async event => {
             showMenu(button, collectionAppearance(item, config));
             button.popoverTargetElement = menu;
             menu.dataset.collectionIcon = button.id;
-            if (item.kind === "project") bindIconSearch(menu.querySelector("form"));
+            bindIconSearch(menu.querySelector("form"));
             bindAppearance(menu.querySelector("form"), item, saveCollection);
             break;
         case "rename-collection":
