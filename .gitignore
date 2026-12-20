@@ -337,6 +337,7 @@ data_store/
 
 # Private photos for the enhanced Bridge display
 /bridge_photos/
+/mytodoist_images/
 
 # Independent local task worktrees
 /.worktrees/

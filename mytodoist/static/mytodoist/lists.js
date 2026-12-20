@@ -175,7 +175,10 @@ function taskRow(task, {data, view, today, selection}) {
         title="Change repeat schedule">${icon("repeat", 14)}${esc(task.recurrence)}</button>` : "";
     const reminders = !completed && task.reminders?.length ? `<button data-action="reminders" ${id}
         title="Edit reminders">${icon("bell", 14)}${esc(reminderSummary(task.reminders, today, task.time))}</button>` : "";
-    const metadata = date || repeat || reminders || labels.length || projectLink;
+    const count = task.pictures?.length;
+    const pictures = count ? `<button data-action="edit" class="picture-count" ${id}
+        aria-label="${count} picture${count === 1 ? "" : "s"}" title="View task pictures">${icon("picture", 14)}${count}</button>` : "";
+    const metadata = date || repeat || reminders || pictures || labels.length || projectLink;
     if (selection) {
         const selected = selection.has(task.id);
         return `<li><button type="button" class="task pick-task" data-action="pick-task" ${id}
@@ -193,7 +196,7 @@ function taskRow(task, {data, view, today, selection}) {
                 <span>${esc(task.title)}</span>
                 ${task.description ? `<span class="description truncate">${esc(task.description)}</span>` : ""}
             </button>
-            ${metadata ? `<div class="metadata">${date}${repeat}${reminders}
+            ${metadata ? `<div class="metadata">${date}${repeat}${reminders}${pictures}
                 ${labels.map(l => `<a class="tag tone ${esc(l.color)}" href="#${key(l)}">
                     ${icon(l.icon || "label", 13)}${esc(l.name)}</a>`).join("")}
                 ${projectLink}</div>` : ""}

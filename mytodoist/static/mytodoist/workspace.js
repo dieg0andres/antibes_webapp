@@ -4,6 +4,7 @@ import {fixedViews, key, pageMarkup, projectRows, searchResults, sideMarkup, too
 import {collectionFields, displayMarkup, editorMarkup, labelOption, collectionAppearance, projectCaption} from "./editors.js";
 import {bindAppearance, bindIconSearch, collectionValues, renameCollection} from "./project-edit.js";
 import {enableQuickAdd} from "./quick-entry.js";
+import {bindPictures} from "./pictures.js";
 import {firstDue, projectOptions} from "./quick-add.js";
 import {bindSuggestions} from "./suggestions.js";
 import {planView} from "./dashboard.js";
@@ -228,6 +229,7 @@ async function change(item, action, form = new FormData()) {
             updateBadge(0);
             throw new Error("Unlock Antibes again, then reload this page.");
         }
+        if (response.status === 413) throw new Error("The upload is too large. Try fewer or smaller pictures.");
         if (!response.headers.get("content-type")?.includes("application/json")) {
             throw new Error("Couldn’t save. Reload to check your tasks.");
         }
@@ -346,12 +348,14 @@ function openEditor(item, action = "save") {
     closeSidebar();
     if (search.open) search.close();
     menu.hidePopover();
+    editing?.pictures?.dispose();
     editing = {item, action};
     editor.innerHTML = editorMarkup(item, action, data, config, today, phone.matches);
     editor.className = action === "save" ? item.kind + "-editor" : "";
     if (!editor.open) editor.showModal();
     if (item.kind === "task" && action === "save") {
         const form = $("#edit-form");
+        editing.pictures = bindPictures(form, item.pictures, api.action, config.pictureLimits);
         enableProjectPicker(form);
         editing.quickTitle = enableQuickAdd(form, () => data, () => today, syncTaskFields, createCollection,
             {existing: Boolean(item.id), zone: config.zone});
@@ -462,8 +466,10 @@ async function newLabel() {
 
 async function submitEditor(event) {
     event.preventDefault();
+    if (pending) return;
     const {item, action} = editing;
     const values = new FormData(event.target);
+    editing.pictures?.appendTo(values);
     if (action === "batch") {
         for (const id of editing.ids) values.append("selected", id + ":" + find("task/" + id).revision);
     }
@@ -472,7 +478,17 @@ async function submitEditor(event) {
         values.set("inbox", "on");
         values.delete("project");
     }
+    const submit = values.has("pictures") && event.target.querySelector("button[type=submit]");
+    const caption = submit?.textContent;
+    if (submit) {
+        event.target.inert = true;
+        submit.textContent = "Saving…";
+    }
     const result = await change(item, action, values);
+    if (submit) {
+        event.target.inert = false;
+        submit.textContent = caption;
+    }
     if (!result) return;
     editor.close();
     if (action === "batch") {
@@ -660,7 +676,13 @@ menu.addEventListener("change", ({target}) => {
 });
 
 editor.addEventListener("submit", submitEditor);
-editor.addEventListener("close", () => updates.resume());
+editor.addEventListener("cancel", event => {
+    if (pending) event.preventDefault();
+});
+editor.addEventListener("close", () => {
+    if (!editor.open) editing?.pictures?.dispose();
+    updates.resume();
+});
 editor.addEventListener("change", ({target}) => {
     // Quick Add handles both manual choices and typed shortcuts in the full editor.
     if (editing.action !== "schedule") return;

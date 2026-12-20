@@ -128,8 +128,8 @@ def private_view(view):
     @wraps(view)
     @never_cache
     @sensitive_post_parameters("password")
-    def wrapped(request):
-        response = _access(request, view)
+    def wrapped(request, *args, **kwargs):
+        response = _access(request, lambda req: view(req, *args, **kwargs))
         response["X-Robots-Tag"] = "noindex, nofollow"
         return response
 

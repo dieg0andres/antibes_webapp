@@ -268,3 +268,10 @@ li.task .task-title { -webkit-touch-callout: none; -webkit-user-select: none; us
 }
 [data-theme="dark"] #dock::before { background: linear-gradient(transparent, #1c1d20cc 55%, var(--paper)); }
 [data-theme="dark"] .pick-task[aria-checked="true"] .ring { color: var(--on-accent); }
+
+.picture-add { min-height: 40px; font-size: 15px; }
+.take-photo { display: flex; }
+.picture-remove { width: 32px; height: 32px; }
+.picture-hint { display: none; }
+.picture-viewer { --available: calc(100dvh - var(--top) - var(--bottom) - 24px); max-height: var(--available); }
+.picture-canvas, .picture-canvas img { max-height: calc(var(--available) - 50px); }

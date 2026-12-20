@@ -2,6 +2,7 @@ import {esc, icon, options, symbol, titleCase, tool} from "./ui.js";
 import {dateChoices} from "./tasks.js";
 import {inboxProject} from "./quick-add.js";
 import {reminderPicker} from "./reminder-picker.js";
+import {pictureFields} from "./pictures.js";
 
 const names = items => items.map(i => [i.id, i.name]);
 export const priorities = [1, 2, 3, 4].map(n => [n, "Priority " + n]);
@@ -81,6 +82,7 @@ function taskEditor(task, data, today, phone) {
             <div class="detected" aria-live="polite" hidden></div>
         </div>
         <textarea name="description" aria-label="Description" placeholder="Description" maxlength="10000" rows="2">${esc(task.description)}</textarea>
+        ${pictureFields()}
         ${dateControls(task, today)}
         <div class="two">
             <div class="task-project">

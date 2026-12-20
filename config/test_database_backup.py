@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 from zoneinfo import ZoneInfo
 
 from django.db import connection
@@ -38,6 +39,83 @@ class DatabaseBackupTests(TransactionTestCase):
 
     def snapshot(self, days=0, kind="daily"):
         return backup_database.backup(self.source, kind, self.now + timedelta(days=days))
+
+    def picture(self):
+        folder = self.drive / "mytodoist_images"
+        folder.mkdir()
+        path = folder / ("a" * 32 + ".png")
+        path.write_bytes(b"task screenshot")
+        (folder / "unreferenced.png").write_bytes(b"skip")
+        with closing(sqlite3.connect(self.source)) as db:
+            db.execute("INSERT INTO mytodoist_taskimage (filename, task_id) SELECT ?, id FROM mytodoist_task",
+                       (path.name,))
+            db.commit()
+        return path
+
+    def test_only_referenced_pictures_rotate_and_restore_with_snapshot(self):
+        path = self.picture()
+        manual = self.snapshot(kind="manual")
+        daily = self.snapshot()
+        archive = daily.with_suffix(".pictures.zip")
+        self.assertEqual(archive.stat().st_mode & 0o777, 0o600)
+        with ZipFile(archive) as pictures:
+            self.assertEqual(pictures.namelist(), [path.name])
+            self.assertEqual(pictures.read(path.name), path.read_bytes())
+        path.unlink()
+        with closing(sqlite3.connect(self.source)) as db:
+            db.execute("DELETE FROM mytodoist_taskimage")
+            db.commit()
+        self.assertEqual(self.snapshot(), daily)
+        for day in range(1, 9):
+            self.snapshot(day)
+        self.assertFalse(archive.exists())
+        self.assertFalse(daily.exists())
+        backup_database.verify(manual)
+        with ZipFile(manual.with_suffix(".pictures.zip")) as pictures:
+            self.assertEqual(pictures.read(path.name), b"task screenshot")
+
+    def test_missing_or_redirected_picture_stops_publication_and_rotation(self):
+        good = {self.snapshot(day) for day in range(8)}
+        path = self.picture()
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "picture"):
+            self.snapshot(8)
+        path.symlink_to(self.source)
+        with self.assertRaisesRegex(ValueError, "picture"):
+            self.snapshot(8)
+        self.assertEqual(set(self.daily.iterdir()), good)
+
+    def test_incomplete_publication_and_damaged_pair(self):
+        self.picture()
+        link = os.link
+
+        def fail_database(candidate, target):
+            if target.suffix == ".sqlite3":
+                raise OSError("disk full")
+            link(candidate, target)
+
+        with patch.object(os, "link", side_effect=fail_database), self.assertRaises(OSError):
+            self.snapshot()
+        self.assertFalse(list(self.daily.iterdir()))
+        snapshot = self.snapshot()
+        archive = snapshot.with_suffix(".pictures.zip")
+        with ZipFile(archive, "w") as damaged:
+            damaged.writestr("wrong.png", b"other")
+        with self.assertRaisesRegex(ValueError, "verification"):
+            self.snapshot()
+        archive.unlink()
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            backup_database.verify(snapshot)
+
+    def test_pre_picture_release_is_still_backed_up(self):
+        with closing(sqlite3.connect(self.source)) as db:
+            db.execute("DROP TABLE mytodoist_taskimage")
+            db.commit()
+            with self.assertRaisesRegex(ValueError, "Missing table"):
+                self.snapshot()
+            db.execute("DELETE FROM django_migrations WHERE app='mytodoist' AND name='0008_taskimage'")
+            db.commit()
+        self.assertTrue(self.snapshot(kind="manual").is_file())
 
     def test_online_backup_restores_committed_wal_data_without_sidecars(self):
         with closing(sqlite3.connect(self.source)) as writer:

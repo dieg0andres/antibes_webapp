@@ -18,7 +18,7 @@ from django.contrib import admin
 from django.urls import include, path
 from main import views
 from mytodoist.views import workspace
-from mytodoist import pwa, summaries
+from mytodoist import pictures, pwa, summaries
 from django.conf import settings
 from django.views.static import serve
 
@@ -26,6 +26,7 @@ urlpatterns = [
     path('', views.index, name='index'),
     path('fleet/', include('fleet.urls')),
     path('mytodoist/', workspace, name='mytodoist'),
+    path('mytodoist/pictures/<int:pk>/', pictures.picture, name='mytodoist_picture'),
     path('mytodoist/manifest.webmanifest', pwa.manifest, name='mytodoist_manifest'),
     path('mytodoist/sw.js', pwa.worker, name='mytodoist_worker'),
     path('mytodoist/push/', pwa.push, name='mytodoist_push'),
