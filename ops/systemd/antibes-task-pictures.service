@@ -1,0 +1,22 @@
+[Unit]
+Description=Remove pictures from one-time My Todoist tasks completed 30 days ago
+RequiresMountsFor=/mnt/data/sqlite /mnt/data/mytodoist_images /home/diegogalindo/my_stuff/01_Projects/antibes_webapp
+After=antibes-backup.service
+
+[Service]
+Type=oneshot
+User=diegogalindo
+WorkingDirectory=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp
+Environment=PYTHONDONTWRITEBYTECODE=1
+UnsetEnvironment=SQLITE_PATH
+ExecStartPre=/usr/bin/mountpoint -q /mnt/data
+ExecStartPre=/usr/bin/test -s /mnt/data/sqlite/db.sqlite3
+ExecStartPre=/usr/bin/test -d /mnt/data/mytodoist_images
+ExecStart=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp/.venv/bin/python manage.py cleanup_task_pictures
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=/mnt/data/sqlite /mnt/data/mytodoist_images
+ReadOnlyPaths=/mnt/data/sqlite/backups

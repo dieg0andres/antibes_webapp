@@ -82,7 +82,7 @@ function taskEditor(task, data, today, phone) {
             <div class="detected" aria-live="polite" hidden></div>
         </div>
         <textarea name="description" aria-label="Description" placeholder="Description" maxlength="10000" rows="2">${esc(task.description)}</textarea>
-        ${pictureFields()}
+        ${pictureFields(task)}
         ${dateControls(task, today)}
         <div class="two">
             <div class="task-project">

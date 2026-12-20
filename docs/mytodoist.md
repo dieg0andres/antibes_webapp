@@ -69,6 +69,15 @@ Use **×** on a thumbnail to remove that picture. **Save** or **Add task**
 uploads new pictures and applies removals. Canceling discards the edits.
 The picture count in a task row opens the editor.
 
+**Completed one-time tasks keep their pictures for 30 full days.** The next
+hourly check removes the live pictures and their links, keeping the task,
+description, labels and completion status. This includes pictures added
+after completion. Reopen the task before cleanup to keep the pictures.
+Completing it again starts a fresh 30 days. Editing the text or changing
+the due date does not restart the clock. Recurring tasks are excluded.
+Existing [backup copies](database_backup.md#my-todoist-pictures) follow
+their usual retention schedule.
+
 Each task can hold ten still PNG, JPEG or WebP pictures. Upload up to 16 MB
 and 50 megapixels per picture and 32 MB of new files per save. The app
 applies the orientation, removes metadata and saves a PNG or JPEG copy up
@@ -286,6 +295,19 @@ Preview data stays local.
 Migration `0007_daily_summaries` creates the shared schedule and inserts
 three enabled times. Follow the [Web Push instructions](web_push.md#daily-summaries)
 for the separate reminder process.
+
+Migration `0009_task_completed_at` adds a nullable completion timestamp.
+Previously completed tasks with no recorded time are skipped. After the
+approved release, check `python manage.py cleanup_task_pictures --dry-run`
+on P1 with the production environment active and inherited `SQLITE_PATH`
+unset. Review and install [the cleanup service](../ops/systemd/antibes-task-pictures.service)
+and [its timer](../ops/systemd/antibes-task-pictures.timer) under
+`/etc/systemd/system/`. Run `sudo systemctl daemon-reload`, then
+`sudo systemctl enable --now antibes-task-pictures.timer`. Check
+`systemctl list-timers --all antibes-task-pictures.timer` and
+`journalctl -u antibes-task-pictures.service`. The timer runs 15 minutes
+past each hour and catches up after downtime. If a file removal fails, a
+private marker lets the next run retry it after checking for a live link.
 
 From the worktree root, run the local tests with
 

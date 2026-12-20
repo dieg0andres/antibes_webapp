@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 
 
 # Todoist's color names plus the existing purple and pink, navy and brown.
@@ -96,7 +97,23 @@ class Task(models.Model):
     repeat_anchor = models.DateField(null=True, blank=True, editable=False)
     priority = models.PositiveSmallIntegerField(choices=PRIORITIES, default=4)
     completed = models.BooleanField(default=False)
+    completed_at = models.DateTimeField(null=True, editable=False)
     revision = models.PositiveIntegerField(default=1)
+
+    def save(self, *args, **kwargs):
+        # Workspace, bulk completion and admin all save the task. Legacy rows
+        # lack a completion time, so never infer one from a due date or an edit.
+        fields = kwargs.get("update_fields")
+        if fields is None or {"completed", "recurrence"}.intersection(fields):
+            if not self.completed or self.recurrence:
+                self.completed_at = None
+            elif self.completed_at is None and (
+                self._state.adding or Task.objects.filter(pk=self.pk, completed=False).exists()
+            ):
+                self.completed_at = timezone.now()
+            if fields is not None:
+                kwargs["update_fields"] = {*fields, "completed_at"}
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return self.title

@@ -3,7 +3,8 @@ import {esc, icon} from "./ui.js";
 const formats = ["image/png", "image/jpeg", "image/webp"];
 const MB = 1024 * 1024;
 
-export function pictureFields() {
+export function pictureFields(task) {
+    const expires = task.completed && task.completed_at && !task.recurrence;
     return `<div class="task-pictures">
         <div class="picture-strip"></div>
         <div class="picture-actions">
@@ -13,6 +14,7 @@ export function pictureFields() {
             <button type="button" class="picture-add take-photo">${icon("camera", 17)}Take photo</button>
             <span class="picture-hint">or paste into the description</span>
         </div>
+        ${expires ? `<p class="picture-retention">Pictures expire 30 days after completion. Reopen this task to keep them.</p>` : ""}
         <p role="alert" class="picture-warning" hidden></p>
         <dialog class="picture-viewer" aria-label="Task pictures">
             <div class="picture-controls">

@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {pictureDraft, pastedPictures} from "../mytodoist/static/mytodoist/pictures.js";
+import {pictureDraft, pastedPictures, pictureFields} from "../mytodoist/static/mytodoist/pictures.js";
 import {editorMarkup} from "../mytodoist/static/mytodoist/editors.js";
 import {fixedViews, pageMarkup} from "../mytodoist/static/mytodoist/lists.js";
 
 const limits = {count: 3, fileMB: 2, batchMB: 3};
 const file = name => new File(["sample"], name, {type: "image/png"});
+
+test("Only completed one-time tasks with a known completion time warn about picture expiry", () => {
+    const done = {completed:true, completed_at:"2026-12-20T12:00:00Z"};
+    assert.match(pictureFields(done), /30 days after completion/);
+    for (const change of [{completed:false}, {completed_at:null}, {recurrence:"every month"}]) {
+        assert.doesNotMatch(pictureFields({...done, ...change}), /picture-retention/);
+    }
+});
 
 test("The description accepts real clipboard pictures and leaves ordinary text alone", () => {
     const img = file("clipboard.png");

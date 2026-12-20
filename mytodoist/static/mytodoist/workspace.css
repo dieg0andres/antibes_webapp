@@ -597,6 +597,7 @@ body:has(dialog[open], #menu:popover-open, input.collection-name:not([hidden]), 
     .picture-hint { display: none; }
 }
 .picture-warning { color: var(--red); font-size: 13px; margin-top: 5px; }
+.picture-retention { color: var(--muted); font-size: 13px; margin-top: 6px; }
 .picture-strip:not(:empty) { display: flex; gap: 14px; overflow-x: auto; padding: 10px 12px 10px 3px; }
 .picture-tile { position: relative; flex: none; }
 .picture-preview {
