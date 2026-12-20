@@ -2,17 +2,16 @@
 {% load static %}
 {% block title %}Dashboard{% endblock %}
 {% block styles %}
-  <link rel="stylesheet" href="{% static 'myfinance/dashboard.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'myfinance/dashboard.css' %}?v=3">
 {% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}?v=2"></script>{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}?v=3"></script>{% endblock %}
 {% block actions %}
   <button id="refresh" class="icon-btn" title="Refresh from SQLite" aria-label="Refresh dashboard"><svg class="icon"><use href="#refresh-icon"/></svg></button>
-  <a class="primary" href="{% url 'myfinance_add' %}"><svg class="icon"><use href="#plus"/></svg><span>Add <span class="wide">transaction</span></span></a>
+  <a class="primary" href="{% url 'myfinance_add' %}" aria-label="Add transaction"><svg class="icon"><use href="#plus"/></svg><span>Add <span class="wide">transaction</span></span></a>
 {% endblock %}
 {% block content %}
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="total-bars" viewBox="0 0 24 24"><path d="M5 20V9m7 11V4m7 16v-8" stroke-width="4"/></symbol>
-    <symbol id="sort-both" viewBox="0 0 24 24"><path d="m7 9 5-5 5 5M7 15l5 5 5-5"/></symbol>
     <symbol id="refresh-icon" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-1 5M20 5v6h-6"/></symbol>
     <symbol id="trend" viewBox="0 0 24 24"><path d="M3 19l6-8 4 3 8-10m-7 0h7v7"/></symbol>
     <symbol id="bars" viewBox="0 0 24 24"><path d="M4 20V9m8 11V4m8 16v-8M2 14h4m4-5h4m4 8h4" stroke-width="2.8"/></symbol>

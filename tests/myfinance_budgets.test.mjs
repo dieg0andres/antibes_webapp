@@ -1,6 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cents, dollars, totals } from "../myfinance/static/myfinance/budgets.js";
+import { annualCents, cents, dollars, totals } from "../myfinance/static/myfinance/budgets.js";
+import { categorySort, sortedCategories } from "../myfinance/static/myfinance/category_table.js";
+
+test("budget sorting ranks draft and saved cents exactly, leaving missing entries last", () => {
+  const entries = [
+    ["Travel","0","9007199254740993"], ["Books","100.01",""], ["Health","","0"],
+    ["Food","100.00","9007199254730992"], ["Art","",""], ["Gift","invalid","2000"],
+  ].map(([name,input,other]) => {
+    const monthly = cents(input);
+    return {name,monthly:monthly ?? null,annual:annualCents(monthly,other)};
+  });
+  const names = order => sortedCategories(entries,order).map(e => e.name);
+  assert.deepEqual(names("monthly"),["Travel","Food","Books","Health","Art","Gift"]);
+  assert.deepEqual(names("-monthly"),["Books","Food","Travel","Health","Art","Gift"]);
+  assert.deepEqual(names("annual"),["Health","Books","Food","Travel","Art","Gift"]);
+  assert.deepEqual(names("-annual"),["Travel","Food","Books","Health","Art","Gift"]);
+  assert.deepEqual(names("name"),["Art","Books","Food","Gift","Health","Travel"]);
+  assert.deepEqual(names("-name"),names("name").reverse());
+});
+
+test("budget menu and headers agree on directions with historical totals outside the sortable rows", () => {
+  const columns = [["name","Category"],["monthly","Jan budget"],["annual","2027 total"]];
+  const {choices,headers} = categorySort(columns,"name");
+  assert.equal(choices.size,6);
+  assert.deepEqual(headers.map(h => h.next),["-name","-monthly","-annual"]);
+  assert.equal(categorySort(columns,"-annual").headers[2].next,"annual");
+  const historical = categorySort([columns[0],columns[2]],"-monthly");
+  assert.equal(historical.choices.size,4);
+  assert.equal(historical.order,"name");
+});
 
 test("budget inputs accept exact nonnegative dollars with up to two decimal places", () => {
   assert.equal(cents(" "), null);

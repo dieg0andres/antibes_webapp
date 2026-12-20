@@ -1,7 +1,7 @@
 import {breakdown, group, label, member, money, prepare, ratio, series, shift, slice, summary} from "./reports.js";
-import {donut, plot, svg} from "./charts.js";
-import {categoryTable} from "./category_table.js";
-import {drawer} from "./drilldown.js";
+import {donut, plot, svg} from "./charts.js?v=3";
+import {categoryTable} from "./category_table.js?v=3";
+import {drawer} from "./drilldown.js?v=3";
 import {explorer} from "./pivot.js";
 import {$, active, amount, button, day, el, empty, icon, link, options, pct, read, swatch, track} from "./dashboard_ui.js";
 
@@ -37,11 +37,11 @@ function metrics() {
       (change > 0 ? "↗ " : change < 0 ? "↘ " : "") + pct(Math.abs(change)))," ");
   } else if (before.count && count) prior.textContent = "Prior " + label(previous) + " · " + money(before.net);
   const showRows = () => details.transactions(scope.transactions,scopeTitle());
-  const spend = button("glass metric", showRows, ...tile("Net spending",money(net),palette[0],"trend",prior));
+  const spend = button("glass metric", showRows, ...tile("Net spending",money(net),"var(--accent)","trend",prior));
   const locked = historical || data.budgets.some(b => b.month === period && b.category === null);
   const planNote = year ? planned + " of 12 months budgeted" : locked ? "Historical total only" :
     budget === null ? "Set monthly budget" : category ? "Category budget" : scope.budgets.length + " category allocations";
-  const planBody = tile(year ? "Annual budget" : "Monthly budget",money(budget),palette[1],"target",
+  const planBody = tile(year ? "Annual budget" : "Monthly budget",money(budget),"var(--budget-color)","target",
     el("span","",planNote,icon("chevron")));
   const target = year ? data.months.find(m => m.startsWith(period) && !data.budgets.some(b => b.month === m && b.category === null)) : period;
   const plan = year && planned ? button("glass metric", () => details.allocations(scope.budgets,scopeTitle()),...planBody) :
@@ -54,7 +54,7 @@ function metrics() {
   if (used !== null) {
     const gauge = el("span","gauge");
     gauge.style.setProperty("--value",Math.max(0, Math.min(100,used))+"%");
-    gauge.style.setProperty("--tone",remaining < 0n ? "#ff859b" : palette[0]);
+    gauge.style.setProperty("--tone",remaining < 0n ? "#ff859b" : "var(--accent)");
     balance.append(gauge);
   }
   const activity = button("glass metric", showRows, ...tile("Transactions",count.toLocaleString(),
@@ -96,7 +96,7 @@ function trend() {
   total.replaceChildren(icon(byYear ? "total-bars" : "trend"));
   const legend = $("chart-legend");
   legend.replaceChildren(el("span","",el("i","dash"),"Budget"));
-  if (state.chart === "trend") legend.prepend(el("span","",swatch(palette[0]),"Net spending"));
+  if (state.chart === "trend") legend.prepend(el("span","",swatch("var(--accent)"),"Net spending"));
   else {
     const all = breakdown({transactions:points.flatMap(p => p.transactions)},dimension);
     for (const group of all) {
@@ -166,7 +166,7 @@ function categories() {
       const allocation = el("td","",money(g.budget));
       if (g.partial) allocation.append(el("small","coverage",g.planned + (g.planned === 1 ? " month" : " months")));
       row.append(allocation,el("td",g.remaining === null ? "" : special(g.remaining),money(g.remaining)),
-        el("td","",g.used === null ? "—" : el("div","share",track(g.used,g.used > 100 ? "#ff849e" : palette[0]),pct(g.used))));
+        el("td","",g.used === null ? "—" : el("div","share",track(g.used,g.used > 100 ? "#ff849e" : "var(--accent)"),pct(g.used))));
     }
     row.append(el("td","",icon("chevron")));
     row.onclick = () => openGroup(g);

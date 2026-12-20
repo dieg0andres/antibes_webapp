@@ -7,13 +7,15 @@
   <title>Unlock Antibes</title>
   {% if page == "mytodoist" or page == "mytodoist_dashboard" %}
     {% include "mytodoist/pwa_head.html" %}
+  {% elif finance_page %}
+    {% include "myfinance/pwa_head.html" %}
   {% endif %}
   <link rel="stylesheet" href="{% static 'main/css/unlock.css' %}">
 </head>
 <body>
   <main>
     <img class="coast" src="{% static 'main/antibes.svg' %}" alt="" width="460" height="164">
-    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% if page == 'mytodoist' or page == 'mytodoist_dashboard' %}{% url page %}{% else %}{% url 'index' %}{% endif %}">
+    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% if finance_page %}{% url 'myfinance_unlock' %}{% elif page == 'mytodoist' or page == 'mytodoist_dashboard' %}{% url page %}{% else %}{% url 'index' %}{% endif %}">
       {% csrf_token %}
       <input type="hidden" name="page" value="{{ page }}">
       <input type="hidden" name="action" value="unlock">

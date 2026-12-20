@@ -18,10 +18,10 @@ from django.views.decorators.debug import sensitive_post_parameters, sensitive_v
 COOKIE = "__Host-antibes_access"
 LOCAL_COOKIE = "antibes_local_access"
 MAX_AGE = 400 * 24 * 60 * 60
-PAGES = {
-    "index", "mytodoist", "mytodoist_dashboard", "personal_finance_dashboard_ui", "fleet",
+FINANCE_PAGES = {
     "myfinance", "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_budgets",
 }
+PAGES = FINANCE_PAGES | {"index", "mytodoist", "mytodoist_dashboard", "personal_finance_dashboard_ui", "fleet"}
 MAX_FAILURES = 6
 WINDOW = 60
 
@@ -61,6 +61,7 @@ def _task_link(request):
 def _prompt(request, page, local, status=200):
     response = render(request, "main/unlock.html", {
         "page": page,
+        "finance_page": page in FINANCE_PAGES,
         "local": local,
         "host": settings.APP_DIRECTORY_HOST,
         "status": status,
@@ -91,10 +92,11 @@ def _access(request, view, *args, **kwargs):
     # The hash is part of the signing namespace only. Replacing it invalidates
     # all previous signatures without putting password material in the browser.
     salt = "antibes.private." + settings.PRIVATE_PASSWORD_HASH
-    # Keep the installed task app's login form and redirect within its scope.
+    # Keep installed apps' login forms and redirects within their own scopes.
     app_login = page in ("mytodoist", "mytodoist_dashboard") and request.POST.get("action") in ("unlock", "lock")
-    if request.method == "POST" and (page == "index" or app_login):
-        if request.POST.get("action") == "lock":
+    finance_login = page == "myfinance_unlock"
+    if request.method == "POST" and (page == "index" or app_login or finance_login):
+        if not finance_login and request.POST.get("action") == "lock":
             from webpush.devices import lock_browser
 
             response = redirect("mytodoist" if app_login else "index")
@@ -102,7 +104,9 @@ def _access(request, view, *args, **kwargs):
             response.delete_cookie(cookie, samesite="Lax")
             return response
         target = page if app_login else request.POST.get("page")
-        if target not in PAGES:
+        if finance_login and target not in FINANCE_PAGES:
+            target = "myfinance"
+        elif target not in PAGES:
             target = "index"
         status = _password_status(request.POST.get("password"))
         if status != 200:

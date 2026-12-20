@@ -63,7 +63,7 @@ export function plot(host, tooltip, points, {stack, dimension, color, name, dril
   const y = v => pad.top + (high - Number(v) / step) * (height - pad.top - pad.bottom) / (high - low);
   const gradient = svg("linearGradient", {id:"spend-fill", x1:0, y1:0, x2:0, y2:1});
   for (const [offset, opacity] of [[0,.38],[.65,.1],[1,0]]) {
-    gradient.append(svg("stop", {offset, "stop-color":"var(--mint)", "stop-opacity":opacity}));
+    gradient.append(svg("stop", {offset, "stop-color":"var(--accent)", "stop-opacity":opacity}));
   }
   chart.append(gradient);
   for (let n = low; n <= high; n++) {
@@ -122,7 +122,7 @@ export function plot(host, tooltip, points, {stack, dimension, color, name, dril
     const bar = Math.min(96, stepX * .5);
     for (const [i,p] of points.entries()) {
       if (p.net) hits.prepend(svg("rect", {x:x(i)-bar/2, width:bar, y:Math.min(y(p.net),y(0)),
-        height:Math.abs(y(0)-y(p.net)), fill:"var(--mint)", rx:5, "pointer-events":"none"}));
+        height:Math.abs(y(0)-y(p.net)), fill:"var(--accent)", rx:5, "pointer-events":"none"}));
     }
   } else if (stack) {
     const bar = Math.min(76, stepX * .55);
@@ -176,7 +176,7 @@ export function donut(parts, onSelect, dimension) {
     transform:"rotate(-90 100 100)", "stroke-dasharray":length + " " + (circumference - length),
     "stroke-dashoffset":-offset,
   });
-  chart.append(arc(circumference, 0, "#ffffff09"));
+  chart.append(arc(circumference, 0, "var(--line)"));
   let offset = 0;
   const center = svg("text", {x:100, y:103, "text-anchor":"middle", class:"center-value"});
   const caption = svg("text", {x:100, y:124, "text-anchor":"middle"});

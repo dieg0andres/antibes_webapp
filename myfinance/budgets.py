@@ -125,6 +125,7 @@ def overview(month, categories, rows, saved, form):
         lines.append({
             "category": category, "symbol": SYMBOLS.get(category.name.casefold(), "card"),
             "field": form[form.active[key]] if editable else None,
+            "current": current,
             "monthly": dollars(current) if current is not None else "—",
             "yearly": dollars(annual[key]) if key in annual else "—",
             "other": other.get(key, ""),

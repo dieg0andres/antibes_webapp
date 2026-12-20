@@ -1,3 +1,6 @@
+import {categoryControls, sortedCategories} from "./category_table.js?v=3";
+import {icon} from "./dashboard_ui.js";
+
 // Match the server's dollar syntax. Keep every calculation in integer cents.
 export function cents(value) {
   const text = value.trim();
@@ -22,7 +25,50 @@ export function totals(values, archived, otherMonths, otherCount) {
   };
 }
 
-function editor(form) {
+export function annualCents(monthly, other) {
+  if (monthly === undefined || (monthly === null && other === "")) return null;
+  return BigInt(other) + (monthly ?? 0n);
+}
+
+function budgetSorting(form) {
+  const select = document.getElementById("budget-sort");
+  if (!select) return;
+  const body = form.querySelector("#budget-rows");
+  const elements = [...body.children];
+  const headings = [...form.querySelectorAll(".columns [data-key]")];
+  const columns = headings.map(heading => {
+    const title = heading.textContent;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.append(title,icon("sort-both"));
+    heading.replaceChildren(button);
+    return [heading.dataset.key,title];
+  });
+  // Read the draft at sort time. Never move an input while someone is typing.
+  function sort(order) {
+    const rows = elements.map(element => {
+      const {name,current} = element.dataset;
+      const field = element.querySelector("input");
+      const monthly = field ? cents(field.value) : current === "" ? null : BigInt(current);
+      const annual = annualCents(monthly,element.querySelector(".per-year").dataset.other);
+      return {element,name,monthly:monthly ?? null,annual};
+    });
+    body.replaceChildren(...sortedCategories(rows,order).map(row => row.element));
+  }
+  categoryControls(columns,headings,select,"name",sort);
+  select.parentElement.hidden = false;
+  // Keep tabbing between amounts predictable. Reorder once the editor loses focus.
+  body.addEventListener("focusout", event => {
+    if (!body.contains(event.relatedTarget) && !select.value.endsWith("name")) {
+      requestAnimationFrame(() => {
+        if (!body.contains(document.activeElement)) sort(select.value);
+      });
+    }
+  });
+  return () => sort(select.value);
+}
+
+function editor(form, reorder) {
   const inputs = [...form.querySelectorAll("[data-saved]")];
   const summary = document.querySelector(".totals").dataset;
   const selected = document.querySelector(".calendar [aria-current]");
@@ -59,7 +105,7 @@ function editor(form) {
       const other = yearly.dataset.other;
       const invalid = value === undefined;
       validate(input, invalid);
-      yearly.textContent = invalid || (value === null && !other) ? "—" : dollars(BigInt(other) + (value ?? 0n));
+      yearly.textContent = dollars(annualCents(value,other));
       return value;
     });
     const {monthly, annual, planned} = totals(values, summary.archived, summary.other, otherCount);
@@ -88,6 +134,7 @@ function editor(form) {
         }
       }
       update();
+      reorder();
       draft.textContent = filled ? "Filled blank amounts from " + copy.value + ". Review before saving." :
         "No matching blank amounts to fill.";
       copy.value = "";
@@ -108,5 +155,6 @@ function editor(form) {
 
 if (typeof document !== "undefined") {
   const form = document.querySelector("#budget");
-  if (form?.querySelector("[data-saved]")) editor(form);
+  const reorder = form && budgetSorting(form);
+  if (form?.querySelector("[data-saved]")) editor(form,reorder);
 }

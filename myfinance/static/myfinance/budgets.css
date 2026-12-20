@@ -9,11 +9,11 @@
   justify-content: center;
   width: 38px;
   height: 38px;
-  background: #10192bb0;
+  background: var(--input);
   border: 1px solid var(--rim);
   border-radius: 10px;
 }
-.period .today { background: transparent; color: var(--mint); border: none; width: auto; font-size: 14px; margin-right: 12px; }
+.period .today { background: transparent; color: var(--accent); border: none; width: auto; font-size: 14px; margin-right: 12px; }
 .plan {
   display: grid;
   grid-template-columns: minmax(0, 2.1fr) minmax(295px, 1fr);
@@ -35,26 +35,29 @@
   color: var(--muted);
   font-size: 14px;
   font-weight: 530;
-  background: linear-gradient(120deg, #1e3648dc, #19253dce 47%, #292745de);
+  background: var(--summary);
   box-shadow: inset 0 1px #dbefff12, 0 10px 25px #0409142b;
 }
 .totals > div { min-width: 0; }
 .totals .badge { width: 26px; height: 26px; vertical-align: middle; margin-right: 8px; border-radius: 8px; }
-.month-icon { --tone: var(--mint); }
+.month-icon { --tone: var(--accent); }
 .year-icon { --tone: var(--purple); }
 .totals .badge svg { width: 16px; height: 16px;
 }
 .totals > div + div { padding-left: 36px; border-left: 1px solid var(--line); }
 .totals strong { display: block; color: var(--ink); margin-top: 7px; font-size: clamp(23px,2.15vw,34px); font-weight: 650; letter-spacing: -.9px; overflow-wrap: anywhere; }
-.totals > div:first-child strong { color: var(--mint); }
+.totals > div:first-child strong { color: var(--accent); }
 .totals .btn { padding: 0 25px; }
-.locked { gap: 7px; padding: 8px 13px; border-radius: 20px; background: #b399ff16; color: #d4c9ff; border: 1px solid #b399ff3b; }
+.locked { gap: 7px; padding: 8px 13px; border-radius: 20px; background: #b399ff16; color: var(--purple); border: 1px solid #b399ff3b; }
 .plan-head { justify-content: space-between; padding: 17px 24px 0; min-height: 52px; gap: 10px; }
+.allocations .plan-head { flex-wrap:wrap; padding-bottom:8px; }
+.budget-sort { display:flex; align-items:center; gap:9px; margin-left:auto; font-size:13px; color:var(--muted); }
+#budget-sort { height:36px; font-size:12px; }
 .plan-head h2 { font-size: 19px; font-weight: 630; letter-spacing: -.5px; }
 #copy { width: 152px; font-size: 14px; height: 36px; }
 .hint, #budget > .error { padding: 2px 24px 18px; font-size: 14px; }
 .hint { color: var(--muted); }
-.hint.draft { color: var(--mint); font-weight: 550; }
+.hint.draft { color: var(--accent); font-weight: 550; }
 .allocation {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(130px, 24%) minmax(110px, 23%);
@@ -70,11 +73,18 @@
 .category { gap: 12px; font-weight: 560; text-align: left; }
 .category small { display: block; font-weight: 400; color: var(--muted); }
 .category label { cursor: pointer; }
-.columns { min-height: 41px; background: #101a2c61; font-weight: 560; font-size: 13px; color: var(--muted); }
+.columns { padding-block:0; min-height: 41px; background: var(--table-head); font-weight: 560; font-size: 13px; color: var(--muted); }
 .columns span:first-child { text-align: left; }
-.columns span:nth-child(2) { padding-right: 11px; }
-.allocation:not(.columns):hover { background: #a7c8ff08; }
-.allocation:focus-within { background: #45e7ca0d; }
+.columns button { width:100%; display:flex; gap:4px; align-items:center; justify-content:flex-end; min-height:42px; }
+.columns span:first-child button { justify-content:flex-start; }
+.columns button:hover { background:var(--highlight); }
+.columns button:focus-visible { outline-offset:-3px; }
+.columns [aria-sort], .columns button:is(:hover,:focus-visible) { color:var(--accent); }
+.columns .icon { width:15px; height:15px; }
+.columns :not([aria-sort]) > button:not(:hover,:focus-visible) .icon { opacity:.6; }
+.columns [aria-sort=ascending] .icon { transform:rotate(180deg); }
+.allocation:not(.columns):hover { background: var(--highlight); }
+.allocation:focus-within { background: var(--highlight); }
 .allocation .errorlist, .allocation .error { grid-column: 1/-1; }
 .allocation .money input {
   height: 40px;
@@ -85,7 +95,7 @@
   scroll-margin-top: 145px;
 }
 .allocation .money span { font-size: 15px; }
-.per-year, .past { color: #c5d0e6; }
+.per-year, .past { color: var(--secondary); }
 .calendar { padding-bottom: 12px; }
 .calendar .period a { width: 32px; height: 32px; border-radius: 8px; }
 .months { border-top: 1px solid var(--line); padding: 8px 10px 0; }
@@ -95,9 +105,9 @@
   font-size: 14px;
   border-radius: 9px;
 }
-.calendar [aria-current] { color: var(--mint); background: #45e7ca20; box-shadow: inset 0 0 0 1px #78ffde27; font-weight: 640; }
+.calendar [aria-current] { color: var(--accent); background: var(--tint); box-shadow: inset 0 0 0 1px var(--halo); font-weight: 640; }
 .calendar nav span { margin-left: auto; font-weight: 560; overflow-wrap: anywhere; }
-.period a:hover, .calendar nav a:hover { color: var(--mint); background: #59ead111; }
+.period a:hover, .calendar nav a:hover { color: var(--accent); background: var(--tint); }
 .legend { color: var(--muted); margin: 13px 22px 5px; font-size: 13px; gap: 7px; }
 .calendar .icon { width: 16px; height: 16px; }
 .months .icon { width: 14px; height: 14px; color: var(--muted); }
@@ -121,14 +131,21 @@
   .legend { margin-inline: 16px; }
   .allocation .money input { font-size: 16px; }
 }
-@media(max-width: 515px) {
-  .allocation { grid-template-columns: minmax(0, 1fr) 126px; }
-  .allocations:not(.readonly) .allocation > :nth-child(3),
-  .readonly .allocation > :nth-child(2) { display: none; }
-  .category { font-size: 14px; }
-  .hint { padding-top: 7px; font-size: 13px; }
-  #copy { width: 133px; font-size: 13px; }
-  .allocations:not(.readonly) .past { display: none; }
+@media(max-width: 550px), (min-width:761px) and (max-width:845px) {
+  .budget-sort { order:1; width:100%; }
+  #budget-sort { flex:1; }
+  .allocation { grid-template-columns:minmax(0,1fr) minmax(102px,31%) minmax(82px,26%); gap:0 6px; padding-inline:12px; font-size:12px; }
+  .allocation .money input { padding-inline:17px 6px; }
+  .allocation .money span { left:5px; }
+  .category { font-size:13px; }
+  .hint { padding-top:7px; font-size:13px; }
+  #copy { width:133px; font-size:13px; }
+  .columns button { gap:2px; font-size:11px; }
+  .columns .icon { width:13px; height:13px; }
+}
+@media(max-width: 450px) {
+  .allocation .badge { display:none; }
+  .allocation .money input { font-size:14px; }
 }
 @media(max-width: 360px) {
   .period strong { width: 112px; font-size: 14px; }

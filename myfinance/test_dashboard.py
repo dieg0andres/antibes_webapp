@@ -73,6 +73,10 @@ class DashboardTests(FinanceTestCase):
                 self.assertContains(page, "myfinance/theme.css", count=1)
                 self.assertContains(page, f"myfinance/{stylesheet}.css", count=1)
                 self.assertContains(page, 'name="theme-color"', count=1)
+                self.assertContains(page, 'id="appearance-toggle"', count=1)
+                self.assertContains(page, 'id="accent-picker"', count=1)
+                self.assertContains(page, 'rel="manifest" href="/personal_finance/manifest.webmanifest"', count=1)
+                self.assertContains(page, 'data-worker="/personal_finance/sw.js"', count=1)
 
     def test_separate_budgets_exact_amounts_order_and_refresh(self):
         first = self.purchase(amount_cents=9007199254740993)

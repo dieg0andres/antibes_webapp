@@ -4,21 +4,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1020">
+  {% include "myfinance/pwa_head.html" %}
+  <script src="{% static 'myfinance/appearance.js' %}"></script>
   <title>{% block title %}Transactions{% endblock %} · MyFinance</title>
-  <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}">
-  {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}?v=2">{% endblock %}
+  <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=3">
+  {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}?v=3">{% endblock %}
   {% block assets %}<script type="module" src="{% static 'myfinance/transactions.js' %}?v=2"></script>{% endblock %}
 </head>
 <body>
   {% include "myfinance/icons.html" %}
   <header class="mast"><div class="wrap">
     <a class="brand" href="{% url 'myfinance' %}">
-      <svg viewBox="0 0 34 34" aria-hidden="true">
-        <rect width="34" height="34" rx="10" fill="#076352"/>
-        <path d="M8 24v-6m9 6V12m9 12V7" stroke="#9af3c9" stroke-width="4.5" stroke-linecap="round"/>
-        <path d="M8 24v-6m9 6v-8" stroke="white" stroke-width="4.5" stroke-linecap="round"/>
-      </svg>MyFinance
+      <img src="{% static 'myfinance/icons/icon-192.png' %}" width="34" height="34" alt="">MyFinance
     </a>
     <nav class="sections" aria-label="MyFinance">
       <a href="{% url 'myfinance' %}{% if request.resolver_match.url_name == 'myfinance_budgets' %}#{{ month|date:'Y-m' }}{% endif %}"{% if request.resolver_match.url_name == 'myfinance' %} aria-current="page"{% endif %}>Dashboard</a>
@@ -26,6 +23,7 @@
       <a href="{% url 'myfinance_budgets' %}"{% if request.resolver_match.url_name == 'myfinance_budgets' %} aria-current="page"{% endif %}>Budgets</a>
     </nav>
     {% block actions %}{% endblock %}
+    {% include "myfinance/appearance.html" %}
     <a href="{% url 'index' %}" class="directory" aria-label="Antibes"><svg class="icon"><use href="#grid"/></svg><span>Antibes</span></a>
   </div></header>
   <main class="wrap">

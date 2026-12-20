@@ -1,0 +1,32 @@
+<button type="button" id="appearance-toggle" class="icon-btn" popovertarget="appearance"
+        aria-label="Appearance" title="Appearance">
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.4-3.4 2 2 0 0 1 1.4-3.4h2.4c2.1 0 3-1.4 2.7-3.5A9 9 0 0 0 12 3Z"/>
+    <path d="M7 13h.1M9 9h.1M13 7h.1M17 10h.1" stroke-width="2.8"/>
+  </svg>
+</button>
+<section id="appearance" popover aria-label="Appearance settings">
+  <div class="appearance-head">
+    <h2>Appearance</h2>
+    <button type="button" class="icon-btn" popovertarget="appearance" popovertargetaction="hide" aria-label="Close appearance">
+      <svg class="icon" aria-hidden="true"><use href="#close"/></svg>
+    </button>
+  </div>
+  <div class="modes" role="group" aria-label="Color mode">
+    <button type="button" data-mode="dark">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a9 9 0 0 1-11-11A9 9 0 1 0 20 15Z"/></svg>Dark
+    </button>
+    <button type="button" data-mode="light">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Light
+    </button>
+  </div>
+  <div class="appearance-head">Accent color<span id="accent-name"></span></div>
+  <div class="swatches" role="group" aria-label="Accent color">
+    <label class="custom-color" title="Custom color"><input type="color" id="accent-picker" aria-label="Custom color"></label>
+  </div>
+  <button type="button" id="install-finance" aria-controls="install-help" aria-expanded="false" hidden>
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16"/></svg>
+    Install MyFinance
+  </button>
+  <p id="install-help" hidden>Look for Install app or Add to Home Screen in your browser’s menu. On iPhone, check the Share menu. Connect to the network to view your data.</p>
+</section>

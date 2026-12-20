@@ -108,7 +108,7 @@ export function drawer(data) {
       };
       list.append(button("row-button",go,
         el("span","row-copy",el("strong","",name),track(Math.abs(Number(g.net))/max*100,
-          g.net < 0n ? "var(--purple)" : "var(--mint)")),
+          g.net < 0n ? "var(--purple)" : "var(--accent)")),
         el("span","row-end",amount(g.net),el("small","",pct(ratio(g.net,total)))),icon("chevron")));
     }
     const content = [];

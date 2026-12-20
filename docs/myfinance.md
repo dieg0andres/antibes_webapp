@@ -1,5 +1,17 @@
 # MyFinance
 
+## Appearance and installation
+
+Open the palette in the header to choose **Light** or **Dark**, a preset
+accent, or a custom color with the **+** swatch. Each browser remembers
+the selection across all MyFinance pages. The defaults are Dark and Mint.
+
+Choose **Install MyFinance** in the same menu to install the standalone
+app with the Momentum icon or see browser instructions. The app opens
+at `/personal_finance/`. Its worker shows a reconnect page for offline
+navigations. It never stores financial data or queues writes. Sign-in
+uses the same private access as the directory.
+
 ## Dashboard
 
 Open **MyFinance** in the Antibes directory or visit `/personal_finance/`.
@@ -85,6 +97,11 @@ choose a month in the year overview. The year arrows keep the selected month.
 Direct links such as `/personal_finance/budgets/?month=2027-01` work after
 unlocking the directory.
 
+- Click **Category**, the monthly budget, or the annual total to sort.
+  Click again to reverse, or choose **Sort by**. The order starts at A–Z.
+  Totals update as you type. Amount sorts use the draft and keep rows in
+  place while you tab between fields. Missing values come last in either
+  direction. The historical total stays separate at the bottom.
 - Enter dollar amounts for active categories. The monthly and calendar-year
   totals update as you type. The annual total includes each planned month
   once, including historical totals. A dash means there is no budget.

@@ -1,0 +1,8 @@
+{% load static %}
+  <link rel="manifest" href="{% url 'myfinance_manifest' %}">
+  <link rel="icon" type="image/png" sizes="48x48" href="{% static 'myfinance/icons/favicon.png' %}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{% static 'myfinance/icons/apple-touch-icon.png' %}">
+  <meta name="theme-color" content="#0b1020">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MyFinance">
+  <script defer src="{% static 'myfinance/install.js' %}" data-worker="{% url 'myfinance_worker' %}"></script>
