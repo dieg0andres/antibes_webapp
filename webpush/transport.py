@@ -68,7 +68,7 @@ def _authorization(key, endpoint):
 
 @sensitive_variables()
 def send_push(subscription, payload):
-    """Return only the service status. Zero represents a transient transport failure."""
+    """Use an optional TTL as transport metadata. Zero status means a transient failure."""
     try:
         validate_endpoint(subscription.endpoint)
         peer, auth = device_keys(subscription.p256dh, subscription.auth)
@@ -77,7 +77,11 @@ def send_push(subscription, payload):
     key = signing_key(subscription.app)
     if key is None:
         return 0
-    message = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+    data = payload.copy()
+    ttl = data.pop("ttl", 3600)
+    if type(ttl) is not int or not 0 <= ttl <= 3600:
+        return 400
+    message = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
     if len(message) > 3993:  # RFC 8291 single 4096-byte record, including overhead.
         return 413
     body = http_ece.encrypt(message, version="aes128gcm", dh=peer, auth_secret=auth,
@@ -85,7 +89,7 @@ def send_push(subscription, payload):
     try:
         headers = _authorization(key, subscription.endpoint).copy()
         headers.update({"Content-Type": "application/octet-stream", "Content-Encoding": "aes128gcm",
-                        "TTL": "3600", "Urgency": "high"})
+                        "TTL": str(ttl), "Urgency": "high"})
         with requests.Session() as session:
             session.trust_env = False
             with session.post(subscription.endpoint, data=body, headers=headers, allow_redirects=False,

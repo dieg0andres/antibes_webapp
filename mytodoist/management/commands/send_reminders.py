@@ -2,20 +2,21 @@
 
 import time
 from datetime import datetime
+from functools import partial
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import OperationalError, close_old_connections
 from django.utils import timezone
 
-from mytodoist import reminders
+from mytodoist import reminders, summaries
 from webpush.dispatcher import dispatch, prune
 
 
 APP = "mytodoist"
 
 
-def notifications():
-    return {
+def notifications(*, dry_run=False):
+    events = {
         (str(item["id"]), datetime.fromisoformat(item["trigger"])): {
             "title": "My Todoist reminder",
             "body": item["title"][:240],
@@ -24,6 +25,8 @@ def notifications():
         }
         for item in reminders.due()
     }
+    events.update(summaries.due(dry_run=dry_run))
+    return events
 
 
 def configuration():
@@ -34,7 +37,7 @@ def configuration():
 
 
 class Command(BaseCommand):
-    help = "Send due My Todoist Web Push reminders every 20 seconds."
+    help = "Check My Todoist reminders and daily summaries every 20 seconds."
 
     def add_arguments(self, parser):
         parser.add_argument("--once", action="store_true", help="Run a single delivery pass.")
@@ -59,7 +62,7 @@ class Command(BaseCommand):
                 if not dry_run and last_cleanup != day:
                     prune(APP)
                     last_cleanup = day
-                result = dispatch(APP, generation, notifications, send, dry_run=dry_run)
+                result = dispatch(APP, generation, partial(notifications, dry_run=dry_run), send, dry_run=dry_run)
             except OperationalError:
                 if once:
                     raise CommandError("Could not access the reminder database.") from None

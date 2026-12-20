@@ -1,5 +1,6 @@
 import json
 from base64 import urlsafe_b64decode, urlsafe_b64encode
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -155,6 +156,23 @@ class PushTests(TestCase):
         self.assertEqual(self.action("test").status_code, 410)
         self.assertFalse(Subscription.objects.exists())
 
+    def test_encrypted_summary_contains_only_count_and_routing_metadata(self):
+        self.unlock()
+        self.action("subscribe")
+        instant = datetime(2027, 1, 2, 13, 0, 8, tzinfo=UTC)
+        Subscription.objects.update(created_at=instant - timedelta(days=1), expires_at=instant + timedelta(days=1))
+        Task.objects.create(title="Private title", description="Private description", due="2027-01-02")
+        with patch("django.utils.timezone.now", return_value=instant):
+            call_command("send_reminders", once=True, stdout=StringIO())
+        self.post.assert_called_once()
+        self.assertEqual(self.post.call_args.kwargs["headers"]["TTL"], "292")
+        message = http_ece.decrypt(self.post.call_args.kwargs["data"], private_key=self.recipient,
+                                   auth_secret=self.auth, version="aes128gcm")
+        self.assertEqual(json.loads(message), {
+            "title": "My Todoist", "body": "1 task due today or overdue",
+            "tag": "mytodoist-summary-morning-2027-01-02", "type": "daily-summary",
+        })
+
     def test_scheduler_sends_decryptable_signed_push_once_and_preserves_in_app_reminder(self):
         self.unlock()
         self.action("subscribe")
@@ -166,6 +184,7 @@ class PushTests(TestCase):
         self.assertEqual(self.post.call_args.args, (ENDPOINT,))
         options = self.post.call_args.kwargs
         self.assertFalse(options["allow_redirects"])
+        self.assertEqual(options["headers"]["TTL"], "3600")
         self.assertEqual(options["headers"]["Content-Encoding"], "aes128gcm")
         message = http_ece.decrypt(options["data"], private_key=self.recipient, auth_secret=self.auth,
                                    version="aes128gcm")

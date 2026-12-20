@@ -21,6 +21,7 @@ from .forms import FilterForm, LabelForm, ProjectForm, ScheduleForm, TaskForm
 from .models import COLORS, DATE_FILTERS, ICONS, Label, Project, SavedFilter, Task
 from .recurrence import next_due
 from .revisions import StaleEdit, reserve
+from .summaries import remaining_today
 
 
 FORMS = {"task": TaskForm, "project": ProjectForm, "filter": FilterForm, "label": LabelForm}
@@ -162,10 +163,6 @@ def workspace_context(data):
         },
         "can_lock": bool(settings.PRIVATE_PASSWORD_HASH),
     }
-
-
-def remaining_today():
-    return Task.objects.filter(completed=False, due__lte=timezone.localdate()).count()
 
 
 @require_http_methods(["GET", "HEAD", "POST"])

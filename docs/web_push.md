@@ -66,6 +66,30 @@ alone leaves the scheduler inactive.
    not produce a duplicate. To pause scheduled delivery, stop the reminder
    service. In-app reminders and explicit test messages remain available.
 
+## Daily summaries
+
+Migration `mytodoist.0007_daily_summaries` adds `mytodoist_dailysummary`
+with three enabled rows. It leaves tasks, reminders and device registrations
+unchanged. After the approved release and migration, restart the existing
+`antibes-reminders.service` as well as the web service. The same 20-second
+loop dispatches both kinds of notifications. No additional timer or key
+is needed.
+
+The private `/mytodoist/daily-summaries/` endpoint reads the shared schedule
+and accepts a CSRF-protected POST. A stale revision rejects the entire edit.
+The scheduler uses the configured Houston zone (`America/Chicago`), skips
+nonexistent spring times and runs a repeated time only on its first occurrence.
+The first check in the scheduled minute records the day's decision. A zero
+count consumes the slot without a push. Missed minutes are skipped. Each
+device can retry a failed send for up to five minutes from the scheduled time,
+while the time is still enabled, unchanged and the count stays positive.
+Summary pushes expire at the end of that window or at Houston midnight,
+whichever comes first. Dry runs preserve the schedule and delivery records.
+
+Daily summaries contain the count, the app name and routing metadata.
+Tapping opens Today. Task IDs and task titles appear only in individual
+reminder payloads.
+
 ## Delivery and privacy
 
 - Only unlocked clients with CSRF protection can register, test or remove
@@ -83,8 +107,8 @@ alone leaves the scheduler inactive.
   occurrence is still due. HTTP 404 or 410 removes a stale device. A daily
   cleanup removes expired devices and old receipts.
 - An accepted request means the push service received it. A device may be
-  offline, suppress the alert, or receive it later. The provider may queue it
-  for up to one hour. A process crash after sending but before recording
+  offline, suppress the alert, or receive it later. The provider may queue
+  individual reminders for up to one hour. A process crash after sending but before recording
   success can cause a retry. A stable notification tag helps combine repeats.
 - The app requests the current Today count during a visible push, so a
   delayed reminder does not carry an obsolete badge. The protected
@@ -99,7 +123,7 @@ alone leaves the scheduler inactive.
   Locking or turning off push removes the periodic registration. On iPhone,
   [WebKit requires a visible notification for every push](https://webkit.org/blog/14112/badging-for-home-screen-web-apps/).
   The server never sends a push just to change a badge.
-- The encrypted payload carries up to 240 characters of the title, a task
+- An encrypted task reminder carries up to 240 characters of the title, a task
   ID, a standard heading and a delivery tag. Receipts omit the title.
   Preserve the confidentiality of endpoints, keys and the Django cache.
   The service worker displays a visible notification for every push and

@@ -1,6 +1,7 @@
 import {icon} from "./ui.js";
 import {onReturn} from "./refresh.js";
 import {setTabAlerts, tabAlertsEnabled} from "./reminder-alerts.js";
+import {bindSummaries, summaryForm} from "./daily-summaries.js";
 
 function applicationKey(encoded) {
     const binary = atob(encoded.replaceAll("-", "+").replaceAll("_", "/"));
@@ -120,8 +121,8 @@ const messages = {
     denied: ["Notifications blocked", "Allow notifications in your browser or device settings, then come back here."],
     unconfigured: ["Push isn’t set up yet", "For now, keep My Todoist open to receive reminders."],
     outdated: ["Registration needs an update", "Remove this registration, then enable notifications again on this device."],
-    off: ["Off on this device", "Get reminders even when My Todoist is closed. Turn this on separately on each device."],
-    on: ["On for this device", "Reminders can reach this device even when My Todoist is closed."],
+    off: ["Off on this device", "Enable notifications here to receive reminders and daily summaries."],
+    on: ["On for this device", "Reminders and daily summaries can arrive even when My Todoist is closed."],
     error: ["Couldn’t check notifications", "Check your connection and try again."],
     locked: ["Unlock Antibes", "Unlock Antibes and reload My Todoist to manage notifications."],
 };
@@ -134,25 +135,27 @@ export function setupPush(api, config) {
             <h2>${icon("bell", 20)} Notifications</h2>
             <button type="button" class="tool" aria-label="Close notifications">${icon("close")}</button>
         </div>
-        <div role="status">
+        <div class="push-status" role="status">
             <strong></strong>
             <p class="push-detail"></p>
             <p class="push-result"></p>
         </div>
-        <div id="badge-preview">
-            <span class="badge-icon" aria-hidden="true"><span class="badge-count" hidden></span></span>
-            <div><b>App icon preview</b><p class="badge-detail"></p></div>
-        </div>
-        <p class="push-privacy">Only reminders you set and test alerts you request appear as notifications.
-            Task titles may appear on your Lock Screen.</p>
         <div class="push-actions">
             <button type="button" class="secondary" data-push="disable">Turn off</button>
             <button type="button" class="primary" data-push="enable">Enable notifications</button>
             <button type="button" class="primary" data-push="test">Send test notification</button>
             <button type="button" class="primary" data-push="check">Try again</button>
             <button type="button" class="secondary" data-push="tab"></button>
+        </div>
+        <p class="push-privacy">Individual reminders can show task titles on your Lock Screen.</p>
+        ${config.push?.summaries ? summaryForm() : ""}
+        <div id="badge-preview">
+            <span class="badge-icon" aria-hidden="true"><span class="badge-count" hidden></span></span>
+            <div><b>App icon preview</b><p class="badge-detail"></p></div>
         </div>`;
     const get = selector => dialog.querySelector(selector);
+    const loadSummaries = config.push?.summaries &&
+        bindSummaries(get("#daily-summaries"), config.push.summaries, api.elements.csrfmiddlewaretoken.value);
     const button = action => get('[data-push="' + action + '"]');
     let state, busy = false;
 
@@ -208,7 +211,10 @@ export function setupPush(api, config) {
 
     function openSettings() {
         document.querySelector("#menu")?.hidePopover();
-        if (!dialog.open) dialog.showModal();
+        if (!dialog.open) {
+            dialog.showModal();
+            loadSummaries?.();
+        }
         run("check");
     }
 

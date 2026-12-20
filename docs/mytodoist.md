@@ -123,8 +123,8 @@ save succeeds. The installed app checks for changes on other devices every
 check every 30 seconds. A sleeping browser can delay a check. Returning to
 the app refreshes the count.
 
-With the app closed, iPhone updates the count when a reminder or test
-notification arrives, or when you reopen the app. An installed Chrome app
+With the app closed, iPhone updates the count when a daily summary, reminder
+or test notification arrives, or when you reopen the app. An installed Chrome app
 with notifications enabled can also refresh quietly when Chrome allows
 background sync. The browser chooses the timing. Midnight, task completions
 and changes to the count never generate extra alerts.
@@ -147,9 +147,10 @@ on each device where you want reminders.
    notification**. To check scheduling, save a sample task with `!2m`, close
    the app and wait for the alert. Tap it to open that task.
 
-You receive alerts for the reminders you set and any tests you request.
-A due date alone does not schedule an alert. Tap a reminder to open the
-task. Task titles may appear on the Lock Screen. **Turn off** stops alerts for this
+You receive enabled daily summaries, the reminders you set and any tests
+you request. A due date alone does not schedule an individual alert. Tap a
+reminder to open the task. Task titles may appear on the Lock Screen.
+**Turn off** stops alerts for this
 installation. **Lock this browser** also removes its server registration. An
 alert already sent can still arrive. Check device notification settings and
 Focus if a test is accepted but you don't see it.
@@ -160,6 +161,25 @@ and when you return, even if push is off. Dismiss a card to clear that
 occurrence. Closing a system notification leaves the card available. Missed
 repeating reminders show the most recent occurrence when you return.
 Opening tasks and saving edits require a connection.
+
+### Daily summaries
+
+Open **Notifications → Daily summaries** to change the morning, midday and
+evening times or turn any of them off. Choose **Save schedule** to apply the
+changes to every device with My Todoist notifications enabled. To silence
+summaries everywhere and keep your individual reminders, turn off all three
+switches and save.
+
+The three defaults are **7 AM, noon and 5 PM Houston time**, every day
+including weekends. They stay on Houston time while you travel. A summary
+uses the same count as the badge, including tasks due later today. It skips
+zero and never includes task titles. For example, you might receive
+**My Todoist** with the message “12 tasks due today or overdue”. Tap the
+summary to open **Today**.
+
+Choose different times for enabled summaries. If a summary has already run
+today, including a skipped zero count, changing its time takes effect the
+following day. Reopen Notifications to see changes saved on another device.
 
 ## Scheduling and repeats
 
@@ -211,6 +231,10 @@ Migration `0006_label_filter_icons` adds an icon field to labels and saved
 filters. SQLite rebuilds both tables, copying existing rows with their
 original symbols. The migration keeps task links and filter conditions.
 Preview data stays local.
+
+Migration `0007_daily_summaries` creates the shared schedule and inserts
+three enabled times. Follow the [Web Push instructions](web_push.md#daily-summaries)
+for the separate reminder process.
 
 From the worktree root, run the local tests with
 

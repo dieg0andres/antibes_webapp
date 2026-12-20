@@ -16,6 +16,7 @@ def push_config():
     return {
         "worker": reverse("mytodoist_worker"), "scope": reverse("mytodoist"),
         "url": reverse("mytodoist_push"), "publicKey": public_key("mytodoist"),
+        "summaries": reverse("mytodoist_summaries"),
     }
 
 
