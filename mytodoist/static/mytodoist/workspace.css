@@ -300,7 +300,7 @@ button.ring:is(:hover, :focus-visible) svg, .complete .ring svg { opacity: 1; }
 .app-version { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 10px; min-width: min(224px, 78vw); }
 .app-version div, .app-version p { padding: 0 10px; }
 .app-version div { font-size: 12px; color: var(--muted); }
-.app-version code { font: 12px ui-monospace, monospace; }
+.app-version [data-deployed] { margin-top: 2px; color: var(--ink); font-size: 14px; font-weight: 500; }
 .app-version p { margin: 4px 0; font-size: 14px; font-weight: 550; }
 .app-version[data-state="current"] p { color: var(--green); }
 .app-version[data-state="current"] p::before { content: "✓ "; }

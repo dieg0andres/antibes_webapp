@@ -1,15 +1,19 @@
 import json
 import re
-from datetime import date, time
+from datetime import date, datetime, time
+from io import StringIO
 from pathlib import Path
 from shutil import copytree
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from django.contrib.auth.hashers import make_password
+from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
+from .deployment import deployment_label
 from .models import Label, Project, SavedFilter, Task
 from .views import APP_SHELL, ASSET_ROOT, _workspace_assets
 
@@ -104,7 +108,7 @@ class WorkspaceTests(TestCase):
             with self.assertNumQueries(0):
                 response = self.client.get(self.url, {"check": "version"}, HTTP_ACCEPT="application/json")
             self.assertIn("no-store", response["Cache-Control"])
-            self.assertEqual(set(response.json()), {"version"})
+            self.assertEqual(set(response.json()), {"version", "deployed"})
             return response.json()["version"]
 
         version = check_version()
@@ -113,7 +117,8 @@ class WorkspaceTests(TestCase):
         for path in (self.url, reverse("mytodoist_dashboard")):
             page = self.client.get(path)
             self.assertContains(page, f'data-version="{version}"')
-            self.assertContains(page, f'Version <code>{version}</code>')
+            self.assertContains(page, "Last deployed · Houston time")
+            self.assertNotContains(page, f'<code>{version}</code>')
             self.assertContains(page, "Check for updates")
             self.assertContains(page, 'id="app-update"')
             self.assertContains(page, "Update now")
@@ -125,6 +130,40 @@ class WorkspaceTests(TestCase):
                 before = check_version()
                 extra.write_text("second")
                 self.assertNotEqual(check_version(), before)
+
+    def test_verified_deployment_in_houston_time_does_not_change_the_app_version(self):
+        version = _workspace_assets()["version"]
+        with TemporaryDirectory() as directory, timezone.override("Asia/Tokyo"), patch(
+            "mytodoist.deployment.RECORD", Path(directory) / "deployment.json"
+        ):
+            self.assertContains(self.client.get(self.url), "Not recorded")
+            for instant, label in (
+                ("2026-12-20T09:30:11Z", "Dec 20, 2026 · 3:30 AM CST"),
+                ("2026-07-02T01:35:00Z", "Jul 1, 2026 · 8:35 PM CDT"),
+                ("2026-11-01T06:30:00Z", "Nov 1, 2026 · 1:30 AM CDT"),
+                ("2026-11-01T07:30:00Z", "Nov 1, 2026 · 1:30 AM CST"),
+            ):
+                with self.subTest(instant=instant):
+                    output = StringIO()
+                    with patch("mytodoist.deployment.timezone.now", return_value=datetime.fromisoformat(instant)):
+                        call_command("record_mytodoist_deployment", stdout=output)
+                    self.assertIn(label, output.getvalue())
+                    self.assertIsNone(deployment_label("other-version"))
+                    for path in (self.url, reverse("mytodoist_dashboard")):
+                        page = self.client.get(path)
+                        self.assertContains(page, f'<div data-deployed>{label}</div>')
+                        self.assertContains(page, f'data-version="{version}"')
+                    with self.assertNumQueries(0):
+                        check = self.client.get(self.url, {"check": "version"}, HTTP_ACCEPT="application/json")
+                    self.assertEqual(check.json(), {"version": version, "deployed": label})
+
+    def test_invalid_deployment_record_never_substitutes_the_current_time(self):
+        with TemporaryDirectory() as directory:
+            record = Path(directory) / "deployment.json"
+            with patch("mytodoist.deployment.RECORD", record):
+                for invalid in ("{", "[]", "{}", '{"version":"abc","deployed_at":"2026-01-01T12:00"}'):
+                    record.write_text(invalid)
+                    self.assertIsNone(deployment_label("abc"))
 
     def test_changing_a_picker_module_or_style_updates_the_asset_urls(self):
         def version():
@@ -141,7 +180,7 @@ class WorkspaceTests(TestCase):
                     asset.write_bytes(asset.read_bytes() + b"/* updated */")
                     self.assertNotEqual(version(), before, name)
                     check = self.client.get(self.url, {"check": "version"}, HTTP_ACCEPT="application/json")
-                    self.assertEqual(check.json(), {"version": version()})
+                    self.assertEqual(check.json(), {"version": version(), "deployed": None})
 
     def test_release_urls_change_when_nginx_receives_the_new_label_styles(self):
         with TemporaryDirectory() as directory:
