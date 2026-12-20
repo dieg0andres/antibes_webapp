@@ -8,8 +8,8 @@
   {% include "main/directory_head.html" %}
   <script src="{% static 'myfinance/appearance.js' %}?v=2"></script>
   <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=3">
-  <link rel="stylesheet" href="{% static 'main/css/directory.css' %}?v=3">
-  <script defer src="{% static 'main/js/directory.js' %}?v=2"></script>
+  <link rel="stylesheet" href="{% static 'main/css/directory.css' %}?v=4">
+  <script type="module" src="{% static 'main/js/directory.js' %}?v=3"></script>
 </head>
 <body>
   {% include "main/directory_icons.html" %}
@@ -39,12 +39,35 @@
   <main class="wrap">
     <div class="heading">
       <h1>App directory</h1>
+      <label class="path-toggle" hidden>
+        Show paths
+        <input id="show-paths" type="checkbox" role="switch" checked autocomplete="off">
+      </label>
       <label class="search" hidden>
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
         <input type="search" aria-label="Search pages and endpoints" placeholder="Search by name or path" aria-keyshortcuts="/" autocomplete="off">
         <kbd aria-hidden="true">/</kbd>
       </label>
     </div>
+    <nav class="favorites glass" aria-labelledby="favorites-heading" hidden>
+      <h2 id="favorites-heading">
+        <svg class="icon" aria-hidden="true"><use href="#star"/></svg>Favorites
+      </h2>
+      <div class="favorite-links"></div>
+    </nav>
+    <template id="pin-button">
+      <button type="button" class="pin">
+        <svg class="icon" aria-hidden="true"><use href="#star"/></svg>
+      </button>
+    </template>
+    <template id="favorite">
+      <div class="favorite">
+        <a></a>
+        <button type="button">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        </button>
+      </div>
+    </template>
     <nav class="pages" aria-label="App pages">
       {% for section, links in pages.items %}
         {% if links %}
@@ -54,21 +77,23 @@
               <svg class="art" aria-hidden="true"><use href="#art-{{ section|slugify }}"/></svg>
             </h2>
             {% for link in links %}
-              <a class="page" href="{{ link.url }}" data-name="{{ link.name }}">
-                <svg class="icon" aria-hidden="true"><use href="#page-{{ link.name }}"/></svg>
-                <span>{{ link.title }}</span>
-                <code>{{ link.path }}</code>
-                <svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg>
-              </a>
+              <div class="page-row" data-name="{{ link.name }}">
+                <a class="page" href="{{ link.url }}">
+                  <svg class="icon" aria-hidden="true"><use href="#page-{{ link.name }}"/></svg>
+                  <span>{{ link.title }}</span>
+                  <code>{{ link.path }}</code>
+                </a>
+              </div>
               {% if link.name == 'bridge_enhanced' %}
                 <div class="screens">
                   {% for fragment, title in screens.items %}
-                    <a class="page" href="{{ link.url }}#{{ fragment }}" data-name="{{ fragment }}">
-                      <svg class="icon" aria-hidden="true"><use href="#screen-{{ fragment }}"/></svg>
-                      <span>{{ title }}</span>
-                      <code>{{ link.path }}#{{ fragment }}</code>
-                      <svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg>
-                    </a>
+                    <div class="page-row" data-name="{{ fragment }}">
+                      <a class="page" href="{{ link.url }}#{{ fragment }}">
+                        <svg class="icon" aria-hidden="true"><use href="#screen-{{ fragment }}"/></svg>
+                        <span>{{ title }}</span>
+                        <code>{{ link.path }}#{{ fragment }}</code>
+                      </a>
+                    </div>
                   {% endfor %}
                 </div>
               {% endif %}

@@ -54,6 +54,18 @@ class DirectoryTests(SimpleTestCase):
         for fragment in page.context["screens"]:
             self.assertContains(page, f'id="screen-{fragment}"')
 
+    def test_only_app_pages_and_bridge_screens_can_be_pinned(self):
+        page = self.client.get("/")
+        self.assertContains(page, 'id="show-paths" type="checkbox" role="switch" checked', count=1)
+        self.assertContains(page, 'id="favorites-heading"', count=1)
+        self.assertContains(page, 'id="pin-button"', count=1)
+        names = [link["name"] for links in page.context["pages"].values() for link in links]
+        names.extend(page.context["screens"])
+        self.assertEqual(len(set(names)), len(names))
+        self.assertContains(page, 'class="page-row"', count=len(names))
+        for name in names:
+            self.assertContains(page, f'class="page-row" data-name="{name}"', count=1)
+
     def test_directory_and_its_unlock_screen_share_classic_sail(self):
         directory = self.client.get("/")
         with self.settings(PRIVATE_PASSWORD_HASH="configured"):

@@ -16,10 +16,17 @@ Under **Finance**, open **MyFinance Dashboard** or go straight to
 **Apps & games**, choose **My Todoist** to manage tasks or **My Todoist
 Dashboard** for the ten-day view.
 
+Select the star beside a page or Bridge shortcut to pin it to **Favorites**.
+On a computer, hover over a Bridge shortcut or focus it with Tab to see its
+star. Select the star again or use **×** in Favorites to unpin it.
+Turn off **Show paths** for a compact view. This browser remembers your pins
+and path setting. The palette button changes the directory's theme and accent.
+
 Press **/** to search by name or path and **Escape** to clear the search.
-Data endpoints, remote actions and files appear below the app shortcuts.
-You can copy paths that require a POST or a record ID. Use the app to
-perform the action or select the record.
+Search and copy still work with paths hidden. The **Technical reference**
+sections open automatically for matching results. You can copy paths that
+require a POST or a record ID. Use the app to perform the action or select
+the record.
 
 ## Django administration
 
