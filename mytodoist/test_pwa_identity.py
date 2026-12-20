@@ -16,7 +16,7 @@ class ManifestTests(SimpleTestCase):
         for key in ("id", "scope", "start_url"):
             self.assertEqual(data[key], "/mytodoist/")
         self.assertEqual(data["display"], "standalone")
-        self.assertEqual((data["name"], data["short_name"]), ("MyTodoist", "MyTodo"))
+        self.assertEqual((data["name"], data["short_name"]), ("My Todoist", "My Todoist"))
         self.assertEqual(self.client.post(path).status_code, 405)
 
     def test_worker_is_public_and_can_only_control_tasks(self):
@@ -59,7 +59,7 @@ class InstallPageTests(TestCase):
                 for response in (page, locked):
                     self.assertContains(response, 'rel="manifest" href="/mytodoist/manifest.webmanifest"', count=1)
                     self.assertContains(response, 'href="/static/mytodoist/icons/apple-touch-icon.png"')
-                    self.assertContains(response, 'name="apple-mobile-web-app-title" content="MyTodo"')
+                    self.assertContains(response, 'name="apple-mobile-web-app-title" content="My Todoist"')
                     self.assertIn("no-store", response["Cache-Control"])
 
     @override_settings(PRIVATE_PASSWORD_HASH="configured")

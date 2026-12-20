@@ -1,4 +1,4 @@
-import {esc, icon, symbol, themeToggle, titleCase, tool} from "./ui.js";
+import {appearancePicker, esc, icon, symbol, titleCase, tool} from "./ui.js";
 import {dashboardMarkup} from "./dashboard.js";
 import {reminderSummary} from "./reminders.js";
 import {formatDay, inView, matches, monday, offset, relative, searchTasks, sortTasks} from "./tasks.js";
@@ -104,7 +104,7 @@ export function toolbarMarkup(view, display) {
     const amount = displayCount(display);
     return `<button class="tool open-sidebar" aria-label="Open sidebar" data-action="sidebar">${icon("sidebar", 20)}</button>
         <span class="spacer"></span>
-        ${themeToggle()}
+        ${appearancePicker()}
         ${hasTasks(view) ? `<button class="display" data-action="display" aria-label="Display options">
             ${icon("list", 19)}Display${amount ? ": " + amount : ""}</button>` : ""}
         ${view.id ? rowMenu(view) : ""}`;

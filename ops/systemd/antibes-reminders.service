@@ -1,5 +1,5 @@
 [Unit]
-Description=MyTodoist Web Push reminder scheduler
+Description=My Todoist Web Push reminder scheduler
 Wants=network-online.target
 After=network-online.target
 RequiresMountsFor=/mnt/data/sqlite /home/diegogalindo/my_stuff/01_Projects/antibes_webapp

@@ -51,7 +51,7 @@ class DeliveryTests(TestCase):
         self.assertEqual(self.tick(), {})
         self.assertEqual({c.args[0] for c in self.send.call_args_list}, {self.device, mac})
         self.assertEqual(self.send.call_args.args[1], {
-            "title": "MyTodoist reminder", "body": self.task.title, "taskId": self.task.pk,
+            "title": "My Todoist reminder", "body": self.task.title, "taskId": self.task.pk,
             "tag": f"mytodoist-{self.alert.pk}:2027-01-01T14:00:00+00:00",
         })
         # Acceptance by the service must not acknowledge the in-app card.

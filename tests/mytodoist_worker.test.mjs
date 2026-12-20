@@ -6,15 +6,16 @@ import {runInNewContext} from "node:vm";
 const script = readFileSync(new URL("../mytodoist/service-worker.js", import.meta.url), "utf8");
 const scope = "https://example.org/mytodoist/";
 
-function worker(t, windows = []) {
+function worker(t, windows = [], {navigator, fetch} = {}) {
     const handlers = {};
     const self = {
+        navigator,
         addEventListener: (name, callback) => { handlers[name] = callback; },
         skipWaiting: t.mock.fn(),
         registration: {scope, showNotification: t.mock.fn()},
         clients: {claim: t.mock.fn(), matchAll: async () => windows, openWindow: t.mock.fn()},
     };
-    runInNewContext(script, {self, URL});
+    runInNewContext(script, {self, URL, fetch, AbortSignal});
     function fire(name, event = {}) {
         let promise;
         handlers[name]({...event, waitUntil(value) { promise = value; }});
@@ -28,13 +29,39 @@ function worker(t, windows = []) {
     return {self, handlers, fire, click};
 }
 
-test("MyTodoist takes control without intercepting private data requests", async t => {
+test("My Todoist takes control without intercepting private data requests", async t => {
     const {self, handlers, fire} = worker(t);
     await fire("install");
     await fire("activate");
     assert.equal(self.skipWaiting.mock.callCount(), 1);
     assert.equal(self.clients.claim.mock.callCount(), 1);
     assert.equal(handlers.fetch, undefined);
+});
+
+test("A background push gets the current private badge independently of the alert", async t => {
+    const navigator = {setAppBadge: t.mock.fn(async () => {}), clearAppBadge: t.mock.fn(async () => {})};
+    let answer = () => Response.json({badge: 5});
+    const fetch = t.mock.fn(async () => answer());
+    const {self, fire} = worker(t, [], {navigator, fetch});
+    await fire("push");
+    const [url, options] = fetch.mock.calls[0].arguments;
+    assert.equal(url.href, scope + "?badge=remaining");
+    assert.equal(options.cache, "no-store");
+    assert.equal(options.credentials, "same-origin");
+    assert.equal(options.headers.Accept, "application/json");
+    assert.equal(navigator.setAppBadge.mock.calls[0].arguments[0], 5);
+    answer = () => Response.json({badge: 0});
+    await fire("push");
+    answer = () => new Response("", {status: 403});
+    await fire("push");
+    await fire("message", {data: {type: "clear-badge"}});
+    assert.equal(navigator.clearAppBadge.mock.callCount(), 3);
+    answer = () => Response.json({badge: -1});
+    await fire("push");
+    answer = () => { throw new Error("offline"); };
+    await fire("push");
+    assert.equal(navigator.setAppBadge.mock.callCount(), 1);
+    assert.equal(self.registration.showNotification.mock.callCount(), 5);
 });
 
 test("Every push shows a visible alert, even with a missing or malformed payload", async t => {
@@ -51,7 +78,7 @@ test("Every push shows a visible alert, even with a missing or malformed payload
     assert.equal(params.tag, message.tag);
     assert.equal(params.data.taskId, 9);
     assert.equal(calls[1].arguments[1].data.taskId, null);
-    assert.equal(calls[2].arguments[0], "MyTodoist reminder");
+    assert.equal(calls[2].arguments[0], "My Todoist reminder");
 });
 
 test("Closed-app clicks open just the task, never an external URL or a different app", async t => {

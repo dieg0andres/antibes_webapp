@@ -72,6 +72,7 @@ async function preview(t, options = {}) {
     t.mock.method(globalThis, "fetch", async (url, params) => {
         const body = JSON.parse(params.body);
         requests.push({url, params, body});
+        if (options.staging) return Response.json({code: "unsupported_service"}, {status: 400});
         if (server.error) return new Response("", {status: server.error});
         if (body.action === "subscribe") server.subscribed = true;
         if (body.action === "unsubscribe") server.subscribed = false;
@@ -177,6 +178,15 @@ test("Unsupported clients keep the in-app fallback and cannot enable Web Push", 
     assert.equal(actions.tab.hidden, false);
     assert.equal(manager.subscribe.mock.callCount(), 0);
     assert.equal(Notification.requestPermission.mock.callCount(), 0);
+});
+
+test("An embedded browser using a staging provider gets a real alternative to retrying", async t => {
+    const {elements, actions, manager} = await preview(t, {existing:true, permission:"granted", staging:true});
+    assert.match(elements[".push-detail"].textContent, /Safari or Chrome/);
+    assert.equal(actions.enable.hidden, true);
+    assert.equal(actions.check.hidden, true);
+    assert.equal(actions.tab.hidden, false);
+    assert.equal(manager.subscribe.mock.callCount(), 0);
 });
 
 test("Another application’s worker and subscription cannot be used", async t => {

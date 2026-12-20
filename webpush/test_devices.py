@@ -100,6 +100,15 @@ class PushTests(TestCase):
         self.assertEqual(send_push(Subscription(endpoint="https://localhost/test"), {}), 400)
         self.post.assert_not_called()
 
+    def test_embedded_browser_staging_endpoints_explain_the_unsupported_provider(self):
+        self.unlock()
+        for url in ("https://jmt17.google.com/fcm/send/example", "https://fcm.googleapis.com/preprod/wp/example"):
+            result = self.action("status", url)
+            self.assertEqual(result.status_code, 400)
+            self.assertEqual(result.json()["code"], "unsupported_service")
+        self.assertFalse(Subscription.objects.exists())
+        self.post.assert_not_called()
+
     def test_enrollment_status_recovery_and_opt_out_keep_devices_separate(self):
         self.unlock()
         result = self.action("subscribe")
@@ -161,7 +170,7 @@ class PushTests(TestCase):
         message = http_ece.decrypt(options["data"], private_key=self.recipient, auth_secret=self.auth,
                                    version="aes128gcm")
         self.assertEqual(json.loads(message), {
-            "title": "MyTodoist reminder", "taskId": task.pk, "body": task.title,
+            "title": "My Todoist reminder", "taskId": task.pk, "body": task.title,
             "tag": f"mytodoist-{reminder.pk}:{reminder.at.isoformat()}",
         })
         auth = options["headers"]["Authorization"]

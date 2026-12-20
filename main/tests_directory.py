@@ -45,13 +45,13 @@ class DirectoryTests(SimpleTestCase):
         self.assertEqual(url, "/mytodoist/dashboard/")
         directory = self.client.get("/")
         self.assertContains(directory, f'href="{url}"')
-        self.assertContains(directory, "<span>mytodoist</span>")
+        self.assertContains(directory, "<span>My Todoist</span>")
         self.assertNotContains(directory, "/todoist/")
 
         with patch("main.views.build_dashboard", return_value={}):
             dashboard = self.client.get(url)
             self.assertEqual(self.client.get("/todoist/").status_code, 404)
-        self.assertContains(dashboard, "<h1>mytodoist Dashboard</h1>")
+        self.assertContains(dashboard, "<h1>My Todoist Dashboard</h1>")
         self.assertContains(dashboard, f'data-action-url="{url}"')
         self.assertNotContains(dashboard, "/todoist/")
 

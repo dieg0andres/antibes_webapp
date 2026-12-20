@@ -1,4 +1,4 @@
-"""Public install metadata shared by the MyTodoist workspace and its unlock screen."""
+"""Public install metadata shared by the My Todoist workspace and its unlock screen."""
 
 from pathlib import Path
 
@@ -23,7 +23,7 @@ def push_config():
 @private_view
 def push(request):
     return manage_device(request, "mytodoist", MAX_AGE, {
-        "title": "MyTodoist", "body": "Reminders are ready on this device.", "tag": "mytodoist-test",
+        "title": "My Todoist", "body": "Reminders are ready on this device.", "tag": "mytodoist-test",
     })
 
 
@@ -40,8 +40,8 @@ def manifest(request):
     home = reverse("mytodoist")
     return JsonResponse({
         "id": home,
-        "name": "MyTodoist",
-        "short_name": "MyTodo",
+        "name": "My Todoist",
+        "short_name": "My Todoist",
         "description": "Tasks and reminders on Antibes Lane",
         "start_url": home,
         "scope": home,

@@ -15,7 +15,7 @@ GioTube, Tag 2.0 and media keep their existing access.
 Sign in at `/admin/` with an active Django staff account. Locking the
 directory and signing out of Django admin are separate actions.
 
-- **MyTodoist** uses Django's model permissions for tasks, projects, labels
+- **My Todoist** uses Django's model permissions for tasks, projects, labels
   and saved filters. Edits affect the same records as the personal workspace.
   Delete one record at a time after reviewing the confirmation.
 - **Fleet** lets staff with view access inspect machines and their samples.
@@ -64,7 +64,7 @@ once every worker has restarted. With an empty or absent hash the protected
 routes on the public host return HTTP 503. No new database tables or migrations are needed
 for password protection.
 
-If [MyTodoist Web Push](web_push.md) is installed, restart
+If [My Todoist Web Push](web_push.md) is installed, restart
 `antibes-reminders.service` along with the web service after changing the
 password hash or Django secret. Both processes must read the new settings
 for prior notification registrations to stop working. Enable notifications

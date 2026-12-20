@@ -7,12 +7,8 @@
   <meta name="robots" content="noindex,nofollow">
   {% block base %}{% endblock %}
   {% include "mytodoist/pwa_head.html" %}
-  <title>{% block title %}Today{% endblock %} · mytodoist</title>
-  <script>
-    try {
-      if (localStorage.getItem("mytodoist.theme") === "dark") document.documentElement.dataset.theme = "dark";
-    } catch {}
-  </script>
+  <title>{% block title %}Today{% endblock %} · My Todoist</title>
+  <script src="{% static 'mytodoist/appearance.js' %}?v={{ version }}"></script>
   <link rel="stylesheet" href="{% static 'mytodoist/workspace.css' %}?v={{ version }}">
   <link rel="stylesheet" href="{% static 'mytodoist/dashboard.css' %}?v={{ version }}">
   <link rel="stylesheet" href="{% static 'mytodoist/phone.css' %}?v={{ version }}" media="(max-width: 600px)">
@@ -33,7 +29,7 @@
   <div id="menu" popover="auto"></div>
   <dialog id="editor" aria-labelledby="editor-title"></dialog>
   <dialog id="push-settings" aria-label="Notifications"></dialog>
-  <dialog id="search" aria-label="Search mytodoist"></dialog>
+  <dialog id="search" aria-label="Search My Todoist"></dialog>
   <dialog id="copy-link" aria-label="Copy link">
     <label>Copy link<input type="text" readonly></label>
     <form method="dialog"><button class="secondary">Done</button></form>

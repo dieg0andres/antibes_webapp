@@ -1,6 +1,6 @@
-# MyTodoist Web Push
+# My Todoist Web Push
 
-The [device instructions](mytodoist.md#notifications-when-mytodoist-is-closed)
+The [device instructions](mytodoist.md#notifications-when-my-todoist-is-closed)
 cover installation and testing. The app and the background sender use the
 same Django settings and database. Gunicorn only handles web requests.
 The separate sender can run with every browser window closed.
@@ -61,7 +61,7 @@ alone leaves the scheduler inactive.
    that change sender code, credentials, settings or reminder rules. A web
    service restart alone leaves the sender running its previous code.
 7. From each opted-in device, confirm a test notification and a scheduled
-   reminder with MyTodoist closed. The test button bypasses the scheduler.
+   reminder with My Todoist closed. The test button bypasses the scheduler.
    Check the task opens when tapped and that a second polling cycle does
    not produce a duplicate. To pause scheduled delivery, stop the reminder
    service. In-app reminders and explicit test messages remain available.
@@ -86,6 +86,10 @@ alone leaves the scheduler inactive.
   offline, suppress the alert, or receive it later. The provider may queue it
   for up to one hour. A process crash after sending but before recording
   success can cause a retry. A stable notification tag helps combine repeats.
+- The app requests the current Today count during a visible push, so a
+  delayed reminder does not carry an obsolete badge. The protected
+  `?badge=remaining` request returns only a count. Loss of network access
+  leaves the last count in place. Locking the app clears it.
 - The encrypted payload carries up to 240 characters of the title, a task
   ID, a standard heading and a delivery tag. Receipts omit the title.
   Preserve the confidentiality of endpoints, keys and the Django cache.
@@ -95,7 +99,7 @@ alone leaves the scheduler inactive.
 ## Adding another app later
 
 Keep each app's manifest ID, start URL, icon set, service worker scope,
-VAPID key and subscriptions distinct. MyTodoist owns only `/mytodoist/`.
+VAPID key and subscriptions distinct. My Todoist owns only `/mytodoist/`.
 Another private app can register its own identifier in `WEBPUSH_APPS`, call
 `webpush.devices.manage_device` behind its access checks, and use
 `webpush.dispatcher.dispatch` with its own event source and sender.

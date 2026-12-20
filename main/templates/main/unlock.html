@@ -43,6 +43,17 @@
     </form>
   </main>
   <script>
+    {% if page == "mytodoist" or page == "mytodoist_dashboard" %}
+    navigator.clearAppBadge?.().catch(() => {});
+    {% elif page == "index" %}
+    // Locking Antibes from the directory also locks the task app in this browser.
+    if (navigator.serviceWorker) {
+      const scope = new URL("{% url 'mytodoist' %}", location.href).href;
+      navigator.serviceWorker.getRegistration(scope).then(registration => {
+        if (registration?.scope === scope) registration.active?.postMessage({type: "clear-badge"});
+      }).catch(() => {});
+    }
+    {% endif %}
     {% if page == "mytodoist" %}
     navigator.serviceWorker?.addEventListener("message", event => {
       const id = event.data?.taskId;

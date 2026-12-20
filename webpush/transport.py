@@ -18,6 +18,10 @@ from py_vapid import Vapid, VapidException
 from .configuration import encode_public_key, signing_key
 
 
+class UnsupportedPushService(ValueError):
+    """The browser uses a provider outside the supported production services."""
+
+
 def validate_endpoint(endpoint):
     # Only allow known browser push services. Check again at send time because
     # these URLs are supplied by clients and used for outbound server requests.
@@ -32,7 +36,7 @@ def validate_endpoint(endpoint):
         return
     if url.netloc == "updates.push.services.mozilla.com" and url.path.startswith("/wpush/"):
         return
-    raise ValueError
+    raise UnsupportedPushService
 
 
 def _decode(value, length):

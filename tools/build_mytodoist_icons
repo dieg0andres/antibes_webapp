@@ -1,0 +1,13 @@
+#!/bin/bash
+# Export the selected Midnight M artwork for the manifest and iOS on the Mac.
+set -euo pipefail
+cd "$(dirname "$0")/../mytodoist"
+source_png=artwork/midnight-m.png
+icons=static/mytodoist/icons
+mkdir -p "$icons"
+sips -Z 180 "$source_png" --out "$icons/apple-touch-icon.png"
+sips -Z 192 "$source_png" --out "$icons/icon-192.png"
+sips -Z 512 "$source_png" --out "$icons/icon-512.png"
+# Leave extra room for launchers that crop to a circle.
+sips -Z 424 "$source_png" --out "$icons/maskable-512.png"
+sips --padToHeightWidth 512 512 --padColor 020419 "$icons/maskable-512.png"

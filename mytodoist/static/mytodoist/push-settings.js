@@ -23,6 +23,9 @@ function pushClient(push, token) {
             body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
         });
         if (response.status === 403) throw new Error("locked");
+        if (response.status === 400 && (await response.json()).code === "unsupported_service") {
+            throw new Error("provider");
+        }
         if (action === "test" && [409, 410].includes(response.status)) return false;
         if (!response.ok) throw new Error();
         const result = await response.json();
@@ -85,17 +88,19 @@ function isIOS() {
 }
 
 const messages = {
-    install: ["Add MyTodoist to your Home Screen",
-        "In Safari, tap Share → Add to Home Screen. Choose Open as Web App if shown, then tap Add. Open MyTodoist from its icon and enable notifications there."],
-    insecure: ["Secure connection required", "Use the HTTPS version of MyTodoist to enable notifications."],
-    unsupported: ["Push unavailable", "Open MyTodoist in a browser that supports Web Push. On iPhone, use an up-to-date version of iOS."],
+    install: ["Add My Todoist to your Home Screen",
+        "In Safari, tap Share → Add to Home Screen. Choose Open as Web App if shown, then tap Add. Open My Todoist from its icon and enable notifications there."],
+    insecure: ["Secure connection required", "Use the HTTPS version of My Todoist to enable notifications."],
+    unsupported: ["Push unavailable", "Open My Todoist in a browser that supports Web Push. On iPhone, use an up-to-date version of iOS."],
+    provider: ["Use Safari or Chrome for reminders",
+        "This browser’s push service isn’t supported. Open My Todoist in Safari or Chrome on your Mac to get reminders while the app is closed."],
     denied: ["Notifications blocked", "Allow notifications in your browser or device settings, then come back here."],
-    unconfigured: ["Push isn’t set up yet", "For now, keep MyTodoist open to receive reminders."],
+    unconfigured: ["Push isn’t set up yet", "For now, keep My Todoist open to receive reminders."],
     outdated: ["Registration needs an update", "Remove this registration, then enable notifications again on this device."],
-    off: ["Off on this device", "Get reminders even when MyTodoist is closed. Turn this on separately on each device."],
-    on: ["On for this device", "Reminders can reach this device even when MyTodoist is closed."],
+    off: ["Off on this device", "Get reminders even when My Todoist is closed. Turn this on separately on each device."],
+    on: ["On for this device", "Reminders can reach this device even when My Todoist is closed."],
     error: ["Couldn’t check notifications", "Check your connection and try again."],
-    locked: ["Unlock Antibes", "Unlock Antibes and reload MyTodoist to manage notifications."],
+    locked: ["Unlock Antibes", "Unlock Antibes and reload My Todoist to manage notifications."],
 };
 
 export function setupPush(api, config) {
@@ -110,6 +115,10 @@ export function setupPush(api, config) {
             <strong></strong>
             <p class="push-detail"></p>
             <p class="push-result"></p>
+        </div>
+        <div id="badge-preview">
+            <span class="badge-icon" aria-hidden="true"><span class="badge-count" hidden></span></span>
+            <div><b>App icon preview</b><p class="badge-detail"></p></div>
         </div>
         <p class="push-privacy">Task titles may appear on your Lock Screen. In-app reminders stay available on all devices.</p>
         <div class="push-actions">
@@ -136,9 +145,9 @@ export function setupPush(api, config) {
         const tab = button("tab");
         const enabled = tabAlertsEnabled();
         tab.hidden = isIOS() || !window.Notification || Notification.permission === "denied" || !(
-            ["unconfigured", "unsupported"].includes(state) || (state === "off" && enabled));
+            ["unconfigured", "unsupported", "provider"].includes(state) || (state === "off" && enabled));
         tab.textContent = enabled ? "Turn off tab alerts" : "Enable alerts while open";
-        if (!tab.hidden && enabled) get("strong").textContent = "On while MyTodoist is open";
+        if (!tab.hidden && enabled) get("strong").textContent = "On while My Todoist is open";
         for (const control of dialog.querySelectorAll("[data-push]")) control.disabled = busy;
     }
 
@@ -161,6 +170,7 @@ export function setupPush(api, config) {
             }
         } catch (error) {
             if (error.message === "locked") state = "locked";
+            else if (error.message === "provider") state = "provider";
             else if (window.Notification?.permission === "denied") state = "denied";
             else if (action === "check") state = "error";
             else result = action === "test" ? "Couldn’t send the test. Try again." :

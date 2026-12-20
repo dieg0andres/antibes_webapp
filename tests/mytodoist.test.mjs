@@ -56,7 +56,8 @@ test("The dashboard, desktop and mobile share theme and navigation controls", ()
     assert.match(sideMarkup(data, dashboard, today, new Set()), /href="dashboard\/" aria-current="page"/);
     assert.match(pageMarkup({data, today, view:view("browse")}), /href="dashboard\/"/);
     for (const toolbar of [toolbarMarkup(dashboard, {}), phoneToolbar(dashboard, {})]) {
-        assert.match(toolbar, /role="switch"[\s\S]+aria-label="Dark mode"/);
+        assert.match(toolbar, /select id="appearance" aria-label="Appearance"/);
+        assert.match(toolbar, /value="light">Light[\s\S]+value="dark">Dark[\s\S]+value="system" selected>Follow Device/);
         assert.doesNotMatch(toolbar, /data-action="display"/);
     }
     assert.doesNotMatch(dashboardMarkup({...data, projects: [{...work, name: '"><img>'}]}, today), /<img>/);

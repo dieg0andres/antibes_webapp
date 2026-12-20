@@ -1,4 +1,4 @@
-# mytodoist
+# My Todoist
 
 Open `/mytodoist/` to manage a single personal task list. The Antibes homepage
 password protects the workspace and its edits. The Mac preview uses the project's
@@ -34,8 +34,9 @@ in another tab, review the latest version before saving again. Checking
   title at the top of the page to rename it. Press **Enter** or click away to
   save, or press **Escape** to cancel. Clearing the title keeps the original name.
 - Use **…** on a project, filter or label to add it to Favorites or edit it.
-- The sun and moon switch at the top changes between light and dark mode.
-  Both pages remember the same preference in this browser.
+- Select **Light**, **Dark** or **Follow Device** in the appearance menu at
+  the top. Both pages remember your choice in this browser. Follow Device
+  tracks changes to your system theme. It is the default for new installs.
 - Press **Q** to add a task or **⌘ K** or **/** to search. Search includes
   descriptions and supports combinations such as `#work p1 @calls`.
 
@@ -109,18 +110,31 @@ A reminder before a timed task follows its date and repeat schedule. If you
 remove the task time, that saved reminder pauses until you set a time again.
 Adding a new `!30mb` to an untimed task counts 30 minutes from now.
 
-### Notifications when MyTodoist is closed
+### App icon and task count
+
+Launch **My Todoist** from the Midnight M icon to open **Today**. The icon
+badge counts unfinished tasks due today or earlier across all projects and
+Inbox. It follows Chicago dates, ignores display filters and disappears at
+zero. Open **Notifications** for a preview with your current count.
+
+Badges require device support. On iPhone, allow notifications for the Home
+Screen app and leave badges enabled. Changes in this app update the badge
+immediately. While open, the app also checks every 30 seconds for changes on
+other devices. While closed, the count refreshes on a visible push or at the
+next launch. A new day or an edit elsewhere does not send an extra alert.
+
+### Notifications when My Todoist is closed
 
 Use the HTTPS site in an up-to-date browser. Enable notifications separately
 on each device where you want reminders.
 
-1. **iPhone** — Open MyTodoist in Safari. Tap **Share → Add to Home Screen**,
-   leave **Open as Web App** enabled if shown, then tap **Add**. Launch MyTodo
+1. **iPhone** — Open My Todoist in Safari. Tap **Share → Add to Home Screen**,
+   leave **Open as Web App** enabled if shown, then tap **Add**. Launch My Todoist
    from its icon and unlock Antibes if prompted.
 2. **Mac** — In Safari on macOS Sonoma or later, choose **File → Add to Dock**
    and open the new app. You can also use a supported browser directly.
    Enroll just the one you use to avoid two copies on the same Mac.
-3. In MyTodoist, open **… → Notifications** on the phone or **Antibes menu →
+3. In My Todoist, open **… → Notifications** on the phone or **Antibes menu →
    Notifications** on the Mac. The same setting is available under
    **Reminders → Notifications on this device** when editing a task.
 4. Choose **Enable notifications**, allow the system prompt, then **Send test

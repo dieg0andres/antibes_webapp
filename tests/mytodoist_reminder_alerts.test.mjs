@@ -38,7 +38,8 @@ async function preview(t, {hidden = false, enabled = false} = {}) {
         }
         return server.read ? server.read() : response(server.due);
     });
-    const refresh = startReminderAlerts(api, tray, "America/Chicago", () => server.dismissals++);
+    const refresh = startReminderAlerts(api, tray, "America/Chicago", () => server.dismissals++,
+        count => { server.badge = count; });
     await new Promise(setImmediate);
     return {tray, server, poll, refresh, posted, notifications};
 }
@@ -70,6 +71,19 @@ test("Due cards escape task titles and persist across polls, older responses and
     await poll();
     assert.equal(tray.hidden, true);
     assert.equal(tray.children.length, 0);
+    assert.equal(server.badge, 0);
+});
+
+test("The latest reminder poll refreshes the badge even without alerts", async t => {
+    const {server, poll, refresh} = await preview(t);
+    let finish;
+    server.read = () => new Promise(resolve => { finish = resolve; });
+    const pending = poll();
+    server.read = () => Response.json({badge: 3, reminders: []});
+    await refresh();
+    finish(Response.json({badge: 9, reminders: []}));
+    await pending;
+    assert.equal(server.badge, 3);
 });
 
 test("Dismiss retries failures and sends only the original occurrence, preserving a newer one", async t => {

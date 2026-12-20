@@ -20,14 +20,14 @@ function notifyHiddenTab(key, title) {
         if (!document.hidden || !window.Notification || Notification.permission !== "granted" ||
             !tabAlertsEnabled()) return;
         // The same occurrence in another tab shares one browser notification.
-        const notification = new Notification("MyTodoist reminder", {body: title, tag: "mytodoist-" + key});
+        const notification = new Notification("My Todoist reminder", {body: title, tag: "mytodoist-" + key});
         notification.onclick = () => { window.focus(); notification.close(); };
         return notification;
     } catch { /* Private storage or system notifications may be unavailable. */ }
 }
 
 // Keep alerts independent of task refreshes so a reminder can't replace a draft.
-export function startReminderAlerts(api, container, zone, onDismiss) {
+export function startReminderAlerts(api, container, zone, onDismiss, onBadge) {
     const cards = new Map();
     const format = new Intl.DateTimeFormat("en-GB", {timeZone: zone, dateStyle: "medium", timeStyle: "short"});
 
@@ -52,6 +52,7 @@ export function startReminderAlerts(api, container, zone, onDismiss) {
             if (response.status === 403) {
                 updates.invalidate();
                 render([]);
+                onBadge?.(0);
                 return;
             }
             // A stale dismissal cannot apply to a newer occurrence of the same reminder.
@@ -99,11 +100,14 @@ export function startReminderAlerts(api, container, zone, onDismiss) {
             const response = await fetch(api.action + "?reminders=due", {
                 headers: {Accept: "application/json"}, cache: "no-store", signal: AbortSignal.timeout(15000),
             });
-            if (response.status === 403) return [];
+            if (response.status === 403) return {reminders: [], badge: 0};
             if (!response.ok) throw new Error();
-            return (await response.json()).reminders;
+            return response.json();
         },
-        apply: render,
+        apply({reminders, badge}) {
+            render(reminders);
+            onBadge?.(badge);
+        },
         failed() { /* Keep unacknowledged reminders and retry on the next poll. */ },
     });
     onReturn(updates.refresh);

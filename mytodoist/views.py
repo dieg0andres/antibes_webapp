@@ -164,6 +164,10 @@ def workspace_context(data):
     }
 
 
+def remaining_today():
+    return Task.objects.filter(completed=False, due__lte=timezone.localdate()).count()
+
+
 @require_http_methods(["GET", "HEAD", "POST"])
 @private_view
 def workspace(request):
@@ -184,7 +188,9 @@ def workspace(request):
         return JsonResponse({"id": item_id, "data": snapshot()})
 
     if request.headers.get("Accept") == "application/json":
+        if request.GET.get("badge") == "remaining":
+            return JsonResponse({"badge": remaining_today()})
         if request.GET.get("reminders") == "due":
-            return JsonResponse({"reminders": reminders.due()})
+            return JsonResponse({"reminders": reminders.due(), "badge": remaining_today()})
         return JsonResponse({"data": snapshot()})
     return render(request, "mytodoist/workspace.html", workspace_context(snapshot()))

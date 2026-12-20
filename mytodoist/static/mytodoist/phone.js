@@ -1,4 +1,4 @@
-import {icon, esc, options, themeToggle} from "./ui.js";
+import {appearancePicker, icon, esc, options} from "./ui.js";
 import {countText, displayCount, hasTasks, key} from "./lists.js";
 import {priorities, quickDates} from "./editors.js";
 
@@ -32,7 +32,7 @@ export function dockMarkup(view, today) {
 
 export function phoneToolbar(view, display) {
     const dot = displayCount(display) ? '<span class="display-dot"></span>' : "";
-    return `${themeToggle()}<div class="view-controls">
+    return `${appearancePicker()}<div class="view-controls">
         ${hasTasks(view) ? `<button type="button" aria-label="Display options" data-action="display">
             ${icon("list", 25)}${dot}</button>` : ""}
         <button type="button" aria-label="More options" data-action="view-menu">${icon("dots", 24)}</button>

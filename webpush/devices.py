@@ -12,7 +12,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from .configuration import generation
 from .models import Subscription
-from .transport import device_keys, send_push, validate_endpoint
+from .transport import UnsupportedPushService, device_keys, send_push, validate_endpoint
 
 
 def _cookie(app):
@@ -74,6 +74,8 @@ def manage_device(request, app, max_age, test_message):
         if prove_device:
             keys = source["keys"]
             device_keys(keys["p256dh"], keys["auth"])
+    except UnsupportedPushService:
+        return JsonResponse({"error": "Unsupported push service.", "code": "unsupported_service"}, status=400)
     except (KeyError, TypeError, ValueError, RecursionError):
         return _problem("Invalid browser subscription.")
 

@@ -17,7 +17,7 @@ APP = "mytodoist"
 def notifications():
     return {
         (str(item["id"]), datetime.fromisoformat(item["trigger"])): {
-            "title": "MyTodoist reminder",
+            "title": "My Todoist reminder",
             "body": item["title"][:240],
             "taskId": item["task_id"],
             "tag": f'mytodoist-{item["id"]}:{item["trigger"]}',
@@ -34,7 +34,7 @@ def configuration():
 
 
 class Command(BaseCommand):
-    help = "Send due MyTodoist Web Push reminders every 20 seconds."
+    help = "Send due My Todoist Web Push reminders every 20 seconds."
 
     def add_arguments(self, parser):
         parser.add_argument("--once", action="store_true", help="Run a single delivery pass.")
@@ -50,8 +50,8 @@ class Command(BaseCommand):
             generation, send = configuration()
             if not generation:
                 if dry_run:
-                    return "MyTodoist Web Push is disabled. No notifications will be sent."
-                raise CommandError("Configure MyTodoist Web Push before starting the reminder worker.")
+                    return "My Todoist Web Push is disabled. No notifications will be sent."
+                raise CommandError("Configure My Todoist Web Push before starting the reminder worker.")
             try:
                 if not once:
                     close_old_connections()
