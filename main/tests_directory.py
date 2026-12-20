@@ -3,8 +3,10 @@ from itertools import chain
 from unittest.mock import patch
 
 from django.contrib.auth.hashers import make_password
+from django.contrib.staticfiles import finders
 from django.test import SimpleTestCase, override_settings
 from django.urls import URLResolver, get_resolver, include, path, resolve, reverse
+from PIL import Image
 
 from main.views_helpers.directory import build_directory
 
@@ -28,6 +30,41 @@ urlpatterns = [
 class DirectoryTests(SimpleTestCase):
     def setUp(self):
         self.client.defaults["HTTP_HOST"] = "127.0.0.1:8000"
+
+    def test_directory_and_its_unlock_screen_share_classic_sail(self):
+        directory = self.client.get("/")
+        with self.settings(PRIVATE_PASSWORD_HASH="configured"):
+            locked = self.client.get("/", HTTP_HOST="app.antibesln.com", secure=True)
+        self.assertTemplateUsed(locked, "main/unlock.html")
+        self.assertTemplateUsed(directory, "main/directory.html")
+        for response in (locked, directory):
+            self.assertContains(response, 'name="apple-mobile-web-app-title" content="Antibes"', count=1)
+            self.assertContains(response, 'name="apple-mobile-web-app-capable" content="yes"')
+            self.assertNotContains(response, 'rel="manifest"')
+            self.assertNotContains(response, "mytodoist/icons/")
+
+        for name, size, attributes in (
+            ("favicon-32", 32, 'rel="icon" type="image/png"'),
+            ("icon-192", 192, 'rel="icon" type="image/png"'),
+            ("apple-touch-icon", 180, 'rel="apple-touch-icon"'),
+        ):
+            with self.subTest(icon=name):
+                path = f"main/icons/{name}.png"
+                link = f'<link {attributes} sizes="{size}x{size}" href="/static/{path}">'
+                for response in (locked, directory):
+                    self.assertContains(response, link, count=1, html=True)
+                with Image.open(finders.find(path)) as icon:
+                    self.assertEqual((icon.format, icon.mode, icon.size), ("PNG", "RGB", (size, size)))
+                    icon.verify()
+
+    @override_settings(PRIVATE_PASSWORD_HASH="configured")
+    def test_other_unlock_screens_do_not_inherit_directory_icons(self):
+        for name in ("mytodoist", "mytodoist_dashboard", "fleet", "personal_finance_dashboard_ui"):
+            with self.subTest(page=name):
+                response = self.client.get(reverse(name), HTTP_HOST="app.antibesln.com", secure=True)
+                self.assertTemplateUsed(response, "main/unlock.html")
+                self.assertNotContains(response, "/static/main/icons/")
+                self.assertNotContains(response, 'name="apple-mobile-web-app-title" content="Antibes"')
 
     def test_local_home_and_bridge_shortcuts(self):
         for host, addr in [("127.0.0.1:8000", "127.0.0.1"), ("localhost", "127.0.0.1"), ("[::1]", "::1")]:

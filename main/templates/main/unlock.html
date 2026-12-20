@@ -7,6 +7,8 @@
   <title>Unlock Antibes</title>
   {% if page == "mytodoist" or page == "mytodoist_dashboard" %}
     {% include "mytodoist/pwa_head.html" %}
+  {% elif page == "index" %}
+    {% include "main/directory_head.html" %}
   {% endif %}
   <link rel="stylesheet" href="{% static 'main/css/unlock.css' %}">
 </head>

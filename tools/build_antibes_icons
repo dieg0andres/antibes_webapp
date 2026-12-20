@@ -1,0 +1,10 @@
+#!/bin/bash
+# Export Classic Sail for browser tabs and Home Screen shortcuts on the Mac.
+set -euo pipefail
+cd "$(dirname "$0")/../main"
+source_png=artwork/classic-sail.png
+icons=static/main/icons
+mkdir -p "$icons"
+sips -Z 32 "$source_png" --out "$icons/favicon-32.png"
+sips -Z 180 "$source_png" --out "$icons/apple-touch-icon.png"
+sips -Z 192 "$source_png" --out "$icons/icon-192.png"
