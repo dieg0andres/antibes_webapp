@@ -1,10 +1,24 @@
 import {onReturn, refresher} from "./refresh.js";
 import {esc, icon} from "./ui.js";
 
+const tabSetting = "mytodoist.reminderNotifications";
+
+export function tabAlertsEnabled() {
+    try { return localStorage.getItem(tabSetting) === "on"; }
+    catch { return false; }
+}
+
+// Turn off the older hidden-tab notification when this device switches to
+// Web Push. The in-app cards stay active regardless of delivery method.
+export function setTabAlerts(enabled) {
+    if (enabled) localStorage.setItem(tabSetting, "on");
+    else if (tabAlertsEnabled()) localStorage.removeItem(tabSetting);
+}
+
 function notifyHiddenTab(key, title) {
     try {
         if (!document.hidden || !window.Notification || Notification.permission !== "granted" ||
-            localStorage.getItem("mytodoist.reminderNotifications") !== "on") return;
+            !tabAlertsEnabled()) return;
         // The same occurrence in another tab shares one browser notification.
         const notification = new Notification("MyTodoist reminder", {body: title, tag: "mytodoist-" + key});
         notification.onclick = () => { window.focus(); notification.close(); };

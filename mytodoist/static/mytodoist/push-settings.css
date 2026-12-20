@@ -1,0 +1,21 @@
+#push-settings { margin: auto; padding: 18px 20px; }
+#push-settings h2 { display: flex; align-items: center; gap: 8px; }
+#push-settings .tool { height: 36px; width: 36px; }
+#push-settings [role=status] {
+    margin: 12px 0; padding: 14px; background: var(--sidebar);
+    border-radius: 9px; overflow-wrap: anywhere;
+}
+#push-settings strong { display: block; font-size: 15px; }
+#push-settings .push-detail:not(:empty), #push-settings .push-result:not(:empty) { margin-top: 6px; }
+#push-settings .push-result { font-weight: 550; }
+#push-settings .push-privacy { font-size: 13px; color: var(--muted); }
+#push-settings .push-actions {
+    display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;
+}
+#push-settings .push-actions:has(button:not([hidden])) { margin-top: 16px; }
+@media (max-width: 600px) {
+    #push-settings { padding: 14px; font-size: 16px; }
+    #push-settings .push-actions button { flex: 1 1 auto; }
+    #push-settings button { min-height: 44px; }
+    #push-settings .tool { width: 44px; }
+}
