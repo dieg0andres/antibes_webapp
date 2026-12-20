@@ -75,6 +75,7 @@ ss -ltnp 'sport = :8000'
 mountpoint /mnt/data
 test -s /mnt/data/sqlite/db.sqlite3
 systemctl is-active nginx
+ps -C nginx -o user,args
 ```
 
 Record the starting commit. Verify a single systemd-managed master and
@@ -82,7 +83,8 @@ its workers, expected application user, virtual environment, working
 directory and `gunicorn_conf.py`. Compare with the [tracked unit](../../../ops/systemd/antibes-webapp.service).
 If another supervisor still owns the port, never start a second instance.
 See [one-time conversion](../../../docs/recovery.md) for that specific case.
-Confirm Nginx serves `staticfiles/` and establish the actual expected content
+Confirm the Nginx workers run as `www-data` and serve `/static/` from the
+checkout's `staticfiles/`. Establish the actual expected content
 of the root, Bridge and a representative JavaScript file using bounded HTTPS
 requests. Run `ops/verify-webapp --assets` if already installed. Resolve an
 unavailable baseline or uncertain target with the user before a release.
@@ -195,11 +197,32 @@ preparation** without asking, taking a manual backup or writing to SQLite.
 
 ### Finish preparation for every release
 
+Note new static paths in the full release diff. Compare
+`find "$PWD/staticfiles" -type d` before and after collection to catch
+directories added by packages. Keep the new paths for the public checks.
+
 ```bash
-python manage.py migrate --check
-python manage.py collectstatic --noinput
+python manage.py migrate --check &&
+python manage.py collectstatic --noinput &&
+bash .agents/skills/deploy-raspberry/scripts/check_static_access &&
 gunicorn --check-config -c gunicorn_conf.py config.wsgi:application
 ```
+
+Run the [read-only access check](scripts/check_static_access) from the P1
+checkout even on retries. It lists paths as the deploy user and tests
+directory traversal and file reads as `www-data` using absolute paths.
+With a `0077` umask, a new directory can be `0700` even when its files are
+`0644`. Nginx then returns HTTP 403 while older assets still work.
+
+If access fails, hold the restart. Use `namei -l` to locate the first
+blocked parent and compare `getfacl` with a working sibling. For a new
+owner-only directory under `staticfiles/` that needs the same traversal
+access as its sibling, match P1's existing ACL with
+`setfacl -m u:www-data:--x -- "$dir"`, where `dir` is that exact directory.
+Check each blocked parent separately. Never follow symlinks, apply recursive
+permission changes, change the umask or touch source or private paths.
+Investigate other failures separately. Rerun the access and Gunicorn
+configuration checks and require both to pass before restarting.
 
 Stop before restarting if any migration remains pending or any check fails.
 Do not upgrade pip, recreate the environment, clear static files or make
@@ -225,6 +248,12 @@ checks for a stable master with workers, the Unlock Antibes page, Bridge
 Enhanced and representative JavaScript during the first 30 seconds.
 Verify release-specific content separately, including access restrictions,
 changed assets and any affected database features.
+
+Use a bounded HTTPS GET under `https://app.antibesln.com/static/` for
+at least one asset beneath each new or repaired static directory.
+Require HTTP 200, the expected content type and bytes matching the collected
+file. A Bridge JavaScript check alone misses failures in other folders.
+Resolve failures before recording the deployment.
 
 After the new web release passes verification, record its completion time
 on P1. From the release checkout with its environment active, run
@@ -278,7 +307,8 @@ Keep credentials, cookies and private log data out of reports.
 
 Report the Mac, GitHub and P1 commits, database assessment, any verified
 backup path and changes applied, dependency and static collection results,
-restart, app and asset checks, operational updates and remaining work.
+Nginx access checks and any ACL changes, restart, app and asset checks,
+operational updates and remaining work.
 Report whether Fleet was left running, restarted or resumed, the local
 sample verification result when applicable, and any services still paused.
 Distinguish process availability from public website availability.

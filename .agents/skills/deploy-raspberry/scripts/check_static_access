@@ -1,0 +1,31 @@
+#!/bin/bash
+# Run from P1's checkout as the deploy user. Nginx may traverse a directory
+# without being able to list it, so only the access tests run as www-data.
+set -euo pipefail
+root="$PWD/staticfiles"
+if [[ ! -d "$root" || -L "$root" ]]; then
+    echo "Expected a collected static directory at $root" >&2
+    exit 1
+fi
+
+check_paths() {
+    find "$root" -type "$1" -print0 | sudo -n -u www-data /bin/bash -c '
+        count=0
+        failed=0
+        while IFS= read -r -d "" path; do
+            if ! test "$1" "$path"; then
+                printf "www-data failed test %s %q\n" "$1" "$path" >&2
+                failed=1
+            fi
+            count=$((count + 1))
+        done
+        if (( count == 0 || failed )); then
+            echo "Static access check failed for $2" >&2
+            exit 1
+        fi
+        printf "www-data passed test %s on %d %s\n" "$1" "$count" "$2"
+    ' check-static "$2" "$3"
+}
+
+check_paths d -x directories
+check_paths f -r files
