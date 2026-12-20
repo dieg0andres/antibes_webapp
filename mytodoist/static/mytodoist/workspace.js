@@ -10,6 +10,7 @@ import {planView} from "./dashboard.js";
 import {taskGestures} from "./gestures.js";
 import {onReturn, refresher} from "./refresh.js";
 import {startReminderAlerts} from "./reminder-alerts.js";
+import {setupPush} from "./push-settings.js";
 import {batchMarkup, dockMarkup, phoneToolbar, selectionTools, viewLink, viewMenu} from "./phone.js";
 
 const $ = selector => document.querySelector(selector);
@@ -29,6 +30,7 @@ let today = dayInZone(config.zone);
 let start = today;
 let data, view, display, editing, pending = false, timer;
 let savingCollection;
+let reminderTask = null;
 
 function loadData(raw) {
     data = raw;
@@ -159,6 +161,14 @@ function editingCollection() {
     return $("input.collection-name:not([hidden]), #menu:popover-open .collection-appearance");
 }
 
+function openReminderTask() {
+    if (!reminderTask) return;
+    const task = find("task/" + reminderTask);
+    reminderTask = null;
+    if (task) openEditor(task);
+    else notify("This task is no longer available.");
+}
+
 const updates = refresher({
     blocked: () => pending || editor.open || Boolean(selection) || Boolean(editingCollection()),
     async read() {
@@ -176,8 +186,13 @@ const updates = refresher({
         loadData(snapshot);
         redraw();
         if (search.open) updateSearch();
+        openReminderTask();
     },
     failed(error) {
+        if (reminderTask && error.message === "locked" && !editor.open && !pending && !editingCollection()) {
+            location.assign(config.push.scope + "?task=" + reminderTask);
+            return;
+        }
         notify(error.message === "locked" ? "Unlock Antibes again to refresh." :
             "Couldn’t refresh. Showing the last loaded tasks.");
     },
@@ -757,3 +772,22 @@ phone.addEventListener("change", () => {
 window.setInterval(checkDay, 30000);
 loadData(JSON.parse($("#workspace-data").textContent));
 navigate();
+setupPush(api, config);
+
+const launch = new URL(location.href);
+if (launch.searchParams.has("task")) {
+    const id = launch.searchParams.get("task");
+    launch.searchParams.delete("task");
+    history.replaceState(history.state, "", launch);
+    if (/^[1-9]\d*$/.test(id)) {
+        reminderTask = id;
+        openReminderTask();
+    }
+}
+navigator.serviceWorker?.addEventListener("message", event => {
+    const id = event.data?.taskId;
+    if (event.source?.scriptURL !== new URL(config.push.worker, location.href).href ||
+        event.data?.type !== "open-reminder" || !Number.isSafeInteger(id) || id <= 0) return;
+    reminderTask = id;
+    updates.refresh();
+});

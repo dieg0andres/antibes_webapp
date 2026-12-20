@@ -1,16 +1,15 @@
 import json
 
 from django.contrib.staticfiles import finders
-from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from PIL import Image
 
-from .pwa import manifest
 
-
+@override_settings(SECURE_SSL_REDIRECT=False)
 class ManifestTests(SimpleTestCase):
     def test_public_install_identity_is_stable_and_scoped_to_tasks(self):
         path = "/mytodoist/manifest.webmanifest"
-        response = manifest(RequestFactory().get(path))
+        response = self.client.get(path)
         self.assertEqual(response["Content-Type"], "application/manifest+json")
         self.assertFalse(response.cookies)
         data = json.loads(response.content)
@@ -18,10 +17,19 @@ class ManifestTests(SimpleTestCase):
             self.assertEqual(data[key], "/mytodoist/")
         self.assertEqual(data["display"], "standalone")
         self.assertEqual((data["name"], data["short_name"]), ("MyTodoist", "MyTodo"))
-        self.assertEqual(manifest(RequestFactory().post(path)).status_code, 405)
+        self.assertEqual(self.client.post(path).status_code, 405)
+
+    def test_worker_is_public_and_can_only_control_tasks(self):
+        worker = self.client.get("/mytodoist/sw.js")
+        self.assertEqual(worker.status_code, 200)
+        self.assertEqual(worker["Service-Worker-Allowed"], "/mytodoist/")
+        self.assertEqual(worker["Content-Type"], "text/javascript")
+        self.assertIn("no-cache", worker["Cache-Control"])
+        self.assertFalse(worker.cookies)
+        self.assertContains(worker, "showNotification")
 
     def test_icons_are_opaque_pngs_at_the_declared_sizes(self):
-        data = json.loads(manifest(RequestFactory().get("/mytodoist/manifest.webmanifest")).content)
+        data = self.client.get("/mytodoist/manifest.webmanifest").json()
         self.assertEqual({(icon["purpose"], icon["sizes"]) for icon in data["icons"]},
                          {("any", "192x192"), ("any", "512x512"), ("maskable", "512x512")})
         for icon in data["icons"]:

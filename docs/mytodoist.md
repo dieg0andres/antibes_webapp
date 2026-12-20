@@ -109,12 +109,35 @@ A reminder before a timed task follows its date and repeat schedule. If you
 remove the task time, that saved reminder pauses until you set a time again.
 Adding a new `!30mb` to an untimed task counts 30 minutes from now.
 
-Keep MyTodoist open for alerts. The page checks for reminders every 30 seconds
-and when you return. Dismiss an alert to clear that occurrence. If the tab is
-closed or suspended, missed reminders appear when you return, with the latest
-occurrence for each repeating reminder. In supported desktop browsers, open
-**Reminders** and choose **Enable browser notifications** to see task titles
-while the tab is in the background. This setting applies to that browser.
+### Notifications when MyTodoist is closed
+
+Use the HTTPS site in an up-to-date browser. Enable notifications separately
+on each device where you want reminders.
+
+1. **iPhone** — Open MyTodoist in Safari. Tap **Share → Add to Home Screen**,
+   leave **Open as Web App** enabled if shown, then tap **Add**. Launch MyTodo
+   from its icon and unlock Antibes if prompted.
+2. **Mac** — In Safari on macOS Sonoma or later, choose **File → Add to Dock**
+   and open the new app. You can also use a supported browser directly.
+   Enroll just the one you use to avoid two copies on the same Mac.
+3. In MyTodoist, open **… → Notifications** on the phone or **Antibes menu →
+   Notifications** on the Mac. The same setting is available under
+   **Reminders → Notifications on this device** when editing a task.
+4. Choose **Enable notifications**, allow the system prompt, then **Send test
+   notification**. To check scheduling, save a sample task with `!2m`, close
+   the app and wait for the alert. Tap it to open that task.
+
+Task titles may appear on the Lock Screen. **Turn off** stops alerts for this
+installation. **Lock this browser** also removes its server registration. An
+alert already sent can still arrive. Check device notification settings and
+Focus if a test is accepted but you don't see it.
+
+The [server scheduler](web_push.md) checks every 20 seconds. Delivery depends
+on connectivity and the device. The open page also checks every 30 seconds
+and when you return, even if push is off. Dismiss a card to clear that
+occurrence. Closing a system notification leaves the card available. Missed
+repeating reminders show the most recent occurrence when you return.
+Opening tasks and saving edits require a connection.
 
 ## Scheduling and repeats
 

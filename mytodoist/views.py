@@ -16,6 +16,7 @@ from django.views.decorators.http import require_http_methods
 
 from main.private_access import private_view
 from . import reminders
+from .pwa import push_config
 from .forms import FilterForm, LabelForm, ProjectForm, ScheduleForm, TaskForm
 from .models import COLORS, DATE_FILTERS, ICONS, Label, Project, SavedFilter, Task
 from .recurrence import next_due
@@ -157,6 +158,7 @@ def workspace_context(data):
         "data": data,
         "options": {
             "colors": COLORS, "icons": ICONS, "dates": DATE_FILTERS, "zone": settings.TIME_ZONE,
+            "push": push_config(),
         },
         "can_lock": bool(settings.PRIVATE_PASSWORD_HASH),
     }

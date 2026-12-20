@@ -43,6 +43,7 @@ export function viewMenu(view, selectable, actions = "") {
     const button = (action, glyph, title, attrs = "") => `<button class="menu-row" data-action="${action}" ${attrs}>
         ${icon(glyph, 19)}<span>${esc(title)}</span></button>`;
     let rows = button("copy-view", "link", "Copy link to " + view.name);
+    rows += button("notifications", "bell", "Notifications", "data-push-settings");
     if (hasTasks(view)) {
         rows += button("select-tasks", "select", "Select tasks", selectable ? "" : "disabled");
     } else if (view.kind === "organize") {

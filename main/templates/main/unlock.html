@@ -13,9 +13,11 @@
 <body>
   <main>
     <img class="coast" src="{% static 'main/antibes.svg' %}" alt="" width="460" height="164">
-    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% url 'index' %}">
+    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% if page == 'mytodoist' or page == 'mytodoist_dashboard' %}{% url page %}{% else %}{% url 'index' %}{% endif %}">
       {% csrf_token %}
       <input type="hidden" name="page" value="{{ page }}">
+      <input type="hidden" name="action" value="unlock">
+      {% if page == 'mytodoist' %}<input type="hidden" name="task" value="{{ task }}">{% endif %}
       <h1>Antibes</h1>
       <label for="password">Password</label>
       <div class="field">
@@ -41,6 +43,15 @@
     </form>
   </main>
   <script>
+    {% if page == "mytodoist" %}
+    navigator.serviceWorker?.addEventListener("message", event => {
+      const id = event.data?.taskId;
+      if (event.source?.scriptURL === new URL("{% url 'mytodoist_worker' %}", location.href).href &&
+          event.data?.type === "open-reminder" && Number.isSafeInteger(id) && id > 0) {
+        document.querySelector("[name=task]").value = id;
+      }
+    });
+    {% endif %}
     const field = document.getElementById("password");
     const reveal = document.querySelector(".reveal");
     reveal.hidden = false;

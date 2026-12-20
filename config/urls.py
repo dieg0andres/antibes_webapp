@@ -18,6 +18,7 @@ from django.contrib import admin
 from django.urls import include, path
 from main import views
 from mytodoist.views import workspace
+from mytodoist import pwa
 from django.conf import settings
 from django.views.static import serve
 
@@ -25,6 +26,9 @@ urlpatterns = [
     path('', views.index, name='index'),
     path('fleet/', include('fleet.urls')),
     path('mytodoist/', workspace, name='mytodoist'),
+    path('mytodoist/manifest.webmanifest', pwa.manifest, name='mytodoist_manifest'),
+    path('mytodoist/sw.js', pwa.worker, name='mytodoist_worker'),
+    path('mytodoist/push/', pwa.push, name='mytodoist_push'),
     path('mytodoist/dashboard/', views.mytodoist_dashboard, name='mytodoist_dashboard'),
     path('bridge/enhanced/', include('main.bridge_enhanced')),
     path('giotube/', views.giotube, name='giotube'),

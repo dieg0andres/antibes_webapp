@@ -49,12 +49,18 @@ def _password_status(password):
         return 403
 
 
+def _task_link(request):
+    value = request.POST.get("task") if request.method == "POST" else request.GET.get("task")
+    return value if value and value.isascii() and value.isdecimal() and len(value) <= 19 else ""
+
+
 def _prompt(request, page, local, status=200):
     response = render(request, "main/unlock.html", {
         "page": page,
         "local": local,
         "host": settings.APP_DIRECTORY_HOST,
         "status": status,
+        "task": _task_link(request),
     }, status=status)
     if status == 429:
         response["Retry-After"] = str(WINDOW)
@@ -79,18 +85,25 @@ def _access(request, view):
     # The hash is part of the signing namespace only. Replacing it invalidates
     # all previous signatures without putting password material in the browser.
     salt = "antibes.private." + settings.PRIVATE_PASSWORD_HASH
-    if page == "index" and request.method == "POST":
+    # Keep the installed task app's login form and redirect within its scope.
+    app_login = page in ("mytodoist", "mytodoist_dashboard") and request.POST.get("action") in ("unlock", "lock")
+    if request.method == "POST" and (page == "index" or app_login):
         if request.POST.get("action") == "lock":
-            response = redirect("index")
+            from webpush.devices import lock_browser
+
+            response = redirect("mytodoist" if app_login else "index")
+            lock_browser(request, response)
             response.delete_cookie(cookie, samesite="Lax")
             return response
-        target = request.POST.get("page")
+        target = page if app_login else request.POST.get("page")
         if target not in PAGES:
             target = "index"
         status = _password_status(request.POST.get("password"))
         if status != 200:
             return _prompt(request, target, local, status)
         response = redirect(target)
+        if target == "mytodoist" and (task := _task_link(request)):
+            response["Location"] += "?task=" + task
     elif request.get_signed_cookie(cookie, default=None, salt=salt, max_age=MAX_AGE) == "unlocked":
         response = view(request)
     elif page == "mytodoist" and request.headers.get("Accept") == "application/json":

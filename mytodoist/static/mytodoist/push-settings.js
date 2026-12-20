@@ -15,7 +15,7 @@ function pushClient(push, token) {
     let registration, manager, subscription, key;
 
     async function post(action) {
-        const body = action === "subscribe" ? {action, subscription: subscription.toJSON()} :
+        const body = ["subscribe", "status"].includes(action) ? {action, subscription: subscription.toJSON()} :
             {action, endpoint: subscription.endpoint};
         const response = await fetch(push.url, {
             method: "POST", mode: "same-origin", redirect: "error", cache: "no-store",
@@ -23,6 +23,7 @@ function pushClient(push, token) {
             body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
         });
         if (response.status === 403) throw new Error("locked");
+        if (action === "test" && [409, 410].includes(response.status)) return false;
         if (!response.ok) throw new Error();
         const result = await response.json();
         if (!result.ok || typeof result.subscribed !== "boolean") throw new Error();
@@ -75,7 +76,7 @@ function pushClient(push, token) {
         return "off";
     }
 
-    return {check, enable, disable, test: async () => (await post("test")) ? "on" : "off"};
+    return {check, enable, disable, test: async () => (await post("test")) ? "on" : "outdated"};
 }
 
 function isIOS() {
@@ -87,7 +88,7 @@ const messages = {
     install: ["Add MyTodoist to your Home Screen",
         "In Safari, tap Share → Add to Home Screen. Choose Open as Web App if shown, then tap Add. Open MyTodoist from its icon and enable notifications there."],
     insecure: ["Secure connection required", "Use the HTTPS version of MyTodoist to enable notifications."],
-    unsupported: ["Push unavailable", "Open MyTodoist in a browser that supports Web Push. On iPhone, use iOS 16.4 or later."],
+    unsupported: ["Push unavailable", "Open MyTodoist in a browser that supports Web Push. On iPhone, use an up-to-date version of iOS."],
     denied: ["Notifications blocked", "Allow notifications in your browser or device settings, then come back here."],
     unconfigured: ["Push isn’t set up yet", "For now, keep MyTodoist open to receive reminders."],
     outdated: ["Registration needs an update", "Remove this registration, then enable notifications again on this device."],

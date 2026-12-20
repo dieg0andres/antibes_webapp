@@ -127,9 +127,19 @@ test("Checking and reopening settings never silently re-enable a revoked device"
     assert.equal(actions.enable.hidden, false);
     assert.equal(manager.subscribe.mock.callCount(), 0);
     assert.deepEqual(requests.map(r => r.body.action), ["status","status"]);
+    assert.deepEqual(requests[0].body.subscription, payload);
     elements[".tool"].onclick();
     assert.equal(dialog.open, false);
     assert.match(reminderPicker({}, "2026-12-20"), /type="button"[^>]*data-push-settings/);
+});
+
+test("Expired test destinations no longer appear to be enabled", async t => {
+    const {actions, elements, server} = await preview(t, {existing:true, active:true, permission:"granted"});
+    server.error = 410;
+    await actions.test.onclick();
+    assert.match(elements.strong.textContent, /needs an update/);
+    assert.equal(actions.test.hidden, true);
+    assert.equal(actions.disable.hidden, false);
 });
 
 test("iPhone tabs get install guidance and standalone apps can opt in", async t => {

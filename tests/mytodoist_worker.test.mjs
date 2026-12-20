@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import test from "node:test";
+import {runInNewContext} from "node:vm";
+
+const script = readFileSync(new URL("../mytodoist/service-worker.js", import.meta.url), "utf8");
+const scope = "https://example.org/mytodoist/";
+
+function worker(t, windows = []) {
+    const handlers = {};
+    const self = {
+        addEventListener: (name, callback) => { handlers[name] = callback; },
+        skipWaiting: t.mock.fn(),
+        registration: {scope, showNotification: t.mock.fn()},
+        clients: {claim: t.mock.fn(), matchAll: async () => windows, openWindow: t.mock.fn()},
+    };
+    runInNewContext(script, {self, URL});
+    function fire(name, event = {}) {
+        let promise;
+        handlers[name]({...event, waitUntil(value) { promise = value; }});
+        return promise;
+    }
+    async function click(taskId) {
+        const notification = {data: {taskId, url: "https://other.example/"}, close: t.mock.fn()};
+        await fire("notificationclick", {notification});
+        assert.equal(notification.close.mock.callCount(), 1);
+    }
+    return {self, handlers, fire, click};
+}
+
+test("MyTodoist takes control without intercepting private data requests", async t => {
+    const {self, handlers, fire} = worker(t);
+    await fire("install");
+    await fire("activate");
+    assert.equal(self.skipWaiting.mock.callCount(), 1);
+    assert.equal(self.clients.claim.mock.callCount(), 1);
+    assert.equal(handlers.fetch, undefined);
+});
+
+test("Every push shows a visible alert, even with a missing or malformed payload", async t => {
+    const {self, fire} = worker(t);
+    const message = {taskId: 9, title: "Reminder", body: "Pick up mail", tag: "r-9"};
+    await fire("push", {data: {json: () => message}});
+    await fire("push", {data: {json: () => { throw new Error("invalid"); }}});
+    await fire("push");
+    const calls = self.registration.showNotification.mock.calls;
+    assert.equal(calls.length, 3);
+    const [title, params] = calls[0].arguments;
+    assert.equal(title, message.title);
+    assert.equal(params.body, message.body);
+    assert.equal(params.tag, message.tag);
+    assert.equal(params.data.taskId, 9);
+    assert.equal(calls[1].arguments[1].data.taskId, null);
+    assert.equal(calls[2].arguments[0], "MyTodoist reminder");
+});
+
+test("Closed-app clicks open just the task, never an external URL or a different app", async t => {
+    const fleet = {url: "https://example.org/fleet/", focus: t.mock.fn()};
+    const {self, click} = worker(t, [fleet]);
+    await click(19);
+    await click("../../admin/");
+    await click(null);
+    assert.equal(fleet.focus.mock.callCount(), 0);
+    assert.deepEqual(self.clients.openWindow.mock.calls.map(c => c.arguments[0]), [scope + "?task=19", scope, scope]);
+});
+
+test("An open workspace receives the task without navigating over edits", async t => {
+    const client = {url: scope + "#upcoming", focus: t.mock.fn(), postMessage: t.mock.fn()};
+    const {self, click} = worker(t, [client]);
+    await click(8);
+    assert.equal(client.focus.mock.callCount(), 1);
+    assert.equal(client.postMessage.mock.calls[0].arguments[0].taskId, 8);
+    assert.equal(self.clients.openWindow.mock.callCount(), 0);
+});
