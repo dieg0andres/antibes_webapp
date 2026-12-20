@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
-import {alertButton, incidentList, machineControls, ruleControls} from "../fleet/static/fleet/alerts.js";
+import {alertButton, alertRequest, incidentList, machineControls, ruleControls} from "../fleet/static/fleet/alerts.js";
 import {pushClient, updateBadge} from "../fleet/static/fleet/push.js";
 
 const site = "https://example.org";
@@ -65,6 +65,25 @@ test("Fleet enrolls only on a user gesture and tests and revokes this device", a
   assert.equal(await client.disable(), "off");
   assert.equal(subscription.unsubscribe.mock.callCount(), 1);
   assert.deepEqual(calls, ["subscribe", "status", "test", "unsubscribe"]);
+});
+
+test("a rejected startup status check stays in Notifications without reloading Fleet", async t => {
+  browser(t, {existing: true, mobile: true});
+  navigator.standalone = true;
+  location.reload = t.mock.fn();
+  const post = t.mock.method(globalThis, "fetch", async () =>
+    new Response("<html>Forbidden</html>", {status: 403, headers: {"Content-Type": "text/html"}}));
+  const client = pushClient(config, (url, body) => alertRequest(url, "masked-token", body));
+  await assert.rejects(client.check(), /couldn’t verify this request/);
+  assert.equal(location.reload.mock.callCount(), 0);
+  assert.equal(post.mock.callCount(), 1);
+  const [url, options] = post.mock.calls[0].arguments;
+  assert.equal(url, "/fleet/push/");
+  assert.equal(options.method, "POST");
+  assert.equal(options.mode, "same-origin");
+  assert.equal(options.referrerPolicy, "same-origin");
+  assert.equal(options.headers["X-CSRFToken"], "masked-token");
+  assert.equal(JSON.parse(options.body).action, "status");
 });
 
 test("a granted browser permission never silently replaces a revoked registration", async t => {

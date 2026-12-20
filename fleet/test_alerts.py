@@ -339,14 +339,22 @@ class AlertTests(TestCase):
                          "/fleet/")
         page = client.get("/fleet/", secure=True)
         self.assertContains(page, public_key("fleet"))
+        self.assertContains(page, '<meta name="referrer" content="same-origin">')
+        self.assertNotContains(page, 'content="no-referrer"')
         self.assertNotIn(COOKIE, client.get("/fleet/badge/", secure=True).cookies)
         for path in [SETTINGS, "/fleet/push/"]:
             self.assertEqual(client.post(path, {}, **origin).status_code, 403)
         subscription = {"endpoint": "https://web.push.apple.com/example", "keys": {
             "p256dh": encode_public_key(ec.generate_private_key(ec.SECP256R1())),
             "auth": urlsafe_b64encode(bytes(range(16))).rstrip(b"=").decode()}}
-        response = client.post("/fleet/push/", {"action": "subscribe", "subscription": subscription},
-                               content_type="application/json", **headers)
+        payload = {"action": "subscribe", "subscription": subscription}
+        # The old no-referrer policy on WebKit caused a null origin even
+        # with a valid CSRF token. Never trust that origin to work around it.
+        rejected = client.post("/fleet/push/", payload, content_type="application/json",
+                               **{**headers, "HTTP_ORIGIN": "null"})
+        self.assertEqual(rejected.status_code, 403)
+        self.assertFalse(Subscription.objects.exists())
+        response = client.post("/fleet/push/", payload, content_type="application/json", **headers)
         self.assertTrue(response.json()["subscribed"])
         self.assertEqual(Subscription.objects.get().app, "fleet")
         with patch("webpush.devices.send_push", return_value=201) as test:
