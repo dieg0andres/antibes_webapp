@@ -147,3 +147,43 @@ test("An open workspace receives the task without navigating over edits", async 
     assert.equal(client.postMessage.mock.calls[0].arguments[0].taskId, 8);
     assert.equal(self.clients.openWindow.mock.callCount(), 0);
 });
+
+test("A daily summary refreshes the badge and opens Today without replacing another view", async t => {
+    const other = {url: scope + "#upcoming", focus: t.mock.fn(), postMessage: t.mock.fn()};
+    const task = {url: scope + "?task=8", focus: t.mock.fn()};
+    const navigator = {setAppBadge: t.mock.fn()};
+    const {self, fire} = worker(t, [other, task], {navigator, fetch: async () => Response.json({badge: 10})});
+    const message = {
+        type: "daily-summary", title: "My Todoist", body: "12 tasks due today or overdue",
+        tag: "summary-7", url: "https://other.example/", taskId: 8,
+    };
+    await fire("push", {data: {json: () => message}});
+    const [title, {body, tag, data}] = self.registration.showNotification.mock.calls[0].arguments;
+    assert.equal(title, message.title);
+    assert.equal(body, message.body);
+    assert.equal(tag, message.tag);
+    assert.deepEqual({...data}, {type: "daily-summary"});
+    assert.equal(navigator.setAppBadge.mock.calls[0].arguments[0], 10);
+
+    const notification = {data, close: t.mock.fn()};
+    await fire("notificationclick", {notification});
+    assert.equal(notification.close.mock.callCount(), 1);
+    assert.equal(other.focus.mock.callCount(), 0);
+    assert.equal(other.postMessage.mock.callCount(), 0);
+    assert.equal(task.focus.mock.callCount(), 0);
+    assert.equal(self.clients.openWindow.mock.calls[0].arguments[0], scope + "#today");
+});
+
+test("A summary reuses Today without opening a task or navigating over edits", async t => {
+    for (const url of [scope, scope + "#today"]) {
+        const project = {url: scope + "#project/2", focus: t.mock.fn()};
+        const today = {url, focus: t.mock.fn(), postMessage: t.mock.fn()};
+        const {self, fire} = worker(t, [project, today]);
+        const notification = {data: {type: "daily-summary"}, close: t.mock.fn()};
+        await fire("notificationclick", {notification});
+        assert.equal(project.focus.mock.callCount(), 0);
+        assert.equal(today.focus.mock.callCount(), 1);
+        assert.equal(today.postMessage.mock.callCount(), 0);
+        assert.equal(self.clients.openWindow.mock.callCount(), 0);
+    }
+});

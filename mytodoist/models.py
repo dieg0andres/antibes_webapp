@@ -112,3 +112,16 @@ class TaskReminder(models.Model):
     # Relative reminders follow the current occurrence, even after rescheduling.
     before = models.PositiveIntegerField(null=True)
     dismissed = models.DateTimeField(null=True)
+
+
+class DailySummary(models.Model):
+    """One shared Houston wall-clock time per daily summary."""
+
+    slot = models.CharField(max_length=10, primary_key=True)
+    at = models.TimeField()
+    enabled = models.BooleanField(default=True)
+    revision = models.PositiveIntegerField(default=1)
+    # A zero count also consumes the slot. Only nonempty slots have a trigger
+    # for per-device retries, even if someone edits the time later that day.
+    last_day = models.DateField(null=True, editable=False)
+    last_trigger = models.DateTimeField(null=True, editable=False)

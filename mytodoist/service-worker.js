@@ -54,19 +54,24 @@ self.addEventListener("push", event => {
             body: typeof body === "string" ? body : "Open My Todoist to check your reminders.",
             tag: typeof tag === "string" ? tag : "",
             icon: "/static/mytodoist/icons/icon-192.png",
-            data: {taskId: taskId(message?.taskId)},
+            data: message?.type === "daily-summary" ? {type: "daily-summary"} : {taskId: taskId(message?.taskId)},
         },
     );
     event.waitUntil(Promise.all([alert, refreshBadge()]));
 });
 
-async function openReminder(id) {
+async function openNotification(data) {
     // Build the destination ourselves. The payload never supplies a URL.
     const home = new URL(self.registration.scope);
+    const summary = data?.type === "daily-summary";
+    const id = summary ? null : taskId(data?.taskId);
+    if (summary) home.hash = "today";
     const windows = await self.clients.matchAll({type: "window"});
     for (const client of windows) {
         const url = new URL(client.url);
         if (url.origin !== home.origin || url.pathname !== home.pathname) continue;
+        // Changing another view's hash would close any open editor.
+        if (summary && (url.search || (url.hash && url.hash !== home.hash))) continue;
         try {
             // Let an active workspace finish an edit before showing the task.
             await client.focus();
@@ -80,5 +85,5 @@ async function openReminder(id) {
 
 self.addEventListener("notificationclick", event => {
     event.notification.close();
-    event.waitUntil(openReminder(taskId(event.notification.data?.taskId)));
+    event.waitUntil(openNotification(event.notification.data));
 });
