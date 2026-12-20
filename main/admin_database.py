@@ -26,6 +26,12 @@ PREVIEW = {
     "fleet_machine": "key online address last_seen latest_at checked_at inventoried_at",
     "fleet_sample": ("id machine_id minute cpu memory_used memory_total disk_used disk_total "
                      "received sent interval active"),
+    # Keep financial values, names and transaction details in the permissioned model views.
+    "myfinance_category": "id active display_order",
+    "myfinance_subcategory": "id category_id active display_order",
+    "myfinance_source": "id active display_order",
+    "myfinance_transaction": "id subcategory_id source_id",
+    "myfinance_monthlybudget": "id category_id month",
     "mytodoist_label": "id name color favorite revision",
     "mytodoist_project": "id name icon color favorite revision",
     "mytodoist_savedfilter": "id name color favorite project_id inbox label_id priority date keyword revision",
