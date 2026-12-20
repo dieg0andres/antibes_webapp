@@ -264,6 +264,11 @@ function init() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => refresh(), 230);
   });
+  // The sort selector belongs to the form but sits outside the filter controls.
+  filters.elements.sort.addEventListener("change", () => {
+    clearTimeout(searchTimer);
+    refresh();
+  });
   filters.addEventListener("change", event => {
     if (!event.target.matches("select")) return;
     clearTimeout(searchTimer);

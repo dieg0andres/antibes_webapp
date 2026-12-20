@@ -2,6 +2,8 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import BigIntegerField, Case, F, Func, Value, When
+from django.db.models.functions import Coalesce, NullIf
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -53,6 +55,17 @@ def transactions(request):
     # POST keeps private search text out of URLs and access logs.
     filters = Filters(request.POST if request.method == "POST" else None, prefix="filter")
     rows = filters.results()
+    sort = request.POST.get("sort")
+    if sort == "amount":
+        # Order by the displayed amount. Refunds show a minus sign, transfers do not.
+        amount = Case(When(kind=Transaction.Kind.REFUND, then=-F("amount_cents")),
+                      default=F("amount_cents"), output_field=BigIntegerField())
+        rows = rows.order_by(amount.desc(), "-date", "-pk")
+    elif sort == "merchant":
+        merchant = Coalesce(NullIf("merchant", Value("")), Value(Transaction.Kind.TRANSFER.label))
+        rows = rows.order_by(Func(merchant, function="myfinance_merchant_key"), "-date", "-pk")
+    else:
+        sort = "recent"
     page = Paginator(rows, 25).get_page(request.POST.get("page", 1))
     for item in page:
         item.amount = dollars(item.amount_cents)
@@ -60,7 +73,7 @@ def transactions(request):
     fragment = request.headers.get("X-MyFinance") == "fragment"
     template = "results" if fragment else "transactions"
     return render(request, f"myfinance/{template}.html", {
-        "filters": filters, "page": page, "net": dollars(rows.spending_cents()),
+        "filters": filters, "sort": sort, "page": page, "net": dollars(rows.spending_cents()),
         "count": f"{page.paginator.count:,}", "filtered": any(field.value() for field in filters), "fragment": fragment,
     })
 

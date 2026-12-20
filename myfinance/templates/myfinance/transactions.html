@@ -2,6 +2,13 @@
 {% block content %}
   <div class="heading">
     <h1>Transactions</h1>
+    <label class="ledger-sort">Sort by
+      <select name="sort" form="filters">
+        <option value="recent"{% if sort == 'recent' %} selected{% endif %}>Newest first</option>
+        <option value="amount"{% if sort == 'amount' %} selected{% endif %}>Amount · High to low</option>
+        <option value="merchant"{% if sort == 'merchant' %} selected{% endif %}>Merchant · A–Z</option>
+      </select>
+    </label>
     <a class="btn primary" href="{% url 'myfinance_add' %}" data-editor aria-label="Add transaction">
       <svg class="icon"><use href="#plus"/></svg><span>Add<span class="wide"> transaction</span></span>
     </a>

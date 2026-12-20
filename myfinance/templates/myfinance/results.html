@@ -10,8 +10,11 @@
 {% elif page %}
   <table>
     <thead><tr>
-      <th>Merchant</th><th>Date <svg class="icon down"><use href="#arrow"/></svg></th>
-      <th>Category</th><th>Source</th><th class="number">Amount</th><th><span class="sr">Edit</span></th>
+      <th{% if sort == 'merchant' %} aria-sort="ascending"{% endif %}>Merchant{% if sort == 'merchant' %} <svg class="icon sort-arrow back" aria-hidden="true"><use href="#arrow"/></svg>{% endif %}</th>
+      <th{% if sort == 'recent' %} aria-sort="descending"{% endif %}>Date{% if sort == 'recent' %} <svg class="icon sort-arrow" aria-hidden="true"><use href="#arrow"/></svg>{% endif %}</th>
+      <th>Category</th><th>Source</th>
+      <th class="number"{% if sort == 'amount' %} aria-sort="descending"{% endif %}>Amount{% if sort == 'amount' %} <svg class="icon sort-arrow" aria-hidden="true"><use href="#arrow"/></svg>{% endif %}</th>
+      <th><span class="sr">Edit</span></th>
     </tr></thead>
     <tbody>
       {% for item in page %}

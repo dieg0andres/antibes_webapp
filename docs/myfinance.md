@@ -47,6 +47,10 @@ at `/personal_finance/dashboard/ui/` still uses CSV snapshots.
 Open **Transactions** or go to `/personal_finance/transactions/`. The workspace
 uses the Antibes private password and shares SQLite records with Django admin.
 
+- **Sort by** orders all matches before pagination. Choose newest first,
+  amount from highest to lowest, or merchant A–Z. Refunds sort below zero.
+  Transfers sort by their displayed amount. Ties show the newest entry first.
+  Changing or clearing filters keeps the selected order.
 - Search merchants, descriptions, comments, categories, subcategories and
   sources. Combine a month, source and category with **Filters** for type and
   subcategory. Phones put all filters under **Filters**. The count and net

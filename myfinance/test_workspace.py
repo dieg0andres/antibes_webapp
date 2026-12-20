@@ -159,3 +159,62 @@ class WorkspaceTests(FinanceTestCase):
         self.assertEqual(refund.context["net"], "−$1.01")
         filters["filter-month"] = "2026-01"
         self.assertContains(self.client.post(self.url, filters), "No matching transactions")
+
+    def test_sort_controls_default_to_newest_and_do_not_count_as_filters(self):
+        earlier = self.purchase(merchant="Alpine")
+        latest = self.purchase(merchant="Valley")
+        for result in (self.client.get(self.url), self.client.post(self.url, {"sort": "invalid"})):
+            self.assertContains(result, 'name="sort" form="filters"')
+            self.assertContains(result, 'value="recent" selected')
+            self.assertContains(result, 'aria-sort="descending">Date')
+            self.assertEqual(list(result.context["page"]), [latest, earlier])
+        result = self.client.post(self.url, {"sort": "merchant"})
+        self.assertContains(result, 'value="merchant" selected')
+        self.assertContains(result, 'aria-sort="ascending">Merchant')
+        self.assertContains(result, "aria-sort=", count=1)
+        self.assertNotContains(result, "Clear filters")
+        self.assertEqual(list(result.context["page"]), [earlier, latest])
+
+    def test_sort_by_amount_uses_displayed_cents_and_leaves_spending_unchanged(self):
+        refund = self.purchase(kind="refund", amount_cents=999)
+        zero = self.purchase(amount_cents=0)
+        transfer = self.purchase(kind="transfer", amount_cents=200, merchant="", subcategory=None)
+        earlier = self.purchase(amount_cents=9007199254740993, date=date(2025, 11, 1))
+        later = self.purchase(amount_cents=9007199254740993)
+        smaller = self.purchase(amount_cents=9007199254740992)
+        newest = self.purchase(amount_cents=9007199254740993)
+        result = self.client.post(self.url, {"sort": "amount"}, **FRAGMENT)
+        self.assertContains(result, 'aria-sort="descending">Amount')
+        self.assertEqual(list(result.context["page"]), [newest, later, earlier, smaller, transfer, zero, refund])
+        self.assertEqual(result.context["net"], self.client.get(self.url).context["net"])
+        self.assertEqual(result.context["count"], "7")
+
+    def test_merchant_sort_uses_display_name_case_accents_and_numeric_order(self):
+        zoo = self.purchase(merchant="Zoo")
+        older = self.purchase(merchant="Alpha")
+        store10 = self.purchase(merchant="Shop 10")
+        store2 = self.purchase(merchant="Shop 2")
+        transfer = self.purchase(kind="transfer", merchant="", subcategory=None)
+        cafe = self.purchase(merchant="Éclair")
+        newer = self.purchase(merchant="alpha")
+        result = self.client.post(self.url, {"sort": "merchant"}, **FRAGMENT)
+        self.assertEqual(list(result.context["page"]), [newer, older, cafe, store2, store10, transfer, zoo])
+
+    def test_sorting_precedes_pagination_and_preserves_filtered_totals(self):
+        high = self.purchase(merchant="Market A", amount_cents=500, date=date(2025, 12, 1))
+        for i in range(24):
+            self.purchase(merchant=f"Market B{i}", amount_cents=200)
+        low = self.purchase(merchant="Market Z", amount_cents=100)
+        self.purchase(merchant="Market 1", kind="transfer", amount_cents=1000)
+        self.purchase(merchant="Bakery", amount_cents=1000)
+        for mode in ("amount", "merchant"):
+            with self.subTest(mode=mode):
+                data = {"sort": mode, "filter-q": "market", "filter-kind": "expense"}
+                first = self.client.post(self.url, data, **FRAGMENT)
+                second = self.client.post(self.url, dict(data, page=2), **FRAGMENT)
+                self.assertEqual(first.context["page"][0], high)
+                self.assertEqual(list(second.context["page"]), [low])
+                for result in (first, second):
+                    self.assertEqual(result.context["net"], "$54.00")
+                    self.assertEqual(result.context["count"], "26")
+                    self.assertContains(result, "Clear filters")

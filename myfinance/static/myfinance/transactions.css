@@ -20,6 +20,8 @@
 }
 .cancel { color:var(--muted); font-weight:540; }
 .cancel:hover { color:var(--mint); }
+.ledger-sort { display:flex; align-items:center; gap:10px; margin-left:auto; color:var(--muted); font-size:13px; }
+.ledger-sort select { width:auto; height:42px; }
 .ledger { margin-bottom:42px; overflow:hidden; }
 .ledger input[type=search], #editor input:not([type=radio],[type=checkbox]), select, textarea {
   width:100%;
@@ -69,7 +71,8 @@ th:nth-child(3) { width: 21%; }
 th:last-child { width: 56px; }
 th, td { border-top: 1px solid var(--line); padding: 9px 10px; }
 th:first-child, td:first-child { padding-left: 24px; }
-.down { height: 15px; width: 15px; }
+th[aria-sort] { color:var(--mint); }
+.sort-arrow { height:15px; width:15px; }
 tr { position: relative; }
 td { height:65px; font-size:14px; }
 td small, .compact { margin-top: 2px; color: var(--muted); font-size: 13px; }
@@ -183,6 +186,11 @@ details label { margin-top:12px; }
   .pair { gap: 10px; }
   .buttons { gap: 6px; }
   #editor textarea { height: auto; }
+}
+@media(max-width: 575px) {
+  .heading { flex-wrap:wrap; }
+  .ledger-sort { order:1; width:100%; }
+  .ledger-sort select { flex:1; }
 }
 @media(max-width: 515px) {
   .classification-fields { grid-template-columns: minmax(0,1fr); gap: 14px; }
