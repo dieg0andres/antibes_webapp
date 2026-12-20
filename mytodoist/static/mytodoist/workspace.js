@@ -192,7 +192,16 @@ const updates = refresher({
     },
 });
 
-const refreshReminders = startReminderAlerts(api, $("#reminder-alerts"), config.zone, updates.refresh, updateBadge);
+function reconcileBadge(count, {locked = false} = {}) {
+    updateBadge(count);
+    // A change elsewhere can leave Today showing tasks that are already done.
+    // Use the normal refresh so open drafts and selections stay intact.
+    if (!locked && !menu.matches(":popover-open") && count !== remainingToday(data.tasks, today)) {
+        updates.refresh();
+    }
+}
+
+const refreshReminders = startReminderAlerts(api, $("#reminder-alerts"), config.zone, updates.refresh, reconcileBadge);
 
 async function change(item, action, form = new FormData()) {
     if (pending) return;

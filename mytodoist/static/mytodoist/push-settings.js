@@ -9,10 +9,28 @@ function applicationKey(encoded) {
     return key;
 }
 
+// The browser decides whether and when to run a periodic sync. Never request
+// another permission or let background sync failures affect real reminders.
+async function configureBadgeSync(registration, enabled) {
+    const tag = "mytodoist-badge";
+    try {
+        const sync = registration?.periodicSync;
+        if (!sync) return;
+        if (!enabled) {
+            if ((await sync.getTags()).includes(tag)) await sync.unregister(tag);
+            return;
+        }
+        if (!navigator.setAppBadge || !matchMedia("(display-mode: standalone)").matches) return;
+        const permission = await navigator.permissions.query({name: "periodic-background-sync"});
+        if (permission.state !== "granted" || (await sync.getTags()).includes(tag)) return;
+        await sync.register(tag, {minInterval: 15 * 60 * 1000});
+    } catch { /* Keep the normal foreground and reminder badge updates. */ }
+}
+
 // A browser may have several apps on one host. Only use the worker and
 // subscription belonging to this app's own scope.
 function pushClient(push, token) {
-    let registration, manager, subscription, key;
+    let registration, ready, manager, subscription, key;
 
     async function post(action) {
         const body = ["subscribe", "status"].includes(action) ? {action, subscription: subscription.toJSON()} :
@@ -46,9 +64,10 @@ function pushClient(push, token) {
         }
         if (install) return "install";
         if (!manager) {
-            const ready = registration.active?.state === "activated" ? registration : await navigator.serviceWorker.ready;
-            if (ready.scope !== scope) throw new Error();
-            manager = ready.pushManager;
+            const active = registration.active?.state === "activated" ? registration : await navigator.serviceWorker.ready;
+            if (active.scope !== scope) throw new Error();
+            ready = active;
+            manager = active.pushManager;
         }
         if (window.Notification?.permission === "denied") return "denied";
         if (!manager || !window.Notification) return "unsupported";
@@ -79,7 +98,11 @@ function pushClient(push, token) {
         return "off";
     }
 
-    return {check, enable, disable, test: async () => (await post("test")) ? "on" : "outdated"};
+    return {
+        check, enable, disable,
+        test: async () => (await post("test")) ? "on" : "outdated",
+        badgeSync: enabled => configureBadgeSync(ready, enabled),
+    };
 }
 
 function isIOS() {
@@ -120,7 +143,8 @@ export function setupPush(api, config) {
             <span class="badge-icon" aria-hidden="true"><span class="badge-count" hidden></span></span>
             <div><b>App icon preview</b><p class="badge-detail"></p></div>
         </div>
-        <p class="push-privacy">Task titles may appear on your Lock Screen. In-app reminders stay available on all devices.</p>
+        <p class="push-privacy">Only reminders you set and test alerts you request appear as notifications.
+            Task titles may appear on your Lock Screen.</p>
         <div class="push-actions">
             <button type="button" class="secondary" data-push="disable">Turn off</button>
             <button type="button" class="primary" data-push="enable">Enable notifications</button>
@@ -176,6 +200,7 @@ export function setupPush(api, config) {
             else result = action === "test" ? "Couldn’t send the test. Try again." :
                 "Couldn’t change notifications. Check your connection and try again.";
         } finally {
+            if (state !== "error") client.badgeSync(state === "on");
             busy = false;
             render(result);
         }

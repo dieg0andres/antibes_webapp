@@ -6,28 +6,43 @@ function taskId(value) {
     return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
+const badgeSync = "mytodoist-badge";
+let badgeRequest = 0;
+
+async function clearLockedBadge() {
+    ++badgeRequest;
+    await Promise.allSettled([
+        self.navigator?.clearAppBadge?.(),
+        self.registration.periodicSync?.unregister(badgeSync),
+    ]);
+}
+
 async function refreshBadge() {
     if (!self.navigator?.setAppBadge) return;
+    const request = ++badgeRequest;
     try {
-        // A queued push may arrive after edits on another device. Fetch just the
-        // current count, using the installed app's private session.
+        // A queued event may arrive after an edit. Read only the current count.
         const url = new URL("?badge=remaining", self.registration.scope);
         const response = await fetch(url, {
             headers: {Accept: "application/json"}, cache: "no-store", credentials: "same-origin",
             redirect: "error", signal: AbortSignal.timeout(8000),
         });
-        if (response.status === 403) return await self.navigator.clearAppBadge();
+        if (response.status === 403 && request === badgeRequest) return clearLockedBadge();
         if (!response.ok) return;
         const {badge} = await response.json();
+        if (request !== badgeRequest) return;
         if (badge === 0) await self.navigator.clearAppBadge();
         else if (Number.isSafeInteger(badge) && badge > 0) await self.navigator.setAppBadge(badge);
     } catch { /* Keep the last count until a successful refresh. */ }
 }
 
 self.addEventListener("message", event => {
-    if (event.data?.type === "clear-badge" && self.navigator?.clearAppBadge) {
-        event.waitUntil(self.navigator.clearAppBadge().catch(() => {}));
-    }
+    if (event.data?.type === "clear-badge") event.waitUntil(clearLockedBadge());
+});
+
+// Only the browser can schedule these quiet wake-ups. Pushes still show alerts.
+self.addEventListener("periodicsync", event => {
+    if (event.tag === badgeSync) event.waitUntil(refreshBadge());
 });
 
 self.addEventListener("push", event => {

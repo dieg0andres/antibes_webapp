@@ -116,11 +116,18 @@ badge counts unfinished tasks due today or earlier across all projects and
 Inbox. It follows Chicago dates, ignores display filters and disappears at
 zero. Open **Notifications** for a preview with your current count.
 
-Badges require device support. On iPhone, allow notifications for the Home
-Screen app and leave badges enabled. Changes in this app update the badge
-immediately. While open, the app also checks every 30 seconds for changes on
-other devices. While closed, the count refreshes on a visible push or at the
-next launch. A new day or an edit elsewhere does not send an extra alert.
+On iPhone, allow notifications for the Home Screen app and leave badges
+enabled. Completing a task updates the badge on that device as soon as the
+save succeeds. The installed app checks for changes on other devices every
+10 seconds while visible, including at midnight in Chicago. Regular tabs
+check every 30 seconds. A sleeping browser can delay a check. Returning to
+the app refreshes the count.
+
+With the app closed, iPhone updates the count when a reminder or test
+notification arrives, or when you reopen the app. An installed Chrome app
+with notifications enabled can also refresh quietly when Chrome allows
+background sync. The browser chooses the timing. Midnight, task completions
+and changes to the count never generate extra alerts.
 
 ### Notifications when My Todoist is closed
 
@@ -140,7 +147,9 @@ on each device where you want reminders.
    notification**. To check scheduling, save a sample task with `!2m`, close
    the app and wait for the alert. Tap it to open that task.
 
-Task titles may appear on the Lock Screen. **Turn off** stops alerts for this
+You receive alerts for the reminders you set and any tests you request.
+A due date alone does not schedule an alert. Tap a reminder to open the
+task. Task titles may appear on the Lock Screen. **Turn off** stops alerts for this
 installation. **Lock this browser** also removes its server registration. An
 alert already sent can still arrive. Check device notification settings and
 Focus if a test is accepted but you don't see it.
@@ -182,8 +191,9 @@ tasks to today after confirmation, preserving times and repeat schedules.
 Reloading the page reads SQLite. Returning to a tab or a restored page
 also reads fresh data from Django. A draft or a multi-selection defers the
 refresh until it is closed. A stale edit is rejected instead of overwriting
-a newer change. The visible dashboard also refreshes every five minutes.
-There is no background polling of the task list.
+a newer change. When the badge count differs from the loaded list, the app
+refreshes that list once it is safe to do so. The visible dashboard also
+refreshes every five minutes.
 
 ## Data and release notes
 

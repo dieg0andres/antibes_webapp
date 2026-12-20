@@ -88,8 +88,17 @@ alone leaves the scheduler inactive.
   success can cause a retry. A stable notification tag helps combine repeats.
 - The app requests the current Today count during a visible push, so a
   delayed reminder does not carry an obsolete badge. The protected
-  `?badge=remaining` request returns only a count. Loss of network access
-  leaves the last count in place. Locking the app clears it.
+  `?badge=remaining` request returns only a count and leaves the signed
+  cookie's expiry unchanged. Loss of network access keeps the last count.
+- The installed app checks the badge on ten-second clock boundaries in
+  the foreground, reusing the regular reminder poll at :00 and :30.
+  These checks include Chicago midnight year-round. An enrolled installation
+  with an existing [Periodic Background Sync](https://developer.chrome.com/docs/capabilities/periodic-background-sync)
+  grant also requests a 15-minute minimum interval for `mytodoist-badge`.
+  The browser may run it much later or skip it. Locking clears the badge.
+  Locking or turning off push removes the periodic registration. On iPhone,
+  [WebKit requires a visible notification for every push](https://webkit.org/blog/14112/badging-for-home-screen-web-apps/).
+  The server never sends a push just to change a badge.
 - The encrypted payload carries up to 240 characters of the title, a task
   ID, a standard heading and a delivery tag. Receipts omit the title.
   Preserve the confidentiality of endpoints, keys and the Django cache.

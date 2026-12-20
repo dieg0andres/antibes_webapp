@@ -45,8 +45,9 @@
   <script>
     {% if page == "mytodoist" or page == "mytodoist_dashboard" %}
     navigator.clearAppBadge?.().catch(() => {});
-    {% elif page == "index" %}
-    // Locking Antibes from the directory also locks the task app in this browser.
+    {% endif %}
+    {% if page == "index" or page == "mytodoist" or page == "mytodoist_dashboard" %}
+    // Stop background badge checks on both the directory and app lock screens.
     if (navigator.serviceWorker) {
       const scope = new URL("{% url 'mytodoist' %}", location.href).href;
       navigator.serviceWorker.getRegistration(scope).then(registration => {

@@ -142,6 +142,20 @@ class PrivateAccessTests(SimpleTestCase):
         self.assertRedirects(self.client.get("/admin/", secure=True), "/admin/login/?next=/admin/",
                              fetch_redirect_response=False)
 
+    @patch("mytodoist.views.remaining_today", return_value=4)
+    def test_background_badge_checks_cannot_renew_private_access(self, count):
+        path = reverse("mytodoist")
+        self.unlock()
+        response = self.client.get(path, {"badge": "remaining"}, secure=True, HTTP_ACCEPT="application/json")
+        self.assertEqual(response.json(), {"badge": 4})
+        self.assertPrivate(response)
+        self.assertNotIn(COOKIE, response.cookies)
+        self.client.post("/", {"action": "lock"}, secure=True)
+        locked = self.client.get(path, {"badge": "remaining"}, secure=True, HTTP_ACCEPT="application/json")
+        self.assertEqual(locked.status_code, 403)
+        self.assertNotIn("badge", locked.json())
+        count.assert_called_once()
+
     def test_renewal_survives_browser_restart_but_old_cookie_expires(self):
         start = int(time())
         with patch("django.core.signing.time.time", return_value=start):
