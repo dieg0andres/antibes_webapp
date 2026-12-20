@@ -219,7 +219,11 @@ dialog, dialog.task-editor, #search {
 #editor .task-name { align-items: flex-start; }
 .primary, .secondary { font-size: 15px; min-height: 42px; }
 #editor footer { padding: 9px 13px; }
-#project-button, #editor [role=option], .pick-list label, .label-picker summary { min-height: 43px; }
+#project-button, #editor [role=option], .pick-list label, .label-picker summary, .reminder-picker summary { min-height: 43px; }
+.reminder-add .secondary { flex-grow: 1; }
+.reminder-picker summary { font-size: 15px; }
+.reminder-help { font-size: 13px; }
+.reminder-example { max-width: 40%; }
 #project-button, #project-options, #new-project { font-size: 16px; }
 #project-picker { margin-top: calc(var(--top) + 12px); }
 #project-options { max-height: min(320px, 40dvh); }

@@ -1,6 +1,11 @@
 import {esc, icon, symbol} from "./ui.js";
 
 export function optionMarkup(item, id, index, current) {
+    if (item.kind === "reminder") {
+        return `<div role="option" id="${id}-${index}" data-index="${index}" aria-label="${esc(item.label)}">
+            ${icon(item.custom ? "calendar" : "bell", 17)}<span>${esc(item.label)}</span>
+            ${item.custom ? "" : `<span class="reminder-example" aria-hidden="true">!${esc(item.name)}</span>`}</div>`;
+    }
     const caption = item.create ? `Create ${esc(item.kind)} “${esc(item.name)}”` : esc(item.name);
     const checked = !item.create && item.id === current;
     return `<div role="option" id="${id}-${index}" data-index="${index}"

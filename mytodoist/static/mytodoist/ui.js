@@ -2,6 +2,7 @@ import {projectIcons} from "./project-icons.js";
 
 // Small, locally drawn line icons. All interactive icons have a text label.
 const paths = {
+    bell: "M5 10a7 7 0 0 1 14 0c0 5 2 5 2 7H3c0-2 2-2 2-7ZM10 20a2.3 2.3 0 0 0 4 0M12 2v1",
     dashboard: "M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z",
     repeat: "m16 2 4 4-4 4M20 6H8a5 5 0 0 0-5 5m5 11-4-4 4-4m-4 4h12a5 5 0 0 0 5-5",
     moon: "M21 13A9.5 9.5 0 0 1 11 3a9.1 9.1 0 1 0 10 10Z",

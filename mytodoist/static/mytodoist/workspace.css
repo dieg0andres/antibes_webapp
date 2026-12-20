@@ -430,6 +430,39 @@ fieldset { border: 0; min-width: 0; }
 .text-action { font-weight: 500; font-size: 13px; color: var(--accent); }
 .text-action:hover { text-decoration: underline; }
 .label-picker .text-action { padding-top: 7px; }
+.reminder-example { margin-left: auto; color: var(--muted); font-size: 12px; }
+.reminder-picker { scroll-margin-bottom: 76px; }
+.reminder-list { max-height: 25dvh; overflow-y: auto; }
+#suggestions:has(.reminder-example) { max-height: min(275px, 42dvh); }
+.reminder-picker summary, .reminder-list li, .reminder-add, .reminder-alert {
+    display: flex; align-items: center; gap: 8px;
+}
+.reminder-picker summary {
+    list-style: none; min-height: 35px; padding: 4px 9px; border: 1px solid var(--border);
+    border-radius: 5px; font-size: 13px;
+}
+.reminder-picker summary:hover { background: var(--hover); }
+.reminder-picker summary::-webkit-details-marker { display: none; }
+.reminder-picker[open] .i-down { transform: rotate(180deg); }
+.reminder-picker summary span, .reminder-list span, .reminder-add label, .reminder-alert div {
+    flex: 1; min-width: 0; overflow-wrap: anywhere;
+}
+.reminder-picker kbd { color: var(--muted); font-size: 12px; }
+.reminder-list li { border-bottom: 1px solid var(--line); min-height: 37px; font-size: 13px; }
+.reminder-add { align-items: end; flex-wrap: wrap; margin-top: 10px; }
+.reminder-add label { flex-basis: 200px; }
+.reminder-add .secondary { min-height: 36px; }
+.reminder-help, .reminder-notifications { margin-top: 8px; font-size: 12px; }
+.reminder-help { color: var(--muted); }
+#reminder-alerts {
+    position: fixed; z-index: 6; right: 16px; top: calc(16px + env(safe-area-inset-top));
+    width: min(380px, calc(100vw - 32px)); max-height: 40dvh; overflow: auto;
+    background: var(--paper); box-shadow: var(--shadow); border: 1px solid var(--border); border-radius: 12px;
+}
+.reminder-alert { padding: 12px 14px; gap: 12px; }
+.reminder-alert + .reminder-alert { border-top: 1px solid var(--line); }
+.reminder-alert .i-bell { color: var(--orange); }
+.reminder-alert time { display: block; color: var(--muted); font-size: 12px; }
 #editor footer { padding: 12px 16px; border-top: 1px solid var(--line); position: sticky; bottom: 0; background: var(--paper); }
 #editor footer .tool:hover { color: var(--red); }
 .primary, .secondary {

@@ -1,6 +1,7 @@
 import {esc, icon, options, symbol, titleCase, tool} from "./ui.js";
 import {dateChoices} from "./tasks.js";
 import {inboxProject} from "./quick-add.js";
+import {reminderPicker} from "./reminder-picker.js";
 
 const names = items => items.map(i => [i.id, i.name]);
 export const priorities = [1, 2, 3, 4].map(n => [n, "Priority " + n]);
@@ -90,6 +91,7 @@ function taskEditor(task, data, today, phone) {
             </div>
             <label>Priority<select name="priority">${options(priorities, task.priority)}</select></label>
         </div>
+        ${reminderPicker(task, today)}
         <details class="label-picker">
             <summary>${icon("label", 16)}<span id="selected-labels">${esc(selected.map(l => l.name).join(", ") || "Labels")}</span>${icon("down", 15)}</summary>
             <input type="search" aria-label="Find a label" placeholder="Find or create a label" maxlength="80" id="find-label">

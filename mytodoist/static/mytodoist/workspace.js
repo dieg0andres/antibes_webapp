@@ -9,6 +9,7 @@ import {bindSuggestions} from "./suggestions.js";
 import {planView} from "./dashboard.js";
 import {taskGestures} from "./gestures.js";
 import {onReturn, refresher} from "./refresh.js";
+import {startReminderAlerts} from "./reminder-alerts.js";
 import {batchMarkup, dockMarkup, phoneToolbar, selectionTools, viewLink, viewMenu} from "./phone.js";
 
 const $ = selector => document.querySelector(selector);
@@ -182,6 +183,8 @@ const updates = refresher({
     },
 });
 
+const refreshReminders = startReminderAlerts(api, $("#reminder-alerts"), config.zone, updates.refresh);
+
 async function change(item, action, form = new FormData()) {
     if (pending) return;
     pending = true;
@@ -206,6 +209,7 @@ async function change(item, action, form = new FormData()) {
         if (!response.ok) throw new Error(result.error || result.message);
         loadData(result.data);
         redraw();
+        if (item.kind === "task" || action === "pull_old_tasks_to_today") refreshReminders();
         return result;
     } catch (error) {
         report(error.message);
@@ -324,7 +328,7 @@ function openEditor(item, action = "save") {
         const form = $("#edit-form");
         enableProjectPicker(form);
         editing.quickTitle = enableQuickAdd(form, () => data, () => today, syncTaskFields, createCollection,
-            {existing: Boolean(item.id)});
+            {existing: Boolean(item.id), zone: config.zone});
     }
     editor.querySelector("[autofocus]")?.focus();
     if (item.kind === "project" && action === "save") bindIconSearch($("#edit-form"));
@@ -598,6 +602,12 @@ document.addEventListener("click", async event => {
         }
         case "create": openEditor({kind}); break;
         case "edit": openEditor(item); break;
+        case "reminders":
+            if (pending) break;
+            openEditor(item);
+            editor.querySelector(".reminder-picker").open = true;
+            editor.querySelector(".reminder-picker summary").focus();
+            break;
         case "schedule": case "delete": openEditor(item, action); break;
         case "cancel": editor.close(); break;
         case "close-picker": $("#project-picker").close(); break;

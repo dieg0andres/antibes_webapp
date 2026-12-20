@@ -1,5 +1,7 @@
 import {completionRange, editTitle, recognize, resolveFields, suggest, withoutTokens} from "./quick-add.js";
 import {bindSuggestions} from "./suggestions.js";
+import {bindReminders} from "./reminder-picker.js";
+import {reminderClock, reminderLabel, reminderValue} from "./reminders.js";
 import {relative} from "./tasks.js";
 import {esc, icon, symbol} from "./ui.js";
 
@@ -13,17 +15,18 @@ function highlighted(text, tokens) {
     return html + esc(text.slice(cursor));
 }
 
-function chip(token, index, today) {
+function chip(token, index, today, timed) {
     const {field, value, item, text} = token;
-    const label = item?.name ?? (field === "due" ? relative(value, today) : field === "priority" ? "P" + value : value);
-    const glyph = item ? symbol(item, 15) : icon({due: "calendar", time: "clock", priority: "flag", recurrence: "repeat"}[field], 15);
+    const label = field === "reminders" ? reminderLabel(reminderValue(value, timed), today) :
+        item?.name ?? (field === "due" ? relative(value, today) : field === "priority" ? "P" + value : value);
+    const glyph = item ? symbol(item, 15) : icon({due: "calendar", time: "clock", priority: "flag", recurrence: "repeat", reminders: "bell"}[field], 15);
     const title = `Keep “${esc(text)}” in the task name`;
     return `<button type="button" data-index="${index}" aria-label="${title}" title="${title}">
         ${glyph}<span class="truncate">${esc(label)}</span>${icon("close", 13)}</button>`;
 }
 
 // The browser handles selection, paste and undo. The mirror paints the highlights.
-export function enableQuickAdd(form, getData, getToday, syncFields, createCollection, {existing = false} = {}) {
+export function enableQuickAdd(form, getData, getToday, syncFields, createCollection, {existing = false, zone} = {}) {
     const input = form.elements.namedItem("title");
     const edit = existing ? editTitle(input.value) : null;
     const matchText = inserted => edit ? edit.update(input.value, input.selectionStart, inserted) : input.value;
@@ -38,10 +41,20 @@ export function enableQuickAdd(form, getData, getToday, syncFields, createCollec
     const literal = new Set();
     let tokens = [], choices;
     const cleanTitle = () => withoutTokens(input.value, tokens);
+    const reminders = bindReminders(form, zone, getToday, refresh, value => {
+        removeTokens(tokens.filter(t => t.field === "reminders" && t.value === value));
+        refresh();
+    });
+
+    function removeTokens(replaced) {
+        if (replaced.length) input.value = edit ? edit.remove(replaced) : withoutTokens(input.value, replaced);
+    }
 
     function showSuggestions() {
         if (input.selectionStart !== input.selectionEnd || input.readOnly) return show();
-        choices = suggest(matchText(), input.selectionStart, getData());
+        choices = suggest(matchText(), input.selectionStart, getData(), {
+            today: getToday(), now: reminderClock(zone), timed: Boolean(form.elements.time.value),
+        });
         show(choices?.items);
     }
 
@@ -58,7 +71,7 @@ export function enableQuickAdd(form, getData, getToday, syncFields, createCollec
 
     function refresh(inserted) {
         const today = getToday();
-        const all = recognize(matchText(inserted), getData(), today);
+        const all = recognize(matchText(inserted), getData(), today, reminderClock(zone));
         for (const word of literal) {
             if (!all.some(t => t.text === word)) literal.delete(word);
         }
@@ -66,17 +79,24 @@ export function enableQuickAdd(form, getData, getToday, syncFields, createCollec
         const values = resolveFields(defaults, tokens, today, savedRecurrence);
         for (const field of fields) form.elements[field].value = values[field] ?? "";
         for (const box of boxes()) box.checked = values.labels.has(Number(box.value));
+        reminders.sync(values.reminders);
         syncFields();
         input.setCustomValidity(cleanTitle() || !input.value ? "" : "Enter a task name, or keep a highlighted word as text.");
         mirror.innerHTML = highlighted(input.value, tokens);
         fitTitle();
         syncScroll();
         detected.hidden = !tokens.length;
-        detected.innerHTML = tokens.map((t, i) => chip(t, i, today)).join("");
+        detected.innerHTML = tokens.map((t, i) => chip(t, i, today, Boolean(values.time))).join("");
     }
 
     async function accept(item) {
         const {prefix, start} = choices;
+        if (item.custom) {
+            input.setRangeText("", start, input.selectionStart, "end");
+            refresh();
+            reminders.open();
+            return;
+        }
         const replacement = prefix + item.name;
         // Replace the rest of an existing token when completing in its middle.
         const text = input.value;
@@ -129,7 +149,7 @@ export function enableQuickAdd(form, getData, getToday, syncFields, createCollec
         if (clearTime) defaults.time = defaults.recurrence = "";
         const replaced = tokens.filter(t => (clearTime && ["time", "recurrence"].includes(t.field)) ||
             (t.field === name && (name !== "labels" || t.value === Number(value))));
-        if (replaced.length) input.value = edit ? edit.remove(replaced) : withoutTokens(input.value, replaced);
+        removeTokens(replaced);
         refresh();
     });
     return cleanTitle;
