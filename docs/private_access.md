@@ -81,6 +81,15 @@ If someone has copied a cookie or a device is lost, replace the password hash
 to revoke all copies. Six failed attempts within one minute temporarily block
 new password checks across browsers. Already unlocked browsers keep working.
 
+## Home Screen icons
+
+Adding the directory at `/` to the Home Screen uses Classic Sail, whether
+the directory is locked or unlocked. The directory uses page-level icons
+and has no site-wide manifest or service worker. [My Todoist](mytodoist.md)
+keeps its own icon and scopes its manifest and notification worker to `/mytodoist/`.
+To regenerate the directory icons on the Mac, run `./tools/build_antibes_icons`
+after updating `main/artwork/classic-sail.png`.
+
 ## Local review and release checks
 
 Mac worktrees with `DJANGO_DEBUG=True`, `LOCAL_APP_DIRECTORY=True` and no hash
