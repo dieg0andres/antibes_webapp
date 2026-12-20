@@ -1,0 +1,36 @@
+{% extends "myfinance/base.html" %}
+{% block content %}
+  <div class="heading">
+    <h1>Transactions</h1>
+    <label class="ledger-sort">Sort by
+      <select name="sort" form="filters">
+        {% for key, option in sort_options.items %}
+          <option value="{{ key }}"{% if sort == key %} selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <a class="btn primary" href="{% url 'myfinance_add' %}" data-editor aria-label="Add transaction">
+      <svg class="icon"><use href="#plus"/></svg><span>Add<span class="wide"> transaction</span></span>
+    </a>
+  </div>
+  <section class="ledger glass" aria-label="Transaction history">
+    <form id="filters" method="post" action="{% url 'myfinance_transactions' %}">
+      {% csrf_token %}
+      <div class="toolbar">
+        <label class="search"><span class="sr">Search</span><svg class="icon"><use href="#search"/></svg>{{ filters.q }}</label>
+        <button class="btn toggle" type="button" aria-expanded="false" aria-controls="options" hidden>
+          <svg class="icon"><use href="#sliders"/></svg>Filters<span id="active-count"></span>
+        </button>
+      </div>
+      <div class="options" id="options">
+        {% for field in filters %}{% if field.name != 'q' %}
+          <label data-filter="{{ field.name }}"><span>{{ field.label }}</span>{{ field }}</label>
+        {% endif %}{% endfor %}
+      </div>
+      <button type="submit" class="btn primary apply-filters">Apply filters</button>
+    </form>
+    <div id="results" aria-live="polite">{% include "myfinance/results.html" %}</div>
+  </section>
+  <dialog id="transaction-dialog" class="glass" aria-labelledby="editor-title"></dialog>
+  {% include "myfinance/discard.html" %}
+{% endblock %}

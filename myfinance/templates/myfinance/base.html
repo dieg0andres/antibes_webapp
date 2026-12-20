@@ -1,0 +1,34 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% include "myfinance/pwa_head.html" %}
+  <script src="{% static 'myfinance/appearance.js' %}"></script>
+  <title>{% block title %}Transactions{% endblock %} · MyFinance</title>
+  <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=3">
+  {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}?v=5">{% endblock %}
+  {% block assets %}<script type="module" src="{% static 'myfinance/transactions.js' %}?v=5"></script>{% endblock %}
+</head>
+<body>
+  {% include "myfinance/icons.html" %}
+  <header class="mast"><div class="wrap">
+    <a class="brand" href="{% url 'myfinance' %}">
+      <img src="{% static 'myfinance/icons/icon-192.png' %}" width="34" height="34" alt="">MyFinance
+    </a>
+    <nav class="sections" aria-label="MyFinance">
+      <a href="{% url 'myfinance' %}{% if request.resolver_match.url_name == 'myfinance_budgets' %}#{{ month|date:'Y-m' }}{% endif %}"{% if request.resolver_match.url_name == 'myfinance' %} aria-current="page"{% endif %}>Dashboard</a>
+      <a href="{% url 'myfinance_transactions' %}"{% if request.resolver_match.url_name != 'myfinance_budgets' and request.resolver_match.url_name != 'myfinance' %} aria-current="page"{% endif %}>Transactions</a>
+      <a href="{% url 'myfinance_budgets' %}"{% if request.resolver_match.url_name == 'myfinance_budgets' %} aria-current="page"{% endif %}>Budgets</a>
+    </nav>
+    {% block actions %}{% endblock %}
+    {% include "myfinance/appearance.html" %}
+    <a href="{% url 'index' %}" class="directory" aria-label="Antibes"><svg class="icon"><use href="#grid"/></svg><span>Antibes</span></a>
+  </div></header>
+  <main class="wrap">
+    <div role="status" id="notice">{% for message in messages %}{{ message }}{% endfor %}</div>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

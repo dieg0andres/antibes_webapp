@@ -1,0 +1,77 @@
+{% if fragment %}<template id="months">{{ filters.month }}</template>{% endif %}
+<div class="summary">
+  <div><strong>{{ count }}</strong> transaction{{ page.paginator.count|pluralize }}
+    {% if filtered %}<a href="{% url 'myfinance_transactions' %}" data-clear>Clear filters</a>{% endif %}
+  </div>
+  <div>Net spending <strong>{{ net }}</strong></div>
+</div>
+{% if filters.errors %}
+  <p class="empty" role="alert">A filter is no longer available. Clear the filters and try again.</p>
+{% elif page %}
+  <table>
+    <thead><tr>
+      {% for header in headers %}
+        <th scope="col"{% if header.column == 'amount' %} class="number"{% endif %}{% if header.direction %} aria-sort="{{ header.direction }}"{% endif %}>
+          <button type="submit" form="filters" name="sort_by" value="{{ header.target }}" title="{{ header.hint }}">
+            {{ header.column|capfirst }}
+            <svg class="icon sort-arrow" viewBox="0 0 24 24" aria-hidden="true">
+              {% if header.direction %}<use href="#arrow"/>{% else %}<path d="m7 9 5-5 5 5M7 15l5 5 5-5"/>{% endif %}
+            </svg>
+          </button>
+        </th>
+      {% endfor %}
+      <th><span class="sr">Edit</span></th>
+    </tr></thead>
+    <tbody>
+      {% for item in page %}
+        <tr>
+          <td class="merchant">
+            <span class="badge {{ item.symbol }}"><svg class="icon"><use href="#{{ item.symbol }}"/></svg></span>
+            <div>
+              <a data-editor href="{% url 'myfinance_edit' item.pk %}" aria-label="Edit {{ item.merchant|default:item.get_kind_display }} on {{ item.date|date:'M j, Y' }} for {{ item.amount }}">{{ item.merchant|default:item.get_kind_display }}</a>
+              {% if sort_column == 'category' %}
+                <span class="compact">{{ item.category.name|default:"Uncategorized" }}</span>
+              {% endif %}
+              <span class="compact">
+                {% if sort_column == 'source' %}
+                  {{ item.source }} · {{ item.subcategory.name|default:item.get_kind_display }}
+                {% else %}
+                  {{ item.subcategory.name|default:item.get_kind_display }} · {{ item.source }}
+                {% endif %}
+              </span>
+            </div>
+          </td>
+          <td class="date">{{ item.date|date:"M j, Y" }}</td>
+          <td class="classification">{{ item.category.name|default:"—" }}<small>{{ item.subcategory.name }}</small></td>
+          <td class="source">{{ item.source }}</td>
+          <td class="number {{ item.kind }}">{% if item.kind == "refund" %}−{% endif %}{{ item.amount }}
+            {% if item.kind != "expense" %}<small>{{ item.get_kind_display }}</small>{% endif %}
+          </td>
+          <td class="edit"><svg class="icon"><use href="#pencil"/></svg></td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if page.has_other_pages %}
+    <nav class="pages" aria-label="Transaction pages">
+      <span>{{ page.start_index }}–{{ page.end_index }} of {{ count }}</span>
+      <div>
+        <button class="btn" form="filters" name="page" aria-label="Previous page"
+                {% if page.has_previous %}value="{{ page.previous_page_number }}"{% else %}disabled{% endif %}>
+          <svg class="icon back"><use href="#chevron"/></svg>
+        </button>
+        {{ page.number }} / {{ page.paginator.num_pages }}
+        <button class="btn" form="filters" name="page" aria-label="Next page"
+                {% if page.has_next %}value="{{ page.next_page_number }}"{% else %}disabled{% endif %}>
+          <svg class="icon"><use href="#chevron"/></svg>
+        </button>
+      </div>
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="empty">
+    <svg class="icon"><use href="#search"/></svg>
+    {% if filtered %}<h2>No matching transactions</h2><p>Try another merchant or clear the filters.</p>
+    {% else %}<h2>No transactions yet</h2><p>Add a transaction to get started.</p>{% endif %}
+  </div>
+{% endif %}

@@ -16,7 +16,11 @@ PAGE_GROUPS = {
         "bridge_remote_control": "Phone remote",
     },
     "Finance": {
-        "personal_finance_dashboard_ui": "Personal finance",
+        "myfinance": "MyFinance",
+        "myfinance_transactions": "Transactions",
+        "myfinance_add": "Add transaction",
+        "myfinance_budgets": "Monthly budgets",
+        "personal_finance_dashboard_ui": "Personal finance (legacy)",
     },
     "Apps & games": {
         "fleet": "Fleet",
@@ -32,6 +36,7 @@ BRIDGE_SCREENS = {
     "calendar": "Calendar", "weather": "Weather", "stocks": "Stocks", "glance": "At a Glance",
 }
 DATA = {
+    "myfinance_data": "MyFinance dashboard",
     "fleet_data": "Fleet health and usage",
     "bridge_photos": "Bridge photos",
     "bridge_weather": "Bridge weather",

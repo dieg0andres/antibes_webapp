@@ -11,17 +11,21 @@
     {% include "main/directory_head.html" %}
   {% elif page == "fleet" %}
     {% include "fleet/pwa_head.html" %}
+  {% elif finance_page %}
+    {% include "myfinance/pwa_head.html" %}
   {% endif %}
   <link rel="stylesheet" href="{% static 'main/css/unlock.css' %}">
 </head>
 <body>
   <main>
     <img class="coast" src="{% static 'main/antibes.svg' %}" alt="" width="460" height="164">
-    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% if page == 'mytodoist' or page == 'mytodoist_dashboard' or page == 'fleet' %}{% url page %}{% else %}{% url 'index' %}{% endif %}">
+    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% if finance_page %}{% url 'myfinance_unlock' %}{% elif page == 'mytodoist' or page == 'mytodoist_dashboard' or page == 'fleet' %}{% url page %}{% else %}{% url 'index' %}{% endif %}">
       {% csrf_token %}
       <input type="hidden" name="page" value="{{ page }}">
       <input type="hidden" name="action" value="unlock">
       {% if page == 'mytodoist' %}<input type="hidden" name="task" value="{{ task }}">{% endif %}
+      {% if page == 'myfinance_edit' %}<input type="hidden" name="transaction_id" value="{{ transaction_id }}">{% endif %}
+      {% if page == 'myfinance_budgets' and month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
       <h1>Antibes</h1>
       <label for="password">Password</label>
       <div class="field">

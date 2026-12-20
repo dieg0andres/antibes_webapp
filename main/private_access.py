@@ -1,6 +1,7 @@
 """Shared password for the directory and its private dashboards, separate from admin."""
 
 import fcntl
+import re
 import time
 from functools import wraps
 
@@ -17,7 +18,10 @@ from django.views.decorators.debug import sensitive_post_parameters, sensitive_v
 COOKIE = "__Host-antibes_access"
 LOCAL_COOKIE = "antibes_local_access"
 MAX_AGE = 400 * 24 * 60 * 60
-PAGES = {"index", "mytodoist", "mytodoist_dashboard", "personal_finance_dashboard_ui", "fleet"}
+FINANCE_PAGES = {
+    "myfinance", "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_budgets",
+}
+PAGES = FINANCE_PAGES | {"index", "mytodoist", "mytodoist_dashboard", "personal_finance_dashboard_ui", "fleet"}
 MAX_FAILURES = 6
 WINDOW = 60
 
@@ -57,17 +61,20 @@ def _task_link(request):
 def _prompt(request, page, local, status=200):
     response = render(request, "main/unlock.html", {
         "page": page,
+        "finance_page": page in FINANCE_PAGES,
         "local": local,
         "host": settings.APP_DIRECTORY_HOST,
         "status": status,
         "task": _task_link(request),
+        "month": request.POST.get("month", "") if request.method == "POST" else request.GET.get("month", ""),
+        "transaction_id": request.resolver_match.kwargs.get("pk") or request.POST.get("transaction_id", ""),
     }, status=status)
     if status == 429:
         response["Retry-After"] = str(WINDOW)
     return response
 
 
-def _access(request, view):
+def _access(request, view, *args, **kwargs):
     page = request.resolver_match.url_name
     local = local_directory(request)
     host, _ = split_domain_port(request.get_host())
@@ -78,7 +85,7 @@ def _access(request, view):
 
     if not settings.PRIVATE_PASSWORD_HASH:
         if local:
-            return view(request)
+            return view(request, *args, **kwargs)
         return HttpResponse("Private pages are temporarily unavailable.", status=503)
 
     cookie = LOCAL_COOKIE if local else COOKIE
@@ -88,8 +95,9 @@ def _access(request, view):
     # Keep each installed app's form and redirect within its own scope.
     app_login = (page in ("mytodoist", "mytodoist_dashboard", "fleet")
                  and request.POST.get("action") in ("unlock", "lock"))
-    if request.method == "POST" and (page == "index" or app_login):
-        if request.POST.get("action") == "lock":
+    finance_login = page == "myfinance_unlock"
+    if request.method == "POST" and (page == "index" or app_login or finance_login):
+        if not finance_login and request.POST.get("action") == "lock":
             from webpush.devices import lock_browser
 
             response = redirect("mytodoist" if page == "mytodoist_dashboard" else page)
@@ -97,23 +105,35 @@ def _access(request, view):
             response.delete_cookie(cookie, samesite="Lax")
             return response
         target = page if app_login else request.POST.get("page")
-        if target not in PAGES:
+        if finance_login and target not in FINANCE_PAGES:
+            target = "myfinance"
+        elif target not in PAGES:
             target = "index"
         status = _password_status(request.POST.get("password"))
         if status != 200:
             return _prompt(request, target, local, status)
-        response = redirect(target)
+        if target == "myfinance_edit":
+            value = request.POST.get("transaction_id", "")
+            if value.isascii() and value.isdecimal() and len(value) <= 19 and 0 < int(value) < 2**63:
+                response = redirect(target, pk=int(value))
+            else:
+                response = redirect("myfinance_transactions")
+        else:
+            response = redirect(target)
         if target == "mytodoist" and (task := _task_link(request)):
             response["Location"] += "?task=" + task
+        if target == "myfinance_budgets" and re.fullmatch(r"[1-9][0-9]{3}-(0[1-9]|1[0-2])", request.POST.get("month", "")):
+            response["Location"] += "?month=" + request.POST["month"]
     elif request.get_signed_cookie(cookie, default=None, salt=salt, max_age=MAX_AGE) == "unlocked":
-        response = view(request)
+        response = view(request, *args, **kwargs)
         # Let the original cookie expire even when a browser keeps checking the badge.
         if page == "fleet_badge":
             return response
         if (page == "mytodoist" and request.method == "GET" and request.GET.get("badge") == "remaining"
                 and request.headers.get("Accept") == "application/json"):
             return response
-    elif page == "mytodoist" and request.headers.get("Accept") == "application/json":
+    elif ((page.startswith("myfinance_") and request.headers.get("X-MyFinance") == "fragment")
+          or (page == "mytodoist" and request.headers.get("Accept") == "application/json")):
         return JsonResponse({"error": "Password required."}, status=403)
     elif page in PAGES and request.method in ("GET", "HEAD"):
         return _prompt(request, page, local)
@@ -132,7 +152,7 @@ def private_view(view):
     @never_cache
     @sensitive_post_parameters("password")
     def wrapped(request, *args, **kwargs):
-        response = _access(request, lambda req: view(req, *args, **kwargs))
+        response = _access(request, view, *args, **kwargs)
         response["X-Robots-Tag"] = "noindex, nofollow"
         return response
 

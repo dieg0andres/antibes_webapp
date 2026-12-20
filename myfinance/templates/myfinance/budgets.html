@@ -1,0 +1,179 @@
+{% extends "myfinance/base.html" %}
+{% load static %}
+{% block title %}{{ month|date:"F Y" }} budget{% endblock %}
+{% block styles %}
+  <link rel="stylesheet" href="{% static 'myfinance/budgets.css' %}?v=5">
+{% endblock %}
+{% block assets %}
+  <script type="module" src="{% static 'myfinance/budgets.js' %}?v=5"></script>
+{% endblock %}
+{% block content %}
+  <div class="heading budget-heading">
+    <h1>Budgets</h1>
+    <nav class="period" aria-label="Budget month">
+      {% if today != month %}<a class="today" href="?month={{ today|date:'Y-m' }}">This month</a>{% endif %}
+      {% if previous %}<a href="?month={{ previous|date:'Y-m' }}" aria-label="Previous month"><svg class="icon back"><use href="#chevron"/></svg></a>{% endif %}
+      <strong>{{ month|date:"F Y" }}</strong>
+      {% if following %}<a href="?month={{ following|date:'Y-m' }}" aria-label="Next month"><svg class="icon"><use href="#chevron"/></svg></a>{% endif %}
+    </nav>
+  </div>
+  <div class="plan">
+    <section class="totals glass" aria-label="Budget totals"
+             data-archived="{{ archived }}" data-other="{{ other_months }}"
+             data-saved="{{ planned|yesno:'1,0' }}">
+      <div><span class="badge month-icon"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg></span>{{ month|date:"F" }} budget<strong id="monthly">{{ monthly }}</strong></div>
+      <div><span class="badge year-icon"><svg class="icon" aria-hidden="true"><use href="#target"/></svg></span>{{ month.year }} budget<strong id="annual">{{ yearly }}</strong></div>
+      {% if locked %}
+        <span class="locked"><svg class="icon"><use href="#lock"/></svg>Historical budget</span>
+      {% elif form.active %}
+        <button class="btn primary" form="budget" type="submit">Save budget</button>
+      {% endif %}
+    </section>
+    <section class="allocations glass{% if locked %} readonly{% endif %}" aria-labelledby="breakdown">
+      <div class="plan-head">
+        <h2 id="breakdown">By category</h2>
+        {% if lines %}
+          <label class="budget-sort" hidden>Sort by<select id="budget-sort"></select></label>
+        {% endif %}
+        {% if copies %}
+          {{ copies|json_script:"copies" }}
+          <select id="copy" aria-label="Copy into blank fields" hidden>
+            <option value="">Copy from…</option>
+            {% for label in copies %}<option>{{ label }}</option>{% endfor %}
+          </select>
+        {% endif %}
+      </div>
+      {% if history_columns %}
+        <div class="history-tools">
+          <label hidden><input id="show-history" type="checkbox" autocomplete="off"> Show spending history</label>
+          <p id="history-info">{% if average_months %}Average includes {{ average_months }}.{% else %}No spending recorded in the preceding three months.{% endif %} A dash means no data.</p>
+        </div>
+      {% endif %}
+      {% if locked %}
+        <p class="hint">This month has a fixed historical budget of {{ monthly }}. No category amounts were recorded.</p>
+      {% elif form.active %}
+        <p class="hint" id="guidance" role="status">Leave an amount blank to skip or clear it. Enter 0 for a zero budget.</p>
+      {% else %}
+        <p class="hint">Add an active category in MyFinance admin to start budgeting.</p>
+      {% endif %}
+      <form id="budget" method="post" action="{% url 'myfinance_budgets' %}" autocomplete="off">
+        {% if not locked and form.active %}
+          {% csrf_token %}
+          <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+          <input type="hidden" name="version" value="{{ version }}">
+          {% if form.errors %}<p class="error" role="alert">Nothing was saved. Check the highlighted fields below.</p>{% endif %}
+        {% endif %}
+        {% if lines or historical %}
+          <div role="table" aria-labelledby="breakdown">
+            <div class="allocation columns" role="row">
+              <span role="columnheader" data-key="name">Category</span>
+              {% for key, label, period in history_columns %}
+                <span role="columnheader" class="actual-heading" data-key="{{ key }}" data-title="{{ label }}"><span>{{ label }}<small>{{ period }}</small></span></span>
+              {% endfor %}
+              <span role="columnheader"{% if not locked %} data-key="monthly"{% endif %}>{{ month|date:"M" }} budget</span>
+              <span role="columnheader" data-key="annual">{{ month.year }} total</span>
+            </div>
+            <div role="rowgroup" id="budget-rows">
+              {% for line in lines %}
+                <div class="allocation" role="row" data-name="{{ line.category }}" data-current="{{ line.current|default_if_none:'' }}">
+                  <div class="category" role="rowheader">
+                    <span class="badge {{ line.symbol }}"><svg class="icon" aria-hidden="true"><use href="#{{ line.symbol }}"/></svg></span>
+                    {% if line.field %}<label for="{{ line.field.id_for_label }}">{{ line.category }}</label>
+                    {% else %}<span>{{ line.category }}{% if not line.category.active %} <small>Archived</small>{% endif %}</span>{% endif %}
+                  </div>
+                  {% for h in line.history %}
+                    <span role="cell" class="actual-value" data-ref="{{ h.key }}" data-cents="{{ h.cents|default_if_none:'' }}">
+                      <span>{{ h.label }}<small>{{ h.period }}</small></span><strong>{{ h.display }}</strong>
+                    </span>
+                  {% endfor %}
+                  {% if line.field %}
+                    <div class="money" role="cell">
+                      <span aria-hidden="true">$</span>{{ line.field }}
+                    </div>
+                  {% else %}
+                    <span role="cell">{{ line.monthly }}</span>
+                  {% endif %}
+                  <span role="cell" class="per-year" data-other="{{ line.other }}">{{ line.yearly }}</span>
+                  {% if line.basis or line.archived_basis %}
+                    <details class="basis-source">
+                      <summary>Budget basis</summary>
+                      {% if line.basis %}{{ line.basis }}{% else %}
+                        <textarea readonly aria-label="Budget basis for {{ line.category }}">{{ line.archived_basis }}</textarea>
+                      {% endif %}
+                    </details>
+                    {{ line.basis.errors }}
+                  {% endif %}
+                  {{ line.field.errors }}
+                </div>
+              {% endfor %}
+            </div>
+            {% if historical %}
+              <div class="allocation past" role="row">
+                <div class="category" role="rowheader"><span class="badge"><svg class="icon"><use href="#lock"/></svg></span>Historical budgets</div>
+                {% for column in history_columns %}<span class="actual-value" role="cell"></span>{% endfor %}
+                <span role="cell">{% if locked %}{{ monthly }}{% else %}—{% endif %}</span>
+                <span role="cell">{{ historical }}</span>
+              </div>
+            {% endif %}
+          </div>
+        {% endif %}
+      </form>
+    </section>
+    <aside class="calendar glass">
+      <div class="plan-head">
+        <h2>{{ month.year }} overview</h2>
+        <nav class="period" aria-label="Budget year">
+          {% if last_year %}<a href="?month={{ last_year|date:'Y-m' }}" aria-label="Previous year"><svg class="icon back"><use href="#chevron"/></svg></a>{% endif %}
+          {% if next_year %}<a href="?month={{ next_year|date:'Y-m' }}" aria-label="Next year"><svg class="icon"><use href="#chevron"/></svg></a>{% endif %}
+        </nav>
+      </div>
+      <p class="hint"><span id="count">{{ count }}</span> of 12 months budgeted</p>
+      <nav class="months" aria-label="Months of {{ month.year }}">
+        {% for item in months %}
+          <a href="?month={{ item.date|date:'Y-m' }}"{% if item.date == month %} aria-current="date"{% endif %}>
+            {{ item.date|date:"F" }}
+            {% if item.locked %}<svg class="icon" role="img" aria-label="Historical"><use href="#lock"/></svg>{% endif %}
+            <span>{{ item.total }}</span>
+          </a>
+        {% endfor %}
+      </nav>
+      {% if historical %}<p class="legend"><svg class="icon"><use href="#lock"/></svg>Historical totals are included in {{ month.year }}.</p>{% endif %}
+    </aside>
+  </div>
+  {% if has_basis %}
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="basis-add" viewBox="0 0 24 24">
+        <path d="M12 21H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v6M8 8h8m-8 4h4m6 3v7m-3.5-3.5h7"/>
+      </symbol>
+      <symbol id="basis-note" viewBox="0 0 24 24">
+        <path d="M14 21H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8l-7 7Zm0 0v-5a2 2 0 0 1 2-2h5M8 8h8m-8 4h4"/>
+      </symbol>
+    </svg>
+    <dialog id="basis-dialog" aria-labelledby="basis-title basis-category" aria-describedby="basis-hint">
+      <div class="basis-head">
+        <span id="basis-icon"></span>
+        <div>
+          <p>{{ month|date:"F Y" }}</p>
+          <h2 id="basis-category"></h2>
+        </div>
+        <button type="button" class="icon-btn" id="basis-close" aria-label="Close without changes">
+          <svg class="icon" aria-hidden="true"><use href="#close"/></svg>
+        </button>
+      </div>
+      <div class="basis-label">
+        <label id="basis-title" for="basis-text">Budget basis</label>
+        <span id="basis-amount"></span>
+      </div>
+      <div id="basis-history" role="group" aria-label="Spending history"></div>
+      <p class="basis-periods">{% if average_months %}Average includes {{ average_months }}.{% else %}No entries for the three-month average.{% endif %}</p>
+      <textarea id="basis-text" rows="6" autofocus autocomplete="off"
+                placeholder="How did you arrive at this amount?&#10;&#10;Include any assumptions, estimates or calculations."></textarea>
+      <p id="basis-hint">This note is saved when you select Save budget.</p>
+      <div class="basis-actions">
+        <button type="button" id="basis-clear">Clear note</button>
+        <button type="button" class="btn" id="basis-cancel">Cancel</button>
+        <button type="button" class="btn primary" id="basis-apply">Apply note</button>
+      </div>
+    </dialog>
+  {% endif %}
+{% endblock %}

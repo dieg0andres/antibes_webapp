@@ -1,0 +1,9 @@
+{% extends "myfinance/base.html" %}
+{% block title %}Review budget{% endblock %}
+{% block styles %}{% endblock %}
+{% block assets %}{% endblock %}
+{% block content %}
+  <div class="heading"><h1>{{ month|date:"F Y" }} budget</h1></div>
+  <p role="alert">Your changes were not saved. Reload the latest budget and check the category amounts before trying again.</p>
+  <div class="heading"><a class="btn primary" href="?month={{ month|date:'Y-m' }}">Review latest budget</a></div>
+{% endblock %}

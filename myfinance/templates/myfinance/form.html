@@ -1,0 +1,51 @@
+<form id="editor" action="{{ request.path }}" method="post" autocomplete="off" {% if form.is_bound %}data-bound{% endif %} {% if batch %}data-batch{% endif %}>
+  {% csrf_token %}
+  {% if editing %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
+  <div class="form-head">
+    <h2 id="editor-title">{% if editing %}Edit{% else %}Add{% endif %} transaction</h2>
+    <a href="{% url 'myfinance_transactions' %}" data-cancel aria-label="Close"><svg class="icon"><use href="#close"/></svg></a>
+  </div>
+  <p role="alert" class="error" id="form-error"></p>
+  {% if stale %}
+    <div role="alert" class="warning">This transaction changed elsewhere. Your edits haven’t been saved.
+      <a href="{{ request.path }}" data-editor>Load the latest version</a>
+    </div>
+  {% endif %}
+  {{ form.non_field_errors }}
+  <fieldset class="kinds">
+    <legend class="sr">Transaction type</legend>
+    {% for choice in form.kind %}<label>{{ choice.tag }}<span>{{ choice.choice_label }}</span></label>{% endfor %}
+  </fieldset>
+  {{ form.kind.errors }}
+  <div class="pair">
+    <div><label for="id_amount">Amount (USD)</label><div class="money"><span>$</span>{{ form.amount }}</div>{{ form.amount.errors }}</div>
+    <div><label for="id_date">Date</label>{{ form.date }}{{ form.date.errors }}</div>
+  </div>
+  <div class="picker">
+    <label for="id_merchant">Merchant</label>{{ form.merchant }}{{ form.merchant.errors }}
+    <div id="suggestions" role="listbox" aria-label="Merchants" hidden></div>
+  </div>
+  <div class="pair classification-fields">
+    <div><label for="id_category">Category</label>{{ form.category }}{{ form.category.errors }}</div>
+    <div><label for="id_subcategory">Subcategory</label>{{ form.subcategory }}{{ form.subcategory.errors }}</div>
+  </div>
+  <div><label for="id_source">Source</label>{{ form.source }}{{ form.source.errors }}</div>
+  <details {% if form.description.value or form.comments.value or form.description.errors or form.comments.errors %}open{% endif %}>
+    <summary>Description &amp; comments</summary>
+    <label for="id_description">Description</label>{{ form.description }}{{ form.description.errors }}
+    <label for="id_comments">Comments</label>{{ form.comments }}{{ form.comments.errors }}
+  </details>
+  {% if duplicate %}
+    <div class="warning" role="alert">A transaction with this merchant, type, amount, date and source already exists.
+      <label><input type="checkbox" name="confirm" value="{{ duplicate }}"> Save this separate transaction anyway</label>
+    </div>
+  {% endif %}
+  <div class="buttons">
+    <a class="cancel" href="{% url 'myfinance_transactions' %}" data-cancel>Cancel</a>
+    {% if not stale %}
+      <button class="btn primary">{% if editing %}Save changes{% else %}Save{% endif %}</button>
+      {% if not editing %}<button class="btn" name="another" value="1">Save &amp; add another</button>{% endif %}
+    {% endif %}
+  </div>
+  {{ merchants|json_script:"merchant-data" }}
+</form>

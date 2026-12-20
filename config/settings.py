@@ -110,6 +110,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'main',
     'fleet',
+    'myfinance',
     'mytodoist',
     'webpush',
 ]

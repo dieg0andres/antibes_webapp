@@ -1,0 +1,231 @@
+# MyFinance
+
+## Appearance and installation
+
+Open the palette in the header to choose **Light** or **Dark**, a preset
+accent, or a custom color with the **+** swatch. Each browser remembers
+the selection across all MyFinance pages. The defaults are Dark and Mint.
+
+Choose **Install MyFinance** in the same menu to install the standalone
+app with the Momentum icon or see browser instructions. The app opens
+at `/personal_finance/`. Its worker shows a reconnect page for offline
+navigations. It never stores financial data or queues writes. Sign-in
+uses the same private access as the directory.
+On supported devices, the installed app offers **Add transaction**,
+**View transactions** and **Monthly budget** from its shortcut menu.
+
+## Dashboard
+
+Open **MyFinance** in the Antibes directory or visit `/personal_finance/`.
+The private dashboard opens on the latest month with spending activity.
+Use the arrows, choose a period, or switch to **Annual**. The selected period
+can also be bookmarked, for example `/personal_finance/#2026-10`.
+
+- **Latest by source** shows the most recent transaction date for each
+  account, including transfers, across the whole ledger. **This month**
+  returns to the current month in Houston and keeps the category filter.
+- When a month has a category plan, **Review** highlights positive net
+  spending in categories with no allocation. Open it to see the categories
+  and their transactions. A deliberate zero counts as an allocation.
+  Annual views, historical totals and months without a plan skip this alert.
+- The spending chart compares the 12 months ending in the selected month.
+  **Annual** opens a comparison across years. Choose the calendar year,
+  all recorded months, or years in the chart menu. Select a point to see
+  ranked subcategories. The stacked view breaks down each period by category.
+  With a category selected, stacks show subcategories and open merchant totals.
+- Select a category in the spending mix or table to explore subcategories,
+  merchants and individual transactions. The ring shows the shares of positive
+  category totals. Net credits still count in spending and the category table.
+  **Recent expenses** shows the latest ten entries per source across dates.
+  Open a transaction for its description, comments and edit link.
+- In **Categories** or **Subcategories**, click a column header to sort and
+  click again to reverse the order. **Sort by** offers the same choices.
+  The table starts with the highest net spending. Missing values sort last
+  in both directions. A budget sort temporarily falls back to net spending
+  when the period or filter has no category budgets.
+- Select **Net spending** or **Transactions** to open the transaction list.
+  **Sort by** orders the full selection by date (newest first), amount
+  (highest to lowest, with refunds below zero), or merchant (A–Z).
+  The drawer keeps your choice until you reload the dashboard. **Back**
+  returns to the sorted list, including any rows loaded with **Show more**.
+- The annual budget sums the monthly budgets on file. Net spending includes
+  the entire selected period. When only some months have plans, remaining
+  budget and percent used compare spending in those months with their plans.
+  Historical totals apply only at the whole-month level. A dash means no
+  budget or no applicable percentage, including a zero denominator.
+- **Pivot table** starts with categories by month for the selected year.
+  Pick row and column dimensions, swap them, choose a measure, change the
+  period, filter by source or search row names. Click a heading to sort.
+  Cells and totals open the records behind them. Refunds as a separate
+  measure show positive amounts returned. Budget uses only category, month
+  and year, with a separate historical total. Download CSV exports every
+  matching row and column, including those outside the visible page.
+
+Loading the dashboard or choosing **Refresh** reads SQLite. The private
+`/personal_finance/data/` endpoint supplies the same snapshot as the page.
+Filtering and pivot calculations run in the browser using integer cents.
+Descriptions and comments load only when an individual entry is opened.
+There is no background spreadsheet refresh. The separate legacy dashboard
+at `/personal_finance/dashboard/ui/` still uses CSV snapshots.
+
+## Transactions
+
+Open **Transactions** or go to `/personal_finance/transactions/`. The workspace
+uses the Antibes private password and shares SQLite records with Django admin.
+
+- Click **Merchant**, **Date**, **Category**, **Source** or **Amount** to sort
+  all matches. Click the same header again to reverse the order. The **Sort by**
+  menu offers both directions for every column, including on phones. The list
+  starts with the newest transactions. Changing the sort returns to page one.
+  Changing or clearing filters keeps the selected order.
+- Refunds sort below zero. Transfers sort by their displayed amount.
+  Unclassified transfers come last when sorting by category in either direction.
+  Ties on merchant, category, source or amount show the newest entry first.
+- Search merchants, descriptions, comments, categories, subcategories and
+  sources. Combine a month, source and category with **Filters** for type and
+  subcategory. Phones put all filters under **Filters**. The count and net
+  spending include all matches across pages. Refunds reduce spending and
+  transfers are excluded. Search terms stay out of the URL.
+- Select **Add transaction** or open `/personal_finance/add/` directly.
+  Enter an unsigned amount and choose Expense, Refund or Transfer. The date
+  starts on today in Houston. Select a merchant suggestion with a tap or
+  the arrow keys and Enter, or type a new name. For new entries, choose
+  from the merchant’s three most frequent active category and subcategory
+  pairs. Recent use breaks ties. Each pair suggests its last active source.
+  Manual selections take priority. When editing, suggestions fill only the name.
+- **Save & add another** keeps the date, source and type and focuses the
+  next amount. Merchant suggestions respect the batch source. The browser
+  remembers the last source for later visits. Matching date, amount, merchant,
+  type and source trigger a warning so you can confirm a separate purchase.
+- Closing a changed form prompts you to **Keep editing** or **Discard**.
+  The browser may show its own warning on reload or when leaving the page.
+- Select a transaction to edit it. Saving updates the list with its existing
+  filters. An older draft cannot overwrite a more recent save. If a conflict
+  appears, review the newer version before trying again.
+
+## Monthly budgets
+
+Open **Budgets** from MyFinance or visit `/personal_finance/budgets/`.
+The editor opens to the current month in Houston. Use the month arrows or
+choose a month in the year overview. The year arrows keep the selected month.
+Direct links such as `/personal_finance/budgets/?month=2027-01` work after
+unlocking the directory.
+
+- Click **Category**, the monthly budget, or the annual total to sort.
+  Click again to reverse, or choose **Sort by**. The order starts at A–Z.
+  Totals update as you type. Amount sorts use the draft and keep rows in
+  place while you tab between fields. Missing values come last in either
+  direction. The historical total stays separate at the bottom.
+- Choose **Show spending history** to compare each category with last month,
+  the average over the preceding three months and the same month last year.
+  The same comparisons appear in **Budget basis** even when the table is
+  collapsed. The figures use actual spending less refunds, exclude transfers,
+  and never change the budget. A dash means no spending records for that
+  month across the ledger. The average skips those months and counts zero
+  for an unused category in a recorded month. A partial current month
+  is labeled **to date**. The editor lists the months included in the average.
+- Enter dollar amounts for active categories. The monthly and calendar-year
+  totals update as you type. The annual total includes each planned month
+  once, including historical totals. A dash means there is no budget.
+- For the current or a future month, use the note icon beside a category to
+  explain how you calculated its budget. **Apply note** keeps the text in
+  the draft. **Save budget** saves all amounts and notes together. Highlighted
+  icons mark existing notes. **Cancel** or Escape discards the popup edit.
+- Each note belongs to one month and category. Copying amounts leaves notes
+  alone. Use **Clear note**, then **Remove note** to remove the text. A note
+  needs an amount, which can be zero. Saved notes remain available after
+  the month ends. Archived categories show their notes read-only.
+- Leave an amount blank to skip a category. Clearing a saved amount removes
+  that allocation on save. Enter `0` for a deliberate zero budget.
+- When a category plan exists for the previous month or the same month last
+  year, **Copy from…** fills blank fields for matching active categories.
+  Review the amounts and choose **Save budget** to save just the selected
+  month. The entire form saves together. Reload if another tab changed it.
+- Archived allocations stay in the totals and are read-only. Locked historical
+  months have only a total. They cannot be edited or used as copy sources.
+
+## Administration
+
+Open `/admin/myfinance/` with a Django staff account that has MyFinance
+permissions. Each of the five models uses Django's view, add, change and
+delete permissions. The Antibes directory password alone gives no admin access.
+Bulk deletion is disabled. The superuser database preview omits amounts,
+merchant names, account names and free text.
+
+The initial schema creates five empty tables in the configured SQLite database.
+It imports no data and adds no scheduled jobs. The existing Personal Finance
+dashboard and its CSV export continue to work independently. Bridge and
+Retirement retain their existing spreadsheet settings.
+
+## Review in a blank checkout
+
+Use fictional records for this exercise. The worktree has its own database.
+
+1. Add a source, such as **Test account**. The intended initial choices at
+   cutover are Apple Card and BoA Checking. Additional sources can be added
+   in admin without a code change.
+2. Create **Food** and **Travel** in Categories. Create **Other** under each.
+   The transaction form displays the full pair. A subcategory in use keeps
+   its parent. Clear **Active** on an entry to retire it from new selections
+   while preserving existing references.
+3. Enter a $10.25 expense and a $2.25 refund for the same merchant.
+   The spending calculation gives $8.00. A transfer between accounts adds
+   nothing to spending. Enter unsigned dollar amounts with up to two decimal
+   places. Storage and calculations use integer cents.
+4. Set monthly budgets of $100 for **Food** and $50 for **Travel** in the
+   same month. This gives a $150 plan. A category can have only one allocation
+   per month. Archiving the category preserves that amount in the rollup.
+5. Delete test transactions and allocations before deleting their referenced
+   entries. The admin prevents deleting entries still in use.
+
+## Import historical expenses
+
+`import_expensesdb` is a one-time offline import. It reads an unformatted
+snapshot of **ExpensesDB** and has no Google client or spreadsheet write path.
+Keep the snapshot, reconciliation report, backups and review credentials
+private and outside Git. Preserve the worktree database and its private
+files before removing the worktree.
+
+The input is a JSON object with `sheet` set to `ExpensesDB`, the numeric
+`sheet_id`, and a `values` array. Use the unformatted values of B1:I through
+the last row, retaining the header and any intervening blank rows in their
+original order. The columns are Date, Category, Subcategory, Merchant,
+Description, Amount, Source and Comments. Dates are Sheets serial days.
+The importer takes the calendar date and converts amounts to integer cents.
+It rejects sub-cent amounts beyond floating-point noise.
+
+1. In a local checkout with the schema applied, confirm the target SQLite
+   database and take a verified backup. Start with all five finance tables empty.
+2. Run `python manage.py import_expensesdb PATH` for a dry run. It executes
+   the full import and reconciliation in a transaction, then rolls back.
+3. Inspect any blank amounts. Preserve those rows for follow-up and use
+   `--skip-blank-amount-row N` once per reviewed blank row. The set must match
+   the snapshot exactly. Explicit zeros are imported.
+4. Repeat the verified command with `--apply` to commit. Verify the result
+   against the source and back up the populated local database.
+
+Positive and zero amounts count as expenses, including card payments.
+Negative amounts are represented as refunds with an unsigned amount.
+Each priced row retains a unique read-only ExpensesDB row number that can
+be searched in transaction admin. Identical purchases remain distinct.
+Replaying the import verifies existing rows and totals without editing
+them. A mismatch stops the import. There is no synchronization with Sheets.
+
+## Budget rules
+
+The database stores a month as its first calendar day. The monthly total is
+the sum of the categories. The annual total sums the months in that year.
+`MonthlyBudget.total_cents(year, month)` and `MonthlyBudget.total_cents(year)`
+return `None` when no budget exists, distinct from an explicit zero.
+
+The import creates one historical total of **$35,000** for each distinct
+past month represented in the imported transactions. These rows use
+`HISTORICAL_MONTH_CENTS` with a null category.
+Those totals are read-only in both the editor and admin. A month cannot mix an assumed total with
+category allocations. A missing budget never defaults to $35,000 as time passes.
+Neither `Budget_26` nor `Budget_27` is an input.
+
+The importer uses normal model saves. Django bulk writes skip the
+cross-record validation for archived selections and historical budgets.
+The database enforces unique allocations, the historical amount and one
+historical row per month.

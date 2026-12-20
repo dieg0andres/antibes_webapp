@@ -1,0 +1,228 @@
+"""One shared spending ledger. Monetary values are USD cents throughout."""
+
+from datetime import date
+
+from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
+from django.db import models, transaction
+from django.db.models import F, Q, Sum
+from django.db.models.functions import Lower, Trim
+from django.utils import timezone
+
+
+HISTORICAL_MONTH_CENTS = 3_500_000
+
+
+class FinanceModel(models.Model):
+    class Meta:
+        abstract = True
+
+    def save(self, *args, **kwargs):
+        # Enforce the same cross-record rules for ORM writes and admin forms.
+        with transaction.atomic():
+            self.full_clean()
+            super().save(*args, **kwargs)
+
+    def available_choices(self, field):
+        """Keep an archived selection on an existing record, even after its parent retires."""
+        target = self._meta.get_field(field).related_model
+        active = Q(active=True)
+        if target is Subcategory:
+            active &= Q(category__active=True)
+        if not self._state.adding:
+            original = type(self).objects.filter(pk=self.pk).values(field)
+            active |= Q(pk__in=original)
+        return target.objects.filter(active)
+
+    def check_choices(self, *fields):
+        errors = {}
+        for field in fields:
+            key = getattr(self, field + "_id")
+            if key and not self.available_choices(field).filter(pk=key).exists():
+                errors[field] = "Choose an active entry."
+        if errors:
+            raise ValidationError(errors)
+
+
+class NamedEntry(FinanceModel):
+    name = models.CharField(max_length=100)
+    active = models.BooleanField(default=True, help_text="Clear to archive and keep existing records.")
+    display_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        abstract = True
+        ordering = ["display_order", "name"]
+        constraints = [
+            models.UniqueConstraint(Lower(Trim("name")), name="%(class)s_unique_name",
+                                    violation_error_message="This name is already in use."),
+        ]
+
+    def clean(self):
+        self.name = " ".join((self.name or "").split())
+        if not self.name:
+            raise ValidationError({"name": "Enter a name."})
+
+    def __str__(self):
+        return self.name
+
+
+class Category(NamedEntry):
+    color = models.CharField(max_length=7, blank=True, help_text="Optional hex color, e.g. #008060.",
+                             validators=[RegexValidator(r"^#[0-9a-fA-F]{6}$", "Use a six-digit hex color.")])
+    icon = models.SlugField(blank=True, help_text="Optional icon name.")
+
+    class Meta(NamedEntry.Meta):
+        verbose_name_plural = "categories"
+
+
+class Source(NamedEntry):
+    """Payment accounts are managed as records so adding one needs no code change."""
+
+
+class Subcategory(NamedEntry):
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="subcategories")
+
+    class Meta:
+        verbose_name_plural = "subcategories"
+        ordering = ["category", "display_order", "name"]
+        constraints = [
+            models.UniqueConstraint("category", Lower(Trim("name")), name="subcategory_unique_in_category",
+                                    violation_error_message="This category already has that subcategory."),
+        ]
+
+    def clean(self):
+        super().clean()
+        self.check_choices("category")
+        if not self._state.adding and self.transactions.exists() and (
+            Subcategory.objects.filter(pk=self.pk).exclude(category_id=self.category_id).exists()
+        ):
+            raise ValidationError({"category": "A subcategory in use cannot move to a different category."})
+
+    def __str__(self):
+        return f"{self.category} / {self.name}"
+
+
+class MoneyRecord(FinanceModel):
+    amount_cents = models.PositiveBigIntegerField()
+
+    class Meta:
+        abstract = True
+
+    def clean_fields(self, exclude=None):
+        # IntegerField otherwise silently truncates e.g. 1.4 cents to 1.
+        if "amount_cents" not in (exclude or ()) and type(self.amount_cents) is not int:
+            raise ValidationError({"amount_cents": "Enter an integer number of cents."})
+        super().clean_fields(exclude=exclude)
+
+
+class TransactionQuerySet(models.QuerySet):
+    def spending_cents(self):
+        return self.aggregate(total=Sum(
+            models.Case(
+                models.When(kind=Transaction.Kind.EXPENSE, then=F("amount_cents")),
+                models.When(kind=Transaction.Kind.REFUND, then=-F("amount_cents")),
+                default=0, output_field=models.BigIntegerField(),
+            ), default=0,
+        ))["total"]
+
+
+class Transaction(MoneyRecord):
+    class Kind(models.TextChoices):
+        EXPENSE = "expense", "Expense"
+        REFUND = "refund", "Refund"
+        TRANSFER = "transfer", "Transfer"
+
+    date = models.DateField(default=timezone.localdate, db_index=True)
+    # Row number in the frozen ExpensesDB snapshot. Manual entries have no row.
+    expensesdb_row = models.PositiveIntegerField("ExpensesDB row", unique=True, null=True, editable=False)
+    kind = models.CharField(max_length=8, choices=Kind, default=Kind.EXPENSE)
+    source = models.ForeignKey(Source, on_delete=models.PROTECT, related_name="transactions")
+    subcategory = models.ForeignKey(Subcategory, on_delete=models.PROTECT, related_name="transactions",
+                                   blank=True, null=True)
+    merchant = models.CharField(max_length=255, blank=True)
+    description = models.TextField(blank=True)
+    comments = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    objects = TransactionQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-date", "-pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(kind="transfer") | (
+                    Q(kind__in=["expense", "refund"], subcategory__isnull=False) & ~Q(merchant="")
+                ),
+                name="classified_spending_or_transfer",
+            ),
+        ]
+
+    def clean(self):
+        self.merchant = (self.merchant or "").strip()
+        self.check_choices("source", "subcategory")
+        if self.kind in (self.Kind.EXPENSE, self.Kind.REFUND):
+            errors = {}
+            if not self.merchant:
+                errors["merchant"] = "Enter the merchant for this expense or refund."
+            if not self.subcategory_id:
+                errors["subcategory"] = "Select a subcategory for this expense or refund."
+            if errors:
+                raise ValidationError(errors)
+
+    @property
+    def category(self):
+        return self.subcategory.category if self.subcategory_id else None
+
+    def __str__(self):
+        return f"{self.date} · {self.get_kind_display()} #{self.pk}"
+
+
+class MonthlyBudget(MoneyRecord):
+    """One allocation per category, or one explicit historical total for the whole month."""
+
+    month = models.DateField()
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="budgets",
+                                null=True, blank=True)
+    basis = models.TextField("budget basis", blank=True, null=True)
+
+    class Meta:
+        ordering = ["-month", "category"]
+        constraints = [
+            # SQLite stores DateField as ISO text. Use a native check so an independent
+            # SQLite backup can run integrity_check without Django's date functions.
+            models.CheckConstraint(condition=Q(month__endswith="-01"), name="budget_first_of_month"),
+            models.UniqueConstraint(fields=["month", "category"], name="budget_month_category"),
+            # SQLite treats NULLs as distinct in the ordinary unique constraint.
+            models.UniqueConstraint(fields=["month"], condition=Q(category__isnull=True),
+                                    name="one_historical_budget_per_month"),
+            models.CheckConstraint(condition=Q(category__isnull=False) | Q(amount_cents=HISTORICAL_MONTH_CENTS),
+                                   name="fixed_historical_budget"),
+        ]
+
+    def clean(self):
+        self.check_choices("category")
+        self.basis = (self.basis or "").replace("\r\n", "\n").strip() or None
+        if self.basis and self.category_id is None:
+            raise ValidationError({"basis": "Only category budgets can have a basis."})
+        if not isinstance(self.month, date):
+            return
+        historical = self.category_id is None
+        others = MonthlyBudget.objects.filter(month=self.month).exclude(pk=self.pk)
+        if others.filter(category__isnull=not historical).exists():
+            raise ValidationError("A historical total and category budgets cannot share a month.")
+        if historical:
+            if self.month >= timezone.localdate().replace(day=1):
+                raise ValidationError("Historical totals are only for past months.")
+            if not Transaction.objects.filter(date__year=self.month.year, date__month=self.month.month).exists():
+                raise ValidationError("A historical budget needs transactions in that month.")
+
+    @classmethod
+    def total_cents(cls, year, month=None):
+        """A missing plan is different from a deliberate zero budget."""
+        rows = cls.objects.filter(month__year=year)
+        if month is not None:
+            rows = rows.filter(month__month=month)
+        return rows.aggregate(total=Sum("amount_cents"))["total"]
+
+    def __str__(self):
+        return f"{self.month:%Y-%m} · {self.category or 'Historical total'}"
