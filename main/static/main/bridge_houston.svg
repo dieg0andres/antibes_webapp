@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 190" preserveAspectRatio="none">
+  <defs>
+    <pattern id="windows" width="27" height="37" patternUnits="userSpaceOnUse">
+      <path d="M4 3h4m2 0h3M20 9h4M6 15h7M0 23h4m12 6h4m0 5h5" stroke="#ffce98" stroke-width="2"/>
+    </pattern>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#78516e"/><stop offset="1" stop-color="#302b50"/>
+    </linearGradient>
+    <g id="distant" fill="#6f4765">
+      <path d="M0 158v-33h20v-12h13v-8h23v29h12v-17h23v-16h22v23h36v-9h17v-11h23v19h16V95h32v30h15v-8h11V87h14v34h25v13h14v-23h12v-5h21v12h24v40Z"/>
+    </g>
+  </defs>
+  <g opacity=".53">
+    <use href="#distant"/><use href="#distant" x="365" y="-11"/>
+    <use href="#distant" x="730"/><use href="#distant" x="1095" y="4"/>
+  </g>
+  <path fill="#463656" d="M0 164v-24h56v-11h32v8h52v-32h21v-5h18v36h33v-18h36V80h29v30h24V97h16V54h41v65h22V87h33v22h36v-6h65V87h72v13h33V57h21V36h34v83h96V95h39V70h32v51h68V65h43v39h48v-9h37v20h19V86h32v42h54v-16h26v23h24v-27h23v-6h10v36h99v-9h28v13h108v29Z"/>
+  <path fill="url(#glass)" d="M317 54h13v42h-13zm333-18h10v64h-10zm270 29h11v46h-11Z"/>
+  <!-- The stepped crown of Heritage Plaza, the curved Wells Fargo tower,
+       the chamfered Chase tower and the two slanted Pennzoil roofs. -->
+  <path fill="#282541" d="M0 178v-29h92v-7h45v-8h64v-20h66v9h51v-17h26v-9h34v18h27V62h6V51h6v-6h5v-8h25v8h5v6h6v11h6v44h18V85h37v37h20V47q2-10 14-10V24q12-6 35-1v104h26v-24h19V80h38v46h18V19l12-13h42v122h20V61l44 27v28h14V76l41 27v23h28V54l31-16 13 7v76h30v-9h29V84h35v52h33v-20h46v21h41v-6h99v11h46v-7h41v12h40v-8h26v12h58v35Z"/>
+  <path fill="url(#glass)" d="M405 62h13v43h-13zM539 47q2-10 14-10v87h-14zm150-28 12-13v116h-12zm74 42 12 7v61h-12zm58 15 10 6v53h-10zm72-22 31-16v90h-31z"/>
+  <path fill="url(#windows)" opacity=".68" d="M424 63h35v59h-35zm65 27h22v23h-22zm73-60h22v87h-22zm76 59h28v43h-28zm68-69h31v110h-31zm75 58 20 12v30h-20zm55 16 20 13v21h-20zm72-33 11-6v74h-11zm94 32h24v40h-24zm-798 28h51v22h-51zm125-9h43v15h-43z"/>
+  <path fill="#191e38" d="M0 186v-39h78v-10h33v15h57v-4h74v-17h37v-6h21v28h40v-23h43v-8h37v26h18v-13h25v-22h56v33h41v-21h31v11h61v-8h35v13h41v-29h32v34h46v-19h66v10h43v-28h22v17h26v10h73v8h51v-18h33v18h85v-5h27v13h81v-15h61v12h66v35Z"/>
+  <path fill="url(#windows)" opacity=".5" d="M247 135h44v18h-44zm100-1h61v19h-61zm123-16h45v27h-45zm263 1h22v25h-22zm90 13h47v13h-47zm265 1h20v15h-20z"/>
+  <path fill="#10172b" d="M0 144q39-7 81 11 45-10 102 4 102-12 180 1 107-8 199-11 75 2 187 8 113-13 180-5 117-5 179 6 75-6 135-3 82-16 157-12v47H0Z"/>
+</svg>

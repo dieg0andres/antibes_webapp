@@ -131,9 +131,17 @@ class BridgeBalanceTests(SimpleTestCase):
     def test_zero_is_a_real_balance(self):
         self.months[0] = ["Dec2029", 0]
         response = self.client.get(self.url)
+        self.assertContains(response, 'data-amount="0.00" data-as-of="2029-12-31"')
         self.assertContains(response, "0.0%")
         self.assertContains(response, "$2.50K")
         self.assertNotContains(response, "—")
+
+    def test_glance_gets_the_formatted_balance_independently_of_the_plan(self):
+        self.months[0] = ["Dec2029", 1234567.89]
+        self.plans[1] = []
+        response = self.client.get(self.url)
+        self.assertContains(response, 'data-amount="1,234.57" data-as-of="2029-12-31"')
+        self.assertContains(response, "<span>$</span>1,234.57<span>K</span>")
 
     def test_missing_or_zero_plan_cannot_produce_a_percentage(self):
         for row in [[], [0], ["#N/A"]]:
@@ -169,12 +177,14 @@ class BridgeBalanceTests(SimpleTestCase):
         with self.assertLogs("main.views_helpers.bridge_helpers", level="WARNING"):
             stale = self.client.get(self.url)
             self.assertContains(stale, "Showing Dec 30 data")
+            self.assertContains(stale, 'data-amount="1.25" data-as-of="2029-12-30"')
             self.assertContains(stale, "50.0%")
             self.assertNotContains(stale, "private details")
             self.client.get(self.url)
             self.assertEqual(self.read.call_count, 2)
             self.clock.return_value += timedelta(minutes=1)
             new_month = self.client.get(self.url)
+            self.assertContains(new_month, 'data-amount="" data-as-of=""')
             self.assertContains(new_month, "Retrying automatically")
             self.assertNotContains(new_month, "50.0%")
             self.assertNotContains(new_month, "<figure>")

@@ -152,6 +152,10 @@ for (let i = 0; i < Math.max(dials.length, typeFaces.length); i++) {
 export const clockFaces = faces.map(([name]) => name);
 const mounted = new WeakMap();
 
+export function houstonTime(now) {
+    return Object.fromEntries(houston.formatToParts(now).map(({type, value}) => [type, value]));
+}
+
 export function renderClock(container, index, now) {
     let face = mounted.get(container);
     if (!face || face.index !== index || face.root.parentNode !== container) {
@@ -163,7 +167,7 @@ export function renderClock(container, index, now) {
         container.replaceChildren(root);
         mounted.set(container, face);
     }
-    const time = Object.fromEntries(houston.formatToParts(now).map(({type, value}) => [type, value]));
+    const time = houstonTime(now);
     const minute = Math.floor(now.getTime() / 60000);
     const changed = minute !== face.minute;
     if (changed) {

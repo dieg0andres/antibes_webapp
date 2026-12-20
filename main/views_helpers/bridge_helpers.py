@@ -77,7 +77,7 @@ def build_balance_context() -> dict:
         context["notice"] = f"Showing {snapshot.as_of:%b %d} data. Retrying automatically."
 
     balance, plan = snapshot.balance_k, snapshot.plan_k
-    context.update(balance=balance, plan=plan)
+    context.update(balance=balance, plan=plan, as_of=snapshot.as_of)
     if balance is None:
         missing = "Balance and plan unavailable" if plan is None else f"No balance entered for {today:%B}"
         context.setdefault("notice", missing)

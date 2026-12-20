@@ -121,9 +121,11 @@
         <dl{% if balance >= 100 or plan >= 100 %} class="large"{% endif %}>
             <div>
                 <dt>Balance</dt>
-                <dd class="balance">
-                    {% if balance != None %}<span>$</span>{{ balance|floatformat:"2g" }}<span>K</span>{% else %}—{% endif %}
+                {% with amount=balance|floatformat:"2g" %}
+                <dd class="balance" data-amount="{{ amount }}" data-as-of="{{ as_of|date:'Y-m-d' }}">
+                    {% if balance != None %}<span>$</span>{{ amount }}<span>K</span>{% else %}—{% endif %}
                 </dd>
+                {% endwith %}
             </div>
             <div>
                 <dt>{{ now|date:"Y" }} plan</dt>
@@ -188,6 +190,7 @@
                 if (!updated) throw new Error();
                 display.replaceWith(updated);
                 display = updated;
+                window.frameElement?.dispatchEvent(new Event("balancechange"));
                 scheduleRefresh();
             } catch {
                 // Keep the last reading visible while the display reconnects.

@@ -2,6 +2,7 @@ import {clockFaces, renderClock} from "./bridge_clocks.js";
 import {worldViews, renderWorld} from "./bridge_world.js";
 import {calendarViews, houstonDate, renderCalendar} from "./bridge_calendar.js";
 import {renderWeather} from "./bridge_weather.js";
+import {glanceViews, renderGlance} from "./bridge_glance.js";
 import {renderStock} from "./bridge_stocks.js";
 import {setupReceiver} from "./bridge_remote.js";
 import {album, createRotation, photoInterval, saveShuffle, skipPhoto, stepPhoto} from "./bridge_slideshow.js";
@@ -12,20 +13,22 @@ const nav = document.querySelector("nav");
 const status = document.querySelector("#announcement");
 const pairing = document.querySelector("#pairing");
 const urls = screen.dataset;
-const features = ["bridge", "photos", "clock", "world", "calendar", "weather", "stocks"];
+const features = ["bridge", "photos", "clock", "world", "calendar", "weather", "stocks", "glance"];
 const resumeKey = "bridge:midnight";
 const resume = takeSelections();
 const positions = Object.fromEntries(features.map(name => [name, 0]));
 positions.clock = Math.max(0, clockFaces.indexOf(resume.clock));
 positions.world = Math.max(0, worldViews.indexOf(resume.world));
 positions.calendar = Math.max(0, calendarViews.indexOf(resume.calendar));
+positions.glance = Math.max(0, glanceViews.indexOf(resume.glance));
 positions.weather = resume.weather ?? 0;
 const minute = 60_000;
 const stockInterval = 3 * minute;
 const quotes = new Map();
 const openedDay = +houstonDate(new Date());
 let nextReloadAttempt = 0;
-let active, watchlist, weather, rotation, calendarDay;
+let nextBalanceRetry = Date.now() + minute;
+let active, watchlist, weather, rotation, calendarDay, glanceMinute;
 let nextPhotoScan = 0, nextWatchlist = 0, nextForecast = 0, nextSlide = 0;
 let hintTimer, revision = 0;
 
@@ -61,6 +64,7 @@ async function reloadDashboard() {
         sessionStorage.setItem(resumeKey, JSON.stringify({
             clock: clockFaces[positions.clock], world: worldViews[positions.world],
             calendar: calendarViews[positions.calendar],
+            glance: glanceViews[positions.glance],
             weather: positions.weather,
             stocks: watchlist?.symbols[positions.stocks],
         }));
@@ -88,6 +92,7 @@ function choices() {
         case "clock": return clockFaces;
         case "world": return worldViews;
         case "calendar": return calendarViews;
+        case "glance": return glanceViews;
         case "photos": return rotation ? album(rotation) : [];
         case "stocks": return watchlist?.symbols || [];
         case "weather":
@@ -104,7 +109,7 @@ function announce(pendingQuote = false) {
     if (pendingQuote && options.length) return;
     const n = positions[active];
     const label = active === "photos" ? "Photo" : options[n];
-    const feature = active === "world" ? "World clocks" : active;
+    const feature = {world: "World clocks", glance: "At a Glance"}[active] || active;
     status.textContent = options.length ? `${feature}, ${label}, ${n + 1} of ${options.length}` : feature;
 }
 
@@ -234,6 +239,10 @@ async function showPhoto(version, direction) {
     message("No readable photos", "Use JPG, PNG, WebP or GIF files up to 50 megapixels.");
 }
 
+function usesWeather() {
+    return active === "weather" || active === "glance";
+}
+
 async function refreshWeather() {
     nextForecast = Infinity;
     try {
@@ -241,8 +250,11 @@ async function refreshWeather() {
     } catch {
         weather = weather?.current ? {...weather, stale: true} : {current: null};
     }
-    nextForecast = Date.now() + (weather.current && !weather.stale ? 15 : 2) * minute;
-    if (active === "weather") draw();
+    // A second display can receive a cached reading near the end of its 15 minutes.
+    const remaining = Date.parse(weather.updated_at) + 15 * minute - Date.now();
+    nextForecast = Date.now() + (weather.current && !weather.stale && remaining > 0
+        ? Math.min(remaining, 15 * minute) : 2 * minute);
+    if (usesWeather()) draw();
 }
 
 function checkWeather(now) {
@@ -253,6 +265,18 @@ function checkWeather(now) {
         draw();
     }
     if (now >= nextForecast) refreshWeather();
+}
+
+function drawGlance(now) {
+    // The same-origin balance frame owns the spreadsheet refresh and rounding.
+    const reading = balance.contentDocument?.querySelector("[data-amount]")?.dataset;
+    if (!reading && now >= nextBalanceRetry) {
+        // An initial HTTP failure leaves the frame without its own retry timer.
+        nextBalanceRetry = now.getTime() + minute;
+        balance.src = balance.src;
+    }
+    renderGlance(screen, positions.glance, now, reading, weather);
+    glanceMinute = Math.floor(now.getTime() / minute);
 }
 
 function draw(direction = 0) {
@@ -275,6 +299,9 @@ function draw(direction = 0) {
         case "calendar":
             calendarDay = houstonDate(new Date());
             renderCalendar(screen, index, calendarDay);
+            break;
+        case "glance":
+            drawGlance(new Date());
             break;
         case "weather":
             if (weather?.current) renderWeather(screen, weather, index);
@@ -299,9 +326,17 @@ function select(name) {
     screen.hidden = !balance.hidden;
     screen.replaceChildren();
     screen.dataset.feature = active;
-    if (active === "weather") checkWeather(new Date());
+    if (usesWeather()) checkWeather(new Date());
     draw();
     showHints();
+}
+
+function selectFromHash() {
+    const [name, layout] = location.hash.slice(1).split("/");
+    if (name === "glance" && layout) {
+        positions.glance = Math.max(0, glanceViews.findIndex(view => view.toLowerCase() === layout));
+    }
+    select(name);
 }
 
 function move(key) {
@@ -309,7 +344,6 @@ function move(key) {
     if (key === "left" || key === "right") {
         const n = (features.indexOf(active) + direction + features.length) % features.length;
         select(features[n]);
-        history.replaceState(null, "", location.pathname + (n ? "#" + active : ""));
     } else {
         const count = choices().length;
         if (count < 2) return;
@@ -317,7 +351,11 @@ function move(key) {
         if (active === "clock") screen.replaceChildren();
         draw(direction);
         showHints();
+        if (active !== "glance") return;
     }
+    const layout = active === "glance" ? "/" + glanceViews[positions.glance].toLowerCase() : "";
+    const hash = active === "bridge" ? "" : "#" + active + layout;
+    history.replaceState(null, "", location.pathname + hash);
 }
 
 const updatePairing = setupReceiver(move);
@@ -329,7 +367,12 @@ document.addEventListener("keydown", event => {
     event.preventDefault();
     if (!event.repeat) move(event.key.slice(5).toLowerCase());
 });
-window.addEventListener("hashchange", () => select(location.hash.slice(1)));
+function balanceChanged() {
+    if (active === "glance") drawGlance(new Date());
+}
+balance.addEventListener("load", balanceChanged);
+balance.addEventListener("balancechange", balanceChanged);
+window.addEventListener("hashchange", selectFromHash);
 window.addEventListener("resize", () => {
     if (active === "stocks" && screen.querySelector(".stock")) draw();
 });
@@ -340,6 +383,7 @@ function tick() {
     if (pairing.open) updatePairing();
     if (active === "clock") renderClock(screen, positions.clock, now);
     if (active === "world") renderWorld(screen, positions.world, now);
+    if (active === "glance" && glanceMinute !== Math.floor(now.getTime() / minute)) drawGlance(now);
     const today = +houstonDate(now);
     if (rotation?.priority.size && now >= nextPhotoScan) {
         // Even if the network is down at midnight, yesterday's label expires.
@@ -353,7 +397,7 @@ function tick() {
     // The server supplies Houston midnight timestamps even on 23/25-hour days.
     if (now >= nextPhotoScan) scanPhotos();
     if (now >= nextWatchlist) refreshWatchlist();
-    if (active === "weather") checkWeather(now);
+    if (usesWeather()) checkWeather(now);
     if ((active === "photos" || active === "stocks") && now >= nextSlide) {
         if (active === "stocks" && choices().length > 1) {
             positions.stocks = (positions.stocks + 1) % choices().length;
@@ -361,7 +405,7 @@ function tick() {
         draw(1);
     }
 }
-select(location.hash.slice(1));
+selectFromHash();
 tick();
 setInterval(tick, 1000);
 document.addEventListener("visibilitychange", () => {

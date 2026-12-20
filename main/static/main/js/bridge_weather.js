@@ -46,7 +46,11 @@ function illustration({icon, is_day = true}) {
         ${shapes[icon] || shapes.unknown}</svg>`;
 }
 
-function value(number, unit = "°") {
+export function weatherIcon(current) {
+    return paints + illustration(current);
+}
+
+export function value(number, unit = "°") {
     return Number.isFinite(number) ? number + unit : "—";
 }
 
