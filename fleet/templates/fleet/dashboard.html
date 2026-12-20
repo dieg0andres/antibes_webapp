@@ -8,9 +8,9 @@
   <meta name="referrer" content="same-origin">
   <title>Fleet · Antibes</title>
   {% include "fleet/pwa_head.html" %}
-  <link rel="stylesheet" href="{% static 'fleet/dashboard.css' %}?v=3">
+  <link rel="stylesheet" href="{% static 'fleet/dashboard.css' %}?v=5">
   <link rel="stylesheet" href="{% static 'fleet/alerts.css' %}">
-  <script type="module" src="{% static 'fleet/dashboard.js' %}?v=4"></script>
+  <script type="module" src="{% static 'fleet/dashboard.js' %}?v=5"></script>
 </head>
 <body>
   <main id="fleet-machine-profile" data-url="{% url 'fleet_data' %}" data-home="{% url 'index' %}"{% if local %} data-local{% endif %}>

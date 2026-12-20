@@ -84,10 +84,9 @@ body { margin:0; font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-seri
 }
 .af-app .af-wave{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 .af-app .af-bar{min-height:55px;gap:13px}
-.af-app .af-logo{width:28px;height:28px}
-.af-app .af-brand{gap:8px;font-size:18px;font-weight:710;letter-spacing:-.65px}
-.af-app .af-breadcrumb{color:color-mix(in srgb,var(--af-silver) 50%,transparent);font-size:18px;font-weight:300}
-.af-app .af-name{font-size:16px;font-weight:580;letter-spacing:-.32px}
+.af-app .af-brand{flex:none;font-size:20px;font-weight:710;letter-spacing:-.55px}
+.af-app .af-brand a{display:flex;align-items:center;min-width:44px;min-height:44px}
+.af-app .af-logo{border-radius:24%}
 .af-app .af-preview{
   margin-left:auto;gap:6px;color:var(--af-silver);font-size:12px;font-weight:520;
 }
@@ -454,10 +453,7 @@ body { margin:0; font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-seri
 @container (min-width:531px){.af-app .af-day .af-shortval{display:none}}
 @container (max-width:400px){
   .af-app .af-bar{gap:6px;flex-wrap:wrap}
-  .af-app .af-breadcrumb{font-size:14px}
-  .af-app .af-logo{width:24px;height:24px}
-  .af-app .af-brand{font-size:16px;gap:4px}
-  .af-app .af-name{font-size:13px}
+  .af-app .af-brand{font-size:18px}
   .af-app .af-preview{font-size:11px;padding:4px}
   .af-app .af-preview .af-icon,.af-app .af-sub .af-icon,.af-app .af-dtag .af-icon{display:none}
   .af-app .af-sub{gap:8px}
