@@ -16,6 +16,7 @@ from django.views.decorators.http import require_http_methods
 
 from main.private_access import private_view
 from . import reminders
+from .deployment import deployment_label
 from .pwa import push_config
 from .forms import FilterForm, LabelForm, ProjectForm, ScheduleForm, TaskForm
 from .models import COLORS, DATE_FILTERS, ICONS, Label, Project, SavedFilter, Task
@@ -161,6 +162,7 @@ def _workspace_assets():
             imports[url] = f"{url}?v={version}"
     return {
         "version": version,
+        "deployed": deployment_label(version),
         "import_map": json.dumps({"imports": imports}).replace("<", "\\u003c"),
     }
 
@@ -199,7 +201,7 @@ def workspace(request):
     if request.headers.get("Accept") == "application/json":
         if request.GET.get("check") == "version":
             version, _ = _workspace_release()
-            return JsonResponse({"version": version})
+            return JsonResponse({"version": version, "deployed": deployment_label(version)})
         if request.GET.get("badge") == "remaining":
             return JsonResponse({"badge": remaining_today()})
         if request.GET.get("reminders") == "due":

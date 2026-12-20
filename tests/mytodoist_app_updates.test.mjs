@@ -11,8 +11,9 @@ async function preview(t, version = loaded) {
     const server = {read: () => Response.json({version}), editing: false};
     const reload = t.mock.fn();
     function panel() {
-        const elements = {"[role=status]": {}, "[data-update]": {}, "[data-later]": {}};
+        const elements = {"[role=status]": {}, "[data-update]": {}, "[data-later]": {}, "[data-deployed]": {}};
         return {dataset: {}, querySelector: selector => elements[selector],
+            stamp: elements["[data-deployed]"],
             message: elements["[role=status]"], action: elements["[data-update]"], later: elements["[data-later]"]};
     }
     const banner = panel(), info = panel();
@@ -59,6 +60,22 @@ test("Launch and manual checks use only the uncached same-origin version", async
     assert.equal(info.action.textContent, "Update now");
     assert.equal(banner.message.textContent, "A new version is available");
     assert.equal(banner.hidden, false);
+    assert.equal(reload.mock.callCount(), 0);
+});
+
+test("Verification fills in the loaded deployment time without showing a newer release as installed", async t => {
+    const {info, server, manual, reload} = await preview(t);
+    const deployed = "Jul 1, 2026 · 8:35 PM CDT";
+    server.read = () => Response.json({version: loaded, deployed});
+    manual();
+    await flush();
+    assert.equal(info.stamp.textContent, deployed);
+    assert.equal(info.dataset.state, "current");
+    server.read = () => Response.json({version: newer, deployed: "Dec 20, 2026 · 3:30 AM CST"});
+    manual();
+    await flush();
+    assert.equal(info.dataset.state, "available");
+    assert.equal(info.stamp.textContent, deployed);
     assert.equal(reload.mock.callCount(), 0);
 });
 

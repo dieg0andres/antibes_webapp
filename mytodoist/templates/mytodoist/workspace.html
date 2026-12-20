@@ -53,7 +53,8 @@
       </form>
     {% endif %}
     <div class="app-version">
-      <div>Version <code>{{ version }}</code></div>
+      <div>Last deployed · Houston time</div>
+      <div data-deployed>{{ deployed|default:"Not recorded" }}</div>
       <p role="status">Checking for updates…</p>
       <button type="button" class="menu-row" data-update>Check for updates</button>
     </div>

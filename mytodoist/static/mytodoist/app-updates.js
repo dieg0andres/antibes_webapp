@@ -17,13 +17,15 @@ export function setupAppUpdates(api, menu, blocked) {
     if (!banner || !loaded) return;
     const url = new URL(api.action);
     url.searchParams.set("check", "version");
-    let state, available, postponed;
+    let state, available, postponed, deployed;
 
     function render() {
         const checking = state === "checking";
         const info = menu.querySelector(".app-version");
         if (info) {
             info.dataset.state = state;
+            const stamp = info.querySelector("[data-deployed]");
+            if (stamp && deployed) stamp.textContent = deployed;
             info.querySelector("[role=status]").textContent = messages[state];
             const action = info.querySelector("[data-update]");
             action.disabled = checking;
@@ -50,9 +52,12 @@ export function setupAppUpdates(api, menu, blocked) {
                 state = "locked";
             } else {
                 if (!response.ok) throw new Error();
-                const {version} = await response.json();
+                const {version, deployed: label} = await response.json();
                 if (typeof version !== "string" || !/^[0-9a-f]{16}$/.test(version)) throw new Error();
                 available = version === loaded ? null : version;
+                // A page can open before verification finishes. Only fill in
+                // the time for the version this device is actually running.
+                if (!available && typeof label === "string") deployed = label;
                 state = available ? "available" : "current";
             }
         } catch {

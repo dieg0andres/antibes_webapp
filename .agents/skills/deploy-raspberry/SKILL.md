@@ -224,8 +224,20 @@ Check exit status after each step. The [verification script](../../../ops/verify
 checks for a stable master with workers, the Unlock Antibes page, Bridge
 Enhanced and representative JavaScript during the first 30 seconds.
 Verify release-specific content separately, including access restrictions,
-changed assets and any affected database features. Resume any paused
-services according to the maintenance plan, using step 6 for Fleet.
+changed assets and any affected database features.
+
+After the new web release passes verification, record its completion time
+on P1. From the release checkout with its environment active, run
+
+```bash
+python manage.py record_mytodoist_deployment
+```
+
+Confirm the printed Houston time. The command associates the current My
+Todoist files with this deployment in an ignored local JSON file. It does
+not change SQLite. Skip it on baseline checks, health checks and ordinary
+restarts. Resume any paused services according to the maintenance plan,
+using step 6 for Fleet.
 
 ## 6. Restart or resume Fleet only when authorized
 
