@@ -36,7 +36,7 @@ class AdminTestCase(TestCase):
 class NavigationTests(AdminTestCase):
     def test_index_and_sidebar_keep_auth_and_link_all_sections(self):
         index = self.client.get(url("index"))
-        for title in ("Users", "Groups", "MyTodoist", "Fleet", "Media", "Database overview"):
+        for title in ("Users", "Groups", "My Todoist", "Fleet", "Media", "Database overview"):
             self.assertContains(index, title)
         for link in (
             url("auth_user_changelist"), url("auth_group_changelist"),
@@ -66,7 +66,7 @@ class NavigationTests(AdminTestCase):
         self.client.force_login(staff)
         index = self.client.get(url("index"))
         self.assertContains(index, "Machines")
-        for name in ("MyTodoist", "Samples", "Database overview", "Bridge photos"):
+        for name in ("My Todoist", "Samples", "Database overview", "Bridge photos"):
             self.assertNotContains(index, name)
         for link in (*links, url("mytodoist_task_changelist"), url("fleet_sample_changelist")):
             self.assertEqual(self.client.get(link).status_code, 403)

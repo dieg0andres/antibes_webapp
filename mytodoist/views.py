@@ -16,6 +16,7 @@ from django.views.decorators.http import require_http_methods
 
 from main.private_access import private_view
 from . import reminders
+from .pwa import push_config
 from .forms import FilterForm, LabelForm, ProjectForm, ScheduleForm, TaskForm
 from .models import COLORS, DATE_FILTERS, ICONS, Label, Project, SavedFilter, Task
 from .recurrence import next_due
@@ -157,9 +158,14 @@ def workspace_context(data):
         "data": data,
         "options": {
             "colors": COLORS, "icons": ICONS, "dates": DATE_FILTERS, "zone": settings.TIME_ZONE,
+            "push": push_config(),
         },
         "can_lock": bool(settings.PRIVATE_PASSWORD_HASH),
     }
+
+
+def remaining_today():
+    return Task.objects.filter(completed=False, due__lte=timezone.localdate()).count()
 
 
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -182,7 +188,9 @@ def workspace(request):
         return JsonResponse({"id": item_id, "data": snapshot()})
 
     if request.headers.get("Accept") == "application/json":
+        if request.GET.get("badge") == "remaining":
+            return JsonResponse({"badge": remaining_today()})
         if request.GET.get("reminders") == "due":
-            return JsonResponse({"reminders": reminders.due()})
+            return JsonResponse({"reminders": reminders.due(), "badge": remaining_today()})
         return JsonResponse({"data": snapshot()})
     return render(request, "mytodoist/workspace.html", workspace_context(snapshot()))

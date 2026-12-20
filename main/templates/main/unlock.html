@@ -5,14 +5,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Unlock Antibes</title>
+  {% if page == "mytodoist" or page == "mytodoist_dashboard" %}
+    {% include "mytodoist/pwa_head.html" %}
+  {% endif %}
   <link rel="stylesheet" href="{% static 'main/css/unlock.css' %}">
 </head>
 <body>
   <main>
     <img class="coast" src="{% static 'main/antibes.svg' %}" alt="" width="460" height="164">
-    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% url 'index' %}">
+    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% if page == 'mytodoist' or page == 'mytodoist_dashboard' %}{% url page %}{% else %}{% url 'index' %}{% endif %}">
       {% csrf_token %}
       <input type="hidden" name="page" value="{{ page }}">
+      <input type="hidden" name="action" value="unlock">
+      {% if page == 'mytodoist' %}<input type="hidden" name="task" value="{{ task }}">{% endif %}
       <h1>Antibes</h1>
       <label for="password">Password</label>
       <div class="field">
@@ -38,6 +43,26 @@
     </form>
   </main>
   <script>
+    {% if page == "mytodoist" or page == "mytodoist_dashboard" %}
+    navigator.clearAppBadge?.().catch(() => {});
+    {% elif page == "index" %}
+    // Locking Antibes from the directory also locks the task app in this browser.
+    if (navigator.serviceWorker) {
+      const scope = new URL("{% url 'mytodoist' %}", location.href).href;
+      navigator.serviceWorker.getRegistration(scope).then(registration => {
+        if (registration?.scope === scope) registration.active?.postMessage({type: "clear-badge"});
+      }).catch(() => {});
+    }
+    {% endif %}
+    {% if page == "mytodoist" %}
+    navigator.serviceWorker?.addEventListener("message", event => {
+      const id = event.data?.taskId;
+      if (event.source?.scriptURL === new URL("{% url 'mytodoist_worker' %}", location.href).href &&
+          event.data?.type === "open-reminder" && Number.isSafeInteger(id) && id > 0) {
+        document.querySelector("[name=task]").value = id;
+      }
+    });
+    {% endif %}
     const field = document.getElementById("password");
     const reveal = document.querySelector(".reveal");
     reveal.hidden = false;

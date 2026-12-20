@@ -14,34 +14,9 @@ export function reminderPicker(task, today) {
         </div>
         <p class="reminder-help">All times use Chicago time. Try <b>!30m</b> for 30 minutes from now
             or <b>!15mb</b> for 15 minutes before a timed task.</p>
-        <p class="reminder-help">Keep MyTodoist open for alerts. Missed reminders appear when you return.</p>
-        <button type="button" class="text-action reminder-notifications" hidden></button>
+        <button type="button" class="text-action reminder-notifications" data-push-settings
+            aria-haspopup="dialog" aria-controls="push-settings">Notifications on this device</button>
     </details>`;
-}
-
-function bindNotifications(button) {
-    if (!window.Notification || !window.isSecureContext) return;
-    const setting = "mytodoist.reminderNotifications";
-    function render() {
-        try {
-            const enabled = Notification.permission === "granted" && localStorage.getItem(setting) === "on";
-            button.hidden = false;
-            button.disabled = Notification.permission === "denied";
-            button.textContent = button.disabled ? "Notifications blocked in this browser" :
-                enabled ? "Turn off browser notifications" : "Enable browser notifications";
-        } catch { button.hidden = true; }
-    }
-    button.onclick = async () => {
-        try {
-            if (Notification.permission === "granted" && localStorage.getItem(setting) === "on") {
-                localStorage.removeItem(setting);
-            } else if (Notification.permission === "granted" || await Notification.requestPermission() === "granted") {
-                localStorage.setItem(setting, "on");
-            }
-            render();
-        } catch { button.textContent = "Browser notifications unavailable"; }
-    };
-    render();
 }
 
 export function bindReminders(form, zone, getToday, refresh, removeShortcut) {
@@ -54,7 +29,6 @@ export function bindReminders(form, zone, getToday, refresh, removeShortcut) {
     picker.addEventListener("toggle", () => {
         if (picker.open) picker.scrollIntoView({block: "nearest"});
     });
-    bindNotifications(picker.querySelector(".reminder-notifications"));
     const hour = Number(reminderClock(zone).slice(0, 2)) + 1;
     date.value = offset(getToday(), Math.floor(hour / 24)) + "T" + String(hour % 24).padStart(2, "0") + ":00";
     add.onclick = () => {

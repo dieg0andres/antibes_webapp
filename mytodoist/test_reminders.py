@@ -42,6 +42,38 @@ class ReminderTests(TestCase):
         if expected == 200:
             self.assertEqual(result, {"ok": True})
 
+    def test_badge_tracks_today_and_overdue_independently_of_reminders(self):
+        def count():
+            response = self.client.get(self.url, {"badge": "remaining"}, HTTP_ACCEPT="application/json")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("no-store", response["Cache-Control"])
+            self.assertEqual(set(response.json()), {"badge"})
+            return response.json()["badge"]
+
+        task = Task.objects.create(title="Today", due="2027-01-01")
+        overdue = Task.objects.create(title="Earlier", due="2026-12-30")
+        Task.objects.create(title="Done", due="2026-12-31", completed=True)
+        Task.objects.create(title="Unscheduled")
+        Task.objects.create(title="Later", due="2027-01-02")
+        self.assertEqual(count(), 2)
+        response = self.client.get(self.url, {"reminders": "due"}, HTTP_ACCEPT="application/json")
+        self.assertEqual(response.json(), {"badge": 2, "reminders": []})
+        self.post(kind="task", action="complete", id=task.pk, revision=task.revision)
+        self.assertEqual(count(), 1)
+        self.post(kind="task", action="delete", id=overdue.pk, revision=overdue.revision)
+        self.assertEqual(count(), 0)
+        self.now.return_value = datetime(2027, 1, 2, 5, 59, tzinfo=UTC)
+        self.assertEqual(count(), 0)
+        self.now.return_value += timedelta(minutes=1)
+        self.assertEqual(count(), 1)
+
+    @override_settings(PRIVATE_PASSWORD_HASH="locked")
+    def test_locked_badge_does_not_reveal_task_counts(self):
+        Task.objects.create(title="Private", due="2026-12-31")
+        response = self.client.get(self.url, {"badge": "remaining"}, HTTP_ACCEPT="application/json")
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn("badge", response.json())
+
     def test_saved_list_retains_ids_deduplicates_and_clears(self):
         initial = self.save([{"after": 30}, {"after": 30}, {"at": "2027-01-02T12:30"}])
         task = initial["data"]["tasks"][0]

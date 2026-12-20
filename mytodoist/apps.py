@@ -3,4 +3,4 @@ from django.apps import AppConfig
 
 class MyTodoistConfig(AppConfig):
     name = "mytodoist"
-    verbose_name = "MyTodoist"
+    verbose_name = "My Todoist"

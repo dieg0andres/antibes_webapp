@@ -2,6 +2,7 @@ import {projectIcons} from "./project-icons.js";
 
 // Small, locally drawn line icons. All interactive icons have a text label.
 const paths = {
+    device: "M5 4h14q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM12 17v3m-4 0h8",
     bell: "M5 10a7 7 0 0 1 14 0c0 5 2 5 2 7H3c0-2 2-2 2-7ZM10 20a2.3 2.3 0 0 0 4 0M12 2v1",
     dashboard: "M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z",
     repeat: "m16 2 4 4-4 4M20 6H8a5 5 0 0 0-5 5m5 11-4-4 4-4m-4 4h12a5 5 0 0 0 5-5",
@@ -62,10 +63,15 @@ export function tool(action, name, label, attrs = "") {
         title="${esc(label)}" ${attrs}>${icon(name)}</button>`;
 }
 
-export function themeToggle() {
-    return `<button type="button" class="theme-switch" data-action="theme" role="switch"
-        aria-label="Dark mode" aria-checked="false" title="Toggle dark mode">
-        <span>${icon("sun", 15)}${icon("moon", 15)}</span></button>`;
+export function appearancePicker() {
+    return `<label class="theme-switch" title="Appearance">
+        <select id="appearance" aria-label="Appearance">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="system" selected>Follow Device</option>
+        </select>
+        ${icon("sun", 16)}${icon("moon", 16)}${icon("device", 16)}${icon("down", 14)}
+    </label>`;
 }
 
 export function options(items, current) {

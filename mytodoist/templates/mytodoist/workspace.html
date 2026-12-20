@@ -6,15 +6,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   {% block base %}{% endblock %}
-  <title>{% block title %}Today{% endblock %} · mytodoist</title>
-  <script>
-    try {
-      if (localStorage.getItem("mytodoist.theme") === "dark") document.documentElement.dataset.theme = "dark";
-    } catch {}
-  </script>
+  {% include "mytodoist/pwa_head.html" %}
+  <title>{% block title %}Today{% endblock %} · My Todoist</title>
+  <script src="{% static 'mytodoist/appearance.js' %}?v={{ version }}"></script>
   <link rel="stylesheet" href="{% static 'mytodoist/workspace.css' %}?v={{ version }}">
   <link rel="stylesheet" href="{% static 'mytodoist/dashboard.css' %}?v={{ version }}">
   <link rel="stylesheet" href="{% static 'mytodoist/phone.css' %}?v={{ version }}" media="(max-width: 600px)">
+  <link rel="stylesheet" href="{% static 'mytodoist/push-settings.css' %}?v={{ version }}">
   <script type="importmap">{{ import_map|safe }}</script>
   <script type="module" src="{% static 'mytodoist/workspace.js' %}?v={{ version }}"></script>
 </head>
@@ -30,7 +28,8 @@
 
   <div id="menu" popover="auto"></div>
   <dialog id="editor" aria-labelledby="editor-title"></dialog>
-  <dialog id="search" aria-label="Search mytodoist"></dialog>
+  <dialog id="push-settings" aria-label="Notifications"></dialog>
+  <dialog id="search" aria-label="Search My Todoist"></dialog>
   <dialog id="copy-link" aria-label="Copy link">
     <label>Copy link<input type="text" readonly></label>
     <form method="dialog"><button class="secondary">Done</button></form>
@@ -39,10 +38,11 @@
   <aside id="reminder-alerts" aria-label="Task reminders" aria-live="polite" hidden></aside>
 
   <template id="account">
+    <button type="button" class="menu-row" data-push-settings>Notifications</button>
     <a class="menu-row" href="{% url 'index' %}">App directory</a>
     <a class="menu-row" href="{% url 'mytodoist_dashboard' %}">Dashboard</a>
     {% if can_lock %}
-      <form action="{% url 'index' %}" method="post">
+      <form action="{% url 'mytodoist' %}" method="post">
         {% csrf_token %}
         <button class="menu-row" type="submit" name="action" value="lock">Lock this browser</button>
       </form>

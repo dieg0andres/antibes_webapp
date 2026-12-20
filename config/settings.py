@@ -60,6 +60,9 @@ if not SECRET_KEY:
 # Only local development environments opt in to technical error pages.
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 APP_DIRECTORY_HOST = "app.antibesln.com"
+WEBPUSH_APPS = ("mytodoist",)
+WEBPUSH_KEY_DIR = BASE_DIR / "secret_store" / "webpush"
+WEBPUSH_SUBJECT = env("WEBPUSH_SUBJECT", default="https://" + APP_DIRECTORY_HOST).strip()
 LOCAL_APP_DIRECTORY = env.bool("LOCAL_APP_DIRECTORY", default=False)
 PRIVATE_PASSWORD_HASH = env("PRIVATE_PASSWORD_HASH", default="").strip()
 
@@ -102,6 +105,7 @@ INSTALLED_APPS = [
     'main',
     'fleet',
     'mytodoist',
+    'webpush',
 ]
 
 UNFOLD = {"SITE_TITLE": "Antibes", "SITE_HEADER": "Antibes"}

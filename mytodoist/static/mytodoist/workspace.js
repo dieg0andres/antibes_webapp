@@ -10,6 +10,8 @@ import {planView} from "./dashboard.js";
 import {taskGestures} from "./gestures.js";
 import {onReturn, refresher} from "./refresh.js";
 import {startReminderAlerts} from "./reminder-alerts.js";
+import {setupPush} from "./push-settings.js";
+import {remainingToday, updateBadge} from "./badge.js";
 import {batchMarkup, dockMarkup, phoneToolbar, selectionTools, viewLink, viewMenu} from "./phone.js";
 
 const $ = selector => document.querySelector(selector);
@@ -29,9 +31,11 @@ let today = dayInZone(config.zone);
 let start = today;
 let data, view, display, editing, pending = false, timer;
 let savingCollection;
+let reminderTask = null;
 
 function loadData(raw) {
     data = raw;
+    updateBadge(remainingToday(data.tasks, dayInZone(config.zone)));
     for (const kind of ["task", "project", "label", "filter"]) {
         for (const item of data[kind + "s"]) item.kind = kind;
     }
@@ -56,17 +60,8 @@ function displayKey() {
     return "mytodoist.display." + key(view);
 }
 
-function applyTheme(dark) {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    $(".theme-switch")?.setAttribute("aria-checked", String(dark));
-}
-
-window.addEventListener("storage", event => {
-    if (event.key === "mytodoist.theme") applyTheme(event.newValue === "dark");
-});
-
 function drawPage() {
-    document.title = view.name + " · mytodoist";
+    document.title = view.name + " · My Todoist";
     dock.hidden = !phone.matches;
     document.body.classList.toggle("selecting", Boolean(selection));
     $("#page").innerHTML = pageMarkup({data, view, today, start, display, phone: phone.matches, selection});
@@ -77,7 +72,7 @@ function drawPage() {
         return;
     }
     $("#toolbar").innerHTML = phone.matches ? phoneToolbar(view, display) : toolbarMarkup(view, display);
-    applyTheme(document.documentElement.dataset.theme === "dark");
+    $("#appearance").value = document.documentElement.dataset.appearance || "system";
     dock.innerHTML = phone.matches ? dockMarkup(view, today) : "";
 }
 
@@ -159,6 +154,14 @@ function editingCollection() {
     return $("input.collection-name:not([hidden]), #menu:popover-open .collection-appearance");
 }
 
+function openReminderTask() {
+    if (!reminderTask) return;
+    const task = find("task/" + reminderTask);
+    reminderTask = null;
+    if (task) openEditor(task);
+    else notify("This task is no longer available.");
+}
+
 const updates = refresher({
     blocked: () => pending || editor.open || Boolean(selection) || Boolean(editingCollection()),
     async read() {
@@ -176,14 +179,20 @@ const updates = refresher({
         loadData(snapshot);
         redraw();
         if (search.open) updateSearch();
+        openReminderTask();
     },
     failed(error) {
+        if (error.message === "locked") updateBadge(0);
+        if (reminderTask && error.message === "locked" && !editor.open && !pending && !editingCollection()) {
+            location.assign(config.push.scope + "?task=" + reminderTask);
+            return;
+        }
         notify(error.message === "locked" ? "Unlock Antibes again to refresh." :
             "Couldn’t refresh. Showing the last loaded tasks.");
     },
 });
 
-const refreshReminders = startReminderAlerts(api, $("#reminder-alerts"), config.zone, updates.refresh);
+const refreshReminders = startReminderAlerts(api, $("#reminder-alerts"), config.zone, updates.refresh, updateBadge);
 
 async function change(item, action, form = new FormData()) {
     if (pending) return;
@@ -201,7 +210,10 @@ async function change(item, action, form = new FormData()) {
         const response = await fetch(url, {
             method: "POST", body: form, headers: {"X-CSRFToken": api.elements.csrfmiddlewaretoken.value},
         });
-        if (response.status === 403) throw new Error("Unlock Antibes again, then reload this page.");
+        if (response.status === 403) {
+            updateBadge(0);
+            throw new Error("Unlock Antibes again, then reload this page.");
+        }
         if (!response.headers.get("content-type")?.includes("application/json")) {
             throw new Error("Couldn’t save. Reload to check your tasks.");
         }
@@ -268,7 +280,7 @@ function showMenu(anchor, html) {
     const x = anchor.closest("#sidebar, .collection-icon") ? box.left : box.right - width;
     const y = box.bottom + height + 12 > innerHeight ? box.top - height - 5 : box.bottom + 5;
     menu.style.left = Math.max(8, Math.min(x, innerWidth - width - 8)) + "px";
-    menu.style.top = Math.max(8, y) + "px";
+    menu.style.top = `max(var(--top) + 8px, ${y}px)`;
 }
 
 function clearCollectionTrigger() {
@@ -469,7 +481,7 @@ function showSearch() {
     closeSidebar();
     menu.hidePopover();
     search.innerHTML = `<div class="query">${icon("search", 20)}
-        <input type="search" id="query" placeholder="${phone.matches ? "Search mytodoist" : "Search tasks, projects, filters and labels"}" aria-label="Search tasks" autofocus>
+        <input type="search" id="query" placeholder="${phone.matches ? "Search My Todoist" : "Search tasks, projects, filters and labels"}" aria-label="Search tasks" autofocus>
         <kbd>esc</kbd><button class="tool close-search" aria-label="Close search" data-action="close-search">${icon("close", 20)}</button>
         </div><div id="results"></div>`;
     updateSearch();
@@ -526,10 +538,6 @@ document.addEventListener("click", async event => {
     const item = button.dataset.key ? find(button.dataset.key) : null;
     if (button.closest("#menu")) menu.hidePopover();
     switch (action) {
-        case "theme":
-            applyTheme(document.documentElement.dataset.theme !== "dark");
-            try { localStorage.setItem("mytodoist.theme", document.documentElement.dataset.theme); } catch { /* Session only. */ }
-            break;
         case "pull-today": {
             if (!confirm("Move all open overdue tasks to today? Their times and repeat schedules will stay the same.")) break;
             const result = await change({kind: "dashboard"}, "pull_old_tasks_to_today");
@@ -755,5 +763,24 @@ phone.addEventListener("change", () => {
     if (search.open) updateSearch();
 });
 window.setInterval(checkDay, 30000);
+setupPush(api, config);
 loadData(JSON.parse($("#workspace-data").textContent));
 navigate();
+
+const launch = new URL(location.href);
+if (launch.searchParams.has("task")) {
+    const id = launch.searchParams.get("task");
+    launch.searchParams.delete("task");
+    history.replaceState(history.state, "", launch);
+    if (/^[1-9]\d*$/.test(id)) {
+        reminderTask = id;
+        openReminderTask();
+    }
+}
+navigator.serviceWorker?.addEventListener("message", event => {
+    const id = event.data?.taskId;
+    if (event.source?.scriptURL !== new URL(config.push.worker, location.href).href ||
+        event.data?.type !== "open-reminder" || !Number.isSafeInteger(id) || id <= 0) return;
+    reminderTask = id;
+    updates.refresh();
+});

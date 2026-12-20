@@ -15,7 +15,7 @@ GioTube, Tag 2.0 and media keep their existing access.
 Sign in at `/admin/` with an active Django staff account. Locking the
 directory and signing out of Django admin are separate actions.
 
-- **MyTodoist** uses Django's model permissions for tasks, projects, labels
+- **My Todoist** uses Django's model permissions for tasks, projects, labels
   and saved filters. Edits affect the same records as the personal workspace.
   Delete one record at a time after reviewing the confirmation.
 - **Fleet** lets staff with view access inspect machines and their samples.
@@ -64,11 +64,18 @@ once every worker has restarted. With an empty or absent hash the protected
 routes on the public host return HTTP 503. No new database tables or migrations are needed
 for password protection.
 
+If [My Todoist Web Push](web_push.md) is installed, restart
+`antibes-reminders.service` along with the web service after changing the
+password hash or Django secret. Both processes must read the new settings
+for prior notification registrations to stop working. Enable notifications
+again on the devices you still use.
+
 ## Browser behavior
 
 The host-only, signed cookie lasts up to 400 days from the last protected
 request. Each visit renews it. Browsers can discard cookies earlier. **Lock**
-clears this browser's cookie. Close any other tabs displaying private data.
+clears this browser's cookie and revokes its registered push destination.
+Close any other tabs displaying private data.
 If someone has copied a cookie or a device is lost, replace the password hash
 to revoke all copies. Six failed attempts within one minute temporarily block
 new password checks across browsers. Already unlocked browsers keep working.

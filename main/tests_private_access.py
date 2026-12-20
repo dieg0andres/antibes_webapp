@@ -65,7 +65,8 @@ class PrivateAccessTests(SimpleTestCase):
             with self.subTest(page=page):
                 response = self.client.get(reverse(page), secure=True)
                 self.assertTemplateUsed(response, "main/unlock.html")
-                self.assertContains(response, 'action="https://app.antibesln.com/"')
+                login_path = reverse(page) if page == "mytodoist_dashboard" else "/"
+                self.assertContains(response, f'action="https://app.antibesln.com{login_path}"')
                 self.assertContains(response, f'name="page" value="{page}"')
                 self.assertNotContains(response, "/admin/")
                 self.assertNotContains(response, "App directory")

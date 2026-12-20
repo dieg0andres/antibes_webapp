@@ -1,0 +1,27 @@
+[Unit]
+Description=My Todoist Web Push reminder scheduler
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/mnt/data/sqlite /home/diegogalindo/my_stuff/01_Projects/antibes_webapp
+
+[Service]
+Type=simple
+User=diegogalindo
+WorkingDirectory=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStartPre=/usr/bin/mountpoint -q /mnt/data
+ExecStartPre=/usr/bin/test -s /mnt/data/sqlite/db.sqlite3
+ExecStart=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp/.venv/bin/python manage.py send_reminders
+Restart=on-failure
+RestartSec=20
+TimeoutStopSec=35
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/mnt/data/sqlite /home/diegogalindo/my_stuff/01_Projects/antibes_webapp/tmp/django_cache
+
+[Install]
+WantedBy=multi-user.target
