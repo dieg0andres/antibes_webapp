@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.hashers import make_password
 from django.contrib.staticfiles import finders
+from django.core.management import get_commands
 from django.test import SimpleTestCase, override_settings
 from django.urls import URLResolver, get_resolver, include, path, resolve, reverse
 from PIL import Image
@@ -59,7 +60,7 @@ class DirectoryTests(SimpleTestCase):
 
     @override_settings(PRIVATE_PASSWORD_HASH="configured")
     def test_other_unlock_screens_do_not_inherit_directory_icons(self):
-        for name in ("mytodoist", "mytodoist_dashboard", "fleet", "personal_finance_dashboard_ui"):
+        for name in ("mytodoist", "mytodoist_dashboard", "fleet", "myfinance"):
             with self.subTest(page=name):
                 response = self.client.get(reverse(name), HTTP_HOST="app.antibesln.com", secure=True)
                 self.assertTemplateUsed(response, "main/unlock.html")
@@ -92,14 +93,14 @@ class DirectoryTests(SimpleTestCase):
         self.assertContains(dashboard, f'data-action-url="{url}"')
         self.assertNotContains(dashboard, "/todoist/")
 
-    def test_finance_keeps_personal_finance_and_omits_trading_and_volatility(self):
+    def test_finance_lists_only_myfinance_pages_and_data(self):
         response = self.client.get("/")
         self.assertEqual(
             [link["name"] for link in response.context["pages"]["Finance"]],
-            ["myfinance", "myfinance_transactions", "myfinance_add", "myfinance_budgets",
-             "personal_finance_dashboard_ui"],
+            ["myfinance", "myfinance_transactions", "myfinance_add", "myfinance_budgets"],
         )
-        self.assertContains(response, f'href="{reverse("personal_finance_dashboard")}"')
+        self.assertContains(response, f'href="{reverse("myfinance_data")}"')
+        self.assertNotContains(response, "/personal_finance/dashboard/")
         self.assertNotContains(response, "/trading/")
         self.assertNotContains(response, "/admin/main/volatility")
         self.assertNotContains(response, "/admin/main/impliedvolsnapshot/")
@@ -107,6 +108,8 @@ class DirectoryTests(SimpleTestCase):
     @override_settings(DEBUG=False)
     def test_retired_dashboard_pages_and_data_endpoints_return_404(self):
         for url in (
+            "/personal_finance/dashboard/",
+            "/personal_finance/dashboard/ui/",
             "/trading/dashboard/",
             "/trading/volatility_dashboard/",
             "/trading/volatility_dashboard/ui/",
@@ -115,6 +118,12 @@ class DirectoryTests(SimpleTestCase):
         ):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_old_finance_refresh_and_export_are_removed(self):
+        self.assertNotIn("update_personal_finance_data", get_commands())
+        url = "/personal_finance/dashboard/"
+        self.assertEqual(self.client.get(url, {"refresh": "1"}).status_code, 404)
+        self.assertEqual(self.client.post(url, {"action": "refresh"}).status_code, 404)
 
     @override_settings(LOCAL_APP_DIRECTORY=False)
     def test_unlocked_public_home_works_independently_of_local_settings(self):
@@ -132,7 +141,7 @@ class DirectoryTests(SimpleTestCase):
                 self.assertContains(response, "Production")
                 self.assertNotContains(response, "development")
                 self.assertContains(response, f'href="{reverse("bridge_enhanced")}"')
-                self.assertContains(response, f'href="{reverse("personal_finance_dashboard_ui")}"')
+                self.assertContains(response, f'href="{reverse("myfinance")}"')
                 self.assertContains(response, f'href="{reverse("admin:index")}"')
                 self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
                 self.assertIn("no-store", response["Cache-Control"])

@@ -54,7 +54,7 @@ class FinanceInstallTests(SimpleTestCase):
             self.assertContains(page, 'action="https://app.antibesln.com/personal_finance/unlock/"')
             self.assertContains(page, "myfinance/icons/apple-touch-icon.png")
             self.assertIn("no-store", page["Cache-Control"])
-        for path in ("/", "/mytodoist/", self.home + "dashboard/ui/"):
+        for path in ("/", "/mytodoist/", "/fleet/"):
             self.assertNotContains(self.client.get(path, secure=True), "myfinance/icons/")
 
     @patch("main.private_access._password_status", return_value=200)

@@ -20,7 +20,6 @@ PAGE_GROUPS = {
         "myfinance_transactions": "Transactions",
         "myfinance_add": "Add transaction",
         "myfinance_budgets": "Monthly budgets",
-        "personal_finance_dashboard_ui": "Personal finance (legacy)",
     },
     "Apps & games": {
         "fleet": "Fleet",
@@ -42,7 +41,6 @@ DATA = {
     "bridge_weather": "Bridge weather",
     "bridge_stocks": "Bridge stocks",
     "bridge_remote_status": "Remote status",
-    "personal_finance_dashboard": "Personal finance",
     "tag2_0_leaderboard": "Tag 2.0 leaderboard",
 }
 ACTION_LABELS = {
@@ -127,7 +125,7 @@ def build_directory():
         if section and url:
             pages[section].append({**row, "title": PAGE_GROUPS[section][name]})
         elif name in DATA:
-            methods = "GET + POST" if name in {"personal_finance_dashboard", "tag2_0_leaderboard"} else "GET"
+            methods = "GET + POST" if name == "tag2_0_leaderboard" else "GET"
             groups["Data endpoints"].append({**row, "title": DATA[name], "note": methods})
         elif name in ACTION_LABELS:
             groups["Remote actions"].append({

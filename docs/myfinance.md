@@ -65,8 +65,8 @@ Loading the dashboard or choosing **Refresh** reads SQLite. The private
 `/personal_finance/data/` endpoint supplies the same snapshot as the page.
 Filtering and pivot calculations run in the browser using integer cents.
 Descriptions and comments load only when an individual entry is opened.
-There is no background spreadsheet refresh. The separate legacy dashboard
-at `/personal_finance/dashboard/ui/` still uses CSV snapshots.
+MyFinance reads and writes SQLite directly. It has no scheduled exports,
+spreadsheet refreshes or dependency on a live Google workbook.
 
 ## Transactions
 
@@ -153,9 +153,8 @@ Bulk deletion is disabled. The superuser database preview omits amounts,
 merchant names, account names and free text.
 
 The initial schema creates five empty tables in the configured SQLite database.
-It imports no data and adds no scheduled jobs. The existing Personal Finance
-dashboard and its CSV export continue to work independently. Bridge and
-Retirement retain their existing spreadsheet settings.
+It imports no data and adds no scheduled jobs. The [Bridge display](bridge_enhanced.md#balance-and-plan)
+still uses the Bridge and Retirement tabs of its configured workbook.
 
 ## Review in a blank checkout
 
@@ -178,7 +177,7 @@ Use fictional records for this exercise. The worktree has its own database.
 5. Delete test transactions and allocations before deleting their referenced
    entries. The admin prevents deleting entries still in use.
 
-## Import historical expenses
+## Historical import from an offline snapshot
 
 `import_expensesdb` is a one-time offline import. It reads an unformatted
 snapshot of **ExpensesDB** and has no Google client or spreadsheet write path.

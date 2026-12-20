@@ -1,5 +1,4 @@
-// Handle page navigations only. Never store financial records, replay writes,
-// or intercept the legacy spreadsheet dashboard that shares this prefix.
+// Handle only MyFinance page navigations. Never store financial records or replay writes.
 const scope = new URL(self.registration.scope);
 self.addEventListener("fetch", event => {
   const request = event.request;
