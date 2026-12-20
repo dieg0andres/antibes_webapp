@@ -8,7 +8,6 @@ from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -17,6 +16,8 @@ from django.utils import timezone
 from myfinance.models import HISTORICAL_MONTH_CENTS, Category, MonthlyBudget, Source, Subcategory, Transaction
 
 
+# The identifier in the frozen input file is part of the offline import format.
+SNAPSHOT_SHEET_ID = 567904074
 HEADER = ["Date", "Category", "Subcategory", "Merchant", "Description", "Amount", "Source", "Comments"]
 SOURCES = {name.casefold(): name for name in ("Apple Card", "BoA Checking")}
 
@@ -46,8 +47,8 @@ def numeric(value, row, column):
 
 def read_snapshot(snapshot, skipped):
     if (not isinstance(snapshot, dict) or snapshot.get("sheet") != "ExpensesDB"
-            or snapshot.get("sheet_id") != settings.PERSONAL_FINANCE_EXPENSE_WORKSHEET_GID):
-        raise CommandError("Expected an ExpensesDB snapshot from the configured worksheet.")
+            or snapshot.get("sheet_id") != SNAPSHOT_SHEET_ID):
+        raise CommandError("Expected a snapshot from the original ExpensesDB worksheet.")
     rows = snapshot.get("values")
     if not isinstance(rows, list) or not rows or rows[0] != HEADER:
         raise CommandError("Expected the original ExpensesDB headers in B1:I1.")

@@ -146,8 +146,10 @@ An older tab that predates automatic refresh needs one manual reload to start.
 
 ## Balance and plan
 
-The balance screen uses the personal finance spreadsheet and read-only service
-account. It finds the current Houston month in Bridge column A and divides the
+Bridge uses the workbook identified by `PERSONAL_FINANCE_SPREADSHEET_ID` and
+the read-only service account. Keep the Bridge and Retirement tabs available.
+The watchlist uses Bridge column G. The balance screen finds the current
+Houston month in Bridge column A and divides the
 balance in column B by 1,000. It finds the current year in Retirement column A
 and reads the plan from column I, which is already in thousands. It calculates
 progress before rounding the amounts for display.

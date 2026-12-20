@@ -53,7 +53,7 @@ class DashboardTests(FinanceTestCase):
         self.assertEqual(page.context["snapshot"]["transactions"], [])
         self.assertEqual(page.context["snapshot"]["budgets"], [])
         self.assertEqual(self.url, "/personal_finance/")
-        self.assertNotEqual(self.data, reverse("personal_finance_dashboard"))
+        self.assertEqual(self.data, "/personal_finance/data/")
         self.assertContains(self.client.get(reverse("myfinance_budgets")), f'href="{self.url}"')
         month = self.client.get(reverse("myfinance_budgets"), {"month": "2027-03"})
         self.assertContains(month, f'href="{self.url}#2027-03"')

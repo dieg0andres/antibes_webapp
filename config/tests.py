@@ -90,7 +90,7 @@ class WebSettingsTests(SimpleTestCase):
         self.assertTrue(config["SESSION_COOKIE_SECURE"])
         self.assertTrue(config["CSRF_COOKIE_SECURE"])
         with self.settings(**config):
-            for path in ("/", "/mytodoist/dashboard/", "/personal_finance/dashboard/?refresh=1",
+            for path in ("/", "/mytodoist/dashboard/", "/personal_finance/budgets/?month=2027-01",
                          "/bridge/enhanced/", "/bridge/enhanced/remote/control/", "/admin/login/",
                          "/giotube/", "/tag2_0/", "/static/main/css/unlock.css", "/media/example"):
                 with self.subTest(path=path):

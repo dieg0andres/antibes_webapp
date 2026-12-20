@@ -1,9 +1,9 @@
 # Antibes private pages
 
-One password unlocks the directory, Fleet, [mytodoist](mytodoist.md),
-[MyFinance](myfinance.md) dashboard, transactions and monthly budgets, and Personal Finance.
-It protects task reads and edits at `/mytodoist/`, dashboard updates at
-`/mytodoist/dashboard/`, and the Personal Finance JSON and refresh endpoint.
+One password unlocks the directory, Fleet, [mytodoist](mytodoist.md)
+and [MyFinance](myfinance.md). It protects task reads and edits at
+`/mytodoist/`, dashboard updates at `/mytodoist/dashboard/` and the
+MyFinance dashboard, transactions, budgets and data under `/personal_finance/`.
 Fleet's dashboard and JSON use this same check.
 [Fleet machine reports](fleet.md) use separate per-device credentials.
 Direct links return to the requested dashboard after
@@ -21,7 +21,6 @@ directory and signing out of Django admin are separate actions.
   Delete one record at a time after reviewing the confirmation.
 - **[MyFinance](myfinance.md)** uses separate Django model permissions for
   categories, subcategories, sources, transactions and monthly budgets.
-  The existing Personal Finance dashboard still uses its original snapshots.
 - **Fleet** lets staff with view access inspect machines and their samples.
   Even superusers cannot add, edit or delete these records in admin.
 - **Media** at `/admin/media/` lets superusers search Bridge photos, GioTube

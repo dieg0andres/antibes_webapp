@@ -216,17 +216,6 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 
-# Personal finance Google Sheets export config
+# Bridge reads balances, retirement plans and the watchlist from this workbook.
 PERSONAL_FINANCE_SPREADSHEET_ID = env('PERSONAL_FINANCE_SPREADSHEET_ID', default='')
 PERSONAL_FINANCE_SA_KEY_PATH = BASE_DIR / "secret_store" / "gcp-service-account.json"
-PERSONAL_FINANCE_EXPENSE_WORKSHEET_GID = 567904074
-BUDGET_SPREADSHEET_GID = env('BUDGET_SPREADSHEET_GID', default='')
-PERSONAL_FINANCE_DATA_DIR = BASE_DIR / "data_store"
-PERSONAL_FINANCE_DASHBOARD_CACHE_KEY = env(
-    'PERSONAL_FINANCE_DASHBOARD_CACHE_KEY',
-    default='personal_finance_dashboard_context',
-)
-PERSONAL_FINANCE_DASHBOARD_CACHE_TTL = env(
-    'PERSONAL_FINANCE_DASHBOARD_CACHE_TTL',
-    default=None,
-)

@@ -44,7 +44,7 @@ class PrivateAccessTests(SimpleTestCase):
     @patch("main.private_access.check_password")
     def test_http_redirects_before_the_form_and_rejects_password_posts(self, check):
         client = Client(HTTP_HOST="app.antibesln.com")
-        path = reverse("personal_finance_dashboard_ui")
+        path = reverse("myfinance")
         for headers in ({}, {"HTTP_CF_VISITOR": '{"scheme":"https"}'},
                         {"HTTP_X_FORWARDED_PROTO": "https"}):
             redirected = client.get(path, **headers)
@@ -58,14 +58,15 @@ class PrivateAccessTests(SimpleTestCase):
 
     @patch("main.views.build_directory")
     @patch("main.views.build_dashboard")
-    @patch("main.views.build_personal_finance_dashboard_context")
+    @patch("myfinance.dashboard.snapshot")
     @patch("main.views.pull_old_tasks_to_today")
     def test_anonymous_pages_data_and_actions_run_no_private_helpers(self, pull, finance, tasks, directory):
-        for page in ("index", "mytodoist_dashboard", "personal_finance_dashboard_ui"):
+        for page in ("index", "mytodoist_dashboard", "myfinance"):
             with self.subTest(page=page):
                 response = self.client.get(reverse(page), secure=True)
                 self.assertTemplateUsed(response, "main/unlock.html")
-                login_path = reverse(page) if page == "mytodoist_dashboard" else "/"
+                login_path = {"index": "/", "mytodoist_dashboard": reverse("mytodoist_dashboard"),
+                              "myfinance": reverse("myfinance_unlock")}[page]
                 self.assertContains(response, f'action="https://app.antibesln.com{login_path}"')
                 self.assertContains(response, f'name="page" value="{page}"')
                 self.assertNotContains(response, "/admin/")
@@ -73,10 +74,9 @@ class PrivateAccessTests(SimpleTestCase):
                 self.assertPrivate(response)
                 self.assertNotIn(COOKIE, response.cookies)
 
-        api = reverse("personal_finance_dashboard")
         for response in (
-            self.client.get(api, {"refresh": "1"}, secure=True),
-            self.client.post(api, {"action": "refresh"}, secure=True),
+            self.client.get(reverse("myfinance_data"), secure=True),
+            self.client.post(reverse("myfinance_add"), {"amount": "1.00"}, secure=True),
             self.client.post(reverse("mytodoist_dashboard"), {"action": "pull_old_tasks_to_today"},
                              content_type="application/json", secure=True),
         ):
@@ -106,7 +106,7 @@ class PrivateAccessTests(SimpleTestCase):
 
     @patch("main.views.build_dashboard", return_value={})
     @patch("main.views.pull_old_tasks_to_today", return_value=[])
-    @patch("main.views.build_personal_finance_dashboard_context", return_value={"sample": 1})
+    @patch("myfinance.dashboard.snapshot", return_value={"sample": 1})
     def test_one_cookie_unlocks_all_pages_data_and_actions(self, finance, pull, tasks):
         success = self.unlock("mytodoist_dashboard")
         self.assertEqual(success.url, reverse("mytodoist_dashboard"))
@@ -120,10 +120,11 @@ class PrivateAccessTests(SimpleTestCase):
         self.assertEqual(cookie["max-age"], 400 * 86400)
         self.assertNotIn(PASSWORD, cookie.value)
         self.assertNotIn(PASSWORD_HASH, cookie.value)
-        for page, template in (("index", "directory"), ("mytodoist_dashboard", "mytodoist_dashboard"),
-                               ("personal_finance_dashboard_ui", "personal_finance_dashboard")):
+        for page, template in (("index", "main/directory.html"),
+                               ("mytodoist_dashboard", "main/mytodoist_dashboard.html"),
+                               ("myfinance", "myfinance/dashboard.html")):
             response = self.client.get(reverse(page), secure=True)
-            self.assertTemplateUsed(response, f"main/{template}.html")
+            self.assertTemplateUsed(response, template)
             self.assertPrivate(response)
             self.assertIn(COOKIE, response.cookies)
         result = self.client.post(reverse("mytodoist_dashboard"), {"action": "pull_old_tasks_to_today"},
@@ -131,13 +132,11 @@ class PrivateAccessTests(SimpleTestCase):
         self.assertEqual(result.json()["status"], "success")
         pull.assert_called_once()
         self.assertEqual(tasks.call_count, 2)
-        api = reverse("personal_finance_dashboard")
-        for response in (self.client.get(api, secure=True),
-                         self.client.post(api, {"action": "refresh"}, secure=True)):
-            self.assertEqual(response.json(), {"sample": 1})
-            self.assertIn(COOKIE, response.cookies)
-            self.assertPrivate(response)
-        finance.assert_called_with(force_refresh=True)
+        response = self.client.get(reverse("myfinance_data"), secure=True)
+        self.assertEqual(response.json(), {"sample": 1})
+        self.assertIn(COOKIE, response.cookies)
+        self.assertPrivate(response)
+        self.assertEqual(finance.call_count, 2)
         self.assertTemplateUsed(Client(**PUBLIC).get("/", secure=True), "main/unlock.html")
         self.assertRedirects(self.client.get("/admin/", secure=True), "/admin/login/?next=/admin/",
                              fetch_redirect_response=False)
@@ -163,7 +162,7 @@ class PrivateAccessTests(SimpleTestCase):
         reopened = Client(**PUBLIC)
         reopened.cookies[COOKIE] = first
         with patch("django.core.signing.time.time", return_value=start + MAX_AGE - 3600):
-            response = reopened.get(reverse("personal_finance_dashboard_ui"), secure=True)
+            response = reopened.get("/", secure=True)
             self.assertNotEqual(response.cookies[COOKIE].value, first)
             self.assertEqual(response.cookies[COOKIE]["max-age"], MAX_AGE)
         with patch("django.core.signing.time.time", return_value=start + MAX_AGE + 60):
@@ -180,7 +179,7 @@ class PrivateAccessTests(SimpleTestCase):
         self.client.cookies[COOKIE] = token
         with self.settings(PRIVATE_PASSWORD_HASH=make_password("replacement")):
             self.assertTemplateUsed(self.client.get("/", secure=True), "main/unlock.html")
-            self.assertEqual(self.client.get(reverse("personal_finance_dashboard"), secure=True).status_code, 403)
+            self.assertEqual(self.client.get(reverse("myfinance_data"), secure=True).status_code, 403)
         with self.settings(SECRET_KEY="rotated signing key for test only", SECRET_KEY_FALLBACKS=[]):
             self.assertTemplateUsed(self.client.get("/", secure=True), "main/unlock.html")
         self.assertContains(self.client.get("/", secure=True), "Lock this browser")
@@ -190,8 +189,8 @@ class PrivateAccessTests(SimpleTestCase):
         self.assertTemplateUsed(self.client.get("/", secure=True), "main/unlock.html")
 
     def test_only_known_pages_are_valid_post_login_destinations(self):
-        self.assertEqual(self.unlock("personal_finance_dashboard_ui").url,
-                         reverse("personal_finance_dashboard_ui"))
+        self.assertEqual(self.unlock("myfinance").url, reverse("myfinance"))
+        self.assertEqual(self.unlock("personal_finance_dashboard_ui").url, "/")
         self.assertEqual(self.unlock("//example.com").url, "/")
 
     @patch("main.private_access.check_password", return_value=False)
@@ -210,7 +209,7 @@ class PrivateAccessTests(SimpleTestCase):
 
     @override_settings(LOCAL_APP_DIRECTORY=True, PRIVATE_PASSWORD_HASH="")
     def test_no_password_never_opens_public_routes(self):
-        for page in ("index", "mytodoist_dashboard", "personal_finance_dashboard_ui", "personal_finance_dashboard"):
+        for page in ("index", "mytodoist_dashboard", "myfinance", "myfinance_data"):
             self.assertEqual(self.client.get(reverse(page), secure=True).status_code, 503)
         for host in ("localhost", "127.0.0.1", "app.antibesln.com.example.org"):
             response = self.client.get(reverse("mytodoist_dashboard"), secure=True, HTTP_HOST=host)
