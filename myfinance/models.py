@@ -183,6 +183,7 @@ class MonthlyBudget(MoneyRecord):
     month = models.DateField()
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="budgets",
                                 null=True, blank=True)
+    basis = models.TextField("budget basis", blank=True, null=True)
 
     class Meta:
         ordering = ["-month", "category"]
@@ -200,6 +201,9 @@ class MonthlyBudget(MoneyRecord):
 
     def clean(self):
         self.check_choices("category")
+        self.basis = (self.basis or "").replace("\r\n", "\n").strip() or None
+        if self.basis and self.category_id is None:
+            raise ValidationError({"basis": "Only category budgets can have a basis."})
         if not isinstance(self.month, date):
             return
         historical = self.category_id is None

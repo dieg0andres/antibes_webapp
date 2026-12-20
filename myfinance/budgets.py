@@ -51,7 +51,7 @@ class AllocationField(forms.CharField):
 
 
 class BudgetForm(forms.Form):
-    def __init__(self, categories, saved, data=None):
+    def __init__(self, categories, saved, data=None, *, allow_new_basis):
         super().__init__(data)
         self.active = {}
         for category in categories:
@@ -59,7 +59,15 @@ class BudgetForm(forms.Form):
                 key = category.pk
                 name = f"amount_{key}"
                 self.active[key] = name
-                self.fields[name] = AllocationField(category, amount(saved[key].amount_cents) if key in saved else "")
+                row = saved.get(key)
+                self.fields[name] = AllocationField(category, amount(row.amount_cents) if row else "")
+                # Keep a recorded explanation accessible after the month rolls over.
+                if allow_new_basis or (row and row.basis):
+                    label = f"Budget basis for {category.name}"
+                    self.fields[f"basis_{key}"] = forms.CharField(
+                        required=False, empty_value=None, label=label, initial=row.basis if row else None,
+                        widget=forms.Textarea(attrs={"rows": 3, "aria-label": label}),
+                    )
 
     def complete(self):
         # Never show an omitted field as an intentional blank on resubmission.
@@ -68,22 +76,31 @@ class BudgetForm(forms.Form):
             len(self.data.getlist(key)) == 1 for key in expected
         )
 
+    def clean(self):
+        data = super().clean()
+        for key, name in self.active.items():
+            if name in data and data[name] is None and data.get(f"basis_{key}"):
+                self.add_error(name, "Enter an amount, including 0, or clear the budget basis.")
+        return data
+
     def save(self, month, saved):
         for key, name in self.active.items():
             cents = self.cleaned_data[name]
+            basis = self.cleaned_data.get(f"basis_{key}")
             row = saved.get(key)
             if cents is None:
                 if row:
                     row.delete()
-            elif not row or cents != row.amount_cents:
+            elif not row or cents != row.amount_cents or basis != row.basis:
                 allocation = row or MonthlyBudget(month=month, category_id=key)
                 allocation.amount_cents = cents
+                allocation.basis = basis
                 allocation.save()
 
 
 def version(month, categories, saved):
     choices = [(c.pk, c.name, c.active) for c in categories]
-    allocations = sorted((row.pk, row.category_id, row.amount_cents) for row in saved.values())
+    allocations = sorted((row.pk, row.category_id, row.amount_cents, row.basis) for row in saved.values())
     return salted_hmac("myfinance.budget", repr((month, choices, allocations))).hexdigest()
 
 
@@ -125,6 +142,8 @@ def overview(month, categories, rows, saved, form):
         lines.append({
             "category": category, "symbol": SYMBOLS.get(category.name.casefold(), "card"),
             "field": form[form.active[key]] if editable else None,
+            "basis": form[f"basis_{key}"] if editable and f"basis_{key}" in form.fields else None,
+            "archived_basis": saved[key].basis if not category.active and key in saved else None,
             "current": current,
             "monthly": dollars(current) if current is not None else "—",
             "yearly": dollars(annual[key]) if key in annual else "—",
@@ -134,6 +153,7 @@ def overview(month, categories, rows, saved, form):
     dates = [month.replace(month=i) for i in range(1, 13)]
     return {
         "lines": lines, "archived": sum(archived) if archived else "",
+        "has_basis": any(line["basis"] or line["archived_basis"] for line in lines),
         "monthly": dollars(totals[month]) if month in totals else "—",
         "yearly": dollars(year) if totals else "—",
         "other_months": year - totals.get(month, 0),
@@ -164,7 +184,7 @@ def budgets(request):
             rows = list(MonthlyBudget.objects.filter(month__year=month.year).order_by("pk"))
             saved = {row.category_id: row for row in rows if row.month == month}
             token = version(month, categories, saved)
-            form = BudgetForm(categories, saved, data if post else None)
+            form = BudgetForm(categories, saved, data if post else None, allow_new_basis=month >= today)
             if post:
                 if None in saved or not form.active:
                     status = 403

@@ -18,14 +18,18 @@ class BudgetTests(FinanceTestCase):
         self.url = reverse("myfinance_budgets")
         self.food_field = f"amount_{self.food.pk}"
         self.travel_field = f"amount_{self.travel.pk}"
+        self.food_basis = f"basis_{self.food.pk}"
+        self.travel_basis = f"basis_{self.travel.pk}"
 
     def page(self, month):
         return self.client.get(self.url, {"month": month})
 
     def draft(self, month, food="", travel=""):
+        context = self.page(month).context
         return {
-            "month": month, "version": self.page(month).context["version"],
+            "month": month, "version": context["version"],
             self.food_field: food, self.travel_field: travel,
+            **{field.name: field.value() or "" for field in context["form"] if field.name.startswith("basis_")},
         }
 
     def history(self):
@@ -108,6 +112,8 @@ class BudgetTests(FinanceTestCase):
         page = self.page("2025-12")
         self.assertContains(page, "fixed historical budget of $35,000.00")
         self.assertNotContains(page, 'id="budget-sort"')
+        self.assertNotContains(page, "basis-dialog")
+        self.assertNotContains(page, self.food_basis)
         self.assertNotContains(page, "Save budget")
         self.assertNotContains(page, self.food_field)
         self.assertEqual(page.context["yearly"], "$35,000.00")
@@ -118,6 +124,88 @@ class BudgetTests(FinanceTestCase):
         self.assertEqual(self.client.post(self.url, {"month": "2025-12"}).status_code, 403)
         self.assertEqual(MonthlyBudget.objects.get().pk, history.pk)
         self.assertEqual(MonthlyBudget.total_cents(2025), 3500000)
+
+    @patch("myfinance.budgets.timezone.localdate", return_value=date(2027, 1, 15))
+    def test_basis_is_optional_multiline_text_for_one_month_and_category(self, _today):
+        data = self.draft("2027-01", "150.00", "0")
+        data[self.food_basis] = "  4 × $30\r\nPlus $30 for guests  "
+        data[self.travel_basis] = "No trips"
+        page = self.client.post(self.url, data, follow=True)
+        self.assertContains(page, 'id="basis-dialog"', count=1)
+        self.assertEqual(page.context["monthly"], "$150.00")
+        self.assertEqual(page.context["yearly"], "$150.00")
+        self.assertEqual(MonthlyBudget.objects.get(category=self.food).basis, "4 × $30\nPlus $30 for guests")
+        self.assertEqual(MonthlyBudget.objects.get(category=self.travel).basis, "No trips")
+        following = self.page("2027-02")
+        self.assertNotContains(following, "No trips")
+        self.assertNotContains(following, "Plus $30 for guests")
+        self.assertIsNone(following.context["form"][self.food_basis].value())
+        self.assertEqual(following.context["copies"]["January 2027"],
+                         {self.food_field: "150.00", self.travel_field: "0.00"})
+        self.assertNotContains(self.client.get(reverse("myfinance_data")), "No trips")
+        self.assertNotContains(self.client.get(reverse("myfinance")), "Plus $30 for guests")
+        update = self.draft("2027-01", "150.00", "0")
+        update[self.food_basis] = "Updated estimate"
+        update[self.travel_basis] = "  "
+        self.assertEqual(self.client.post(self.url, update).status_code, 302)
+        self.assertEqual(MonthlyBudget.objects.get(category=self.food).basis, "Updated estimate")
+        self.assertIsNone(MonthlyBudget.objects.get(category=self.travel).basis)
+        self.assertEqual(MonthlyBudget.total_cents(2027), 15000)
+
+    @patch("myfinance.budgets.timezone.localdate", return_value=date(2027, 1, 15))
+    def test_missing_amount_keeps_the_note_and_other_drafts_until_explicitly_cleared(self, _today):
+        row = MonthlyBudget.objects.create(month=date(2027, 2, 1), category=self.food, amount_cents=1200,
+                                           basis="Three lunches")
+        data = self.draft("2027-02", "", "400")
+        data[self.food_basis] = "Draft </textarea><script>test()</script>"
+        page = self.client.post(self.url, data)
+        self.assertIn(self.food_field, page.context["form"].errors)
+        self.assertContains(page, "or clear the budget basis")
+        self.assertContains(page, "Draft &lt;/textarea&gt;&lt;script&gt;")
+        self.assertNotContains(page, "<script>test()</script>")
+        self.assertEqual(page.context["form"][self.travel_field].value(), "400")
+        row.refresh_from_db()
+        self.assertEqual(row.basis, "Three lunches")
+        self.assertEqual(MonthlyBudget.total_cents(2027), 1200)
+        data[self.food_basis] = ""
+        self.assertEqual(self.client.post(self.url, data).status_code, 302)
+        self.assertFalse(MonthlyBudget.objects.filter(category=self.food).exists())
+        self.assertEqual(MonthlyBudget.total_cents(2027), 40000)
+
+    @patch("myfinance.budgets.timezone.localdate", return_value=date(2027, 1, 15))
+    def test_basis_changes_in_another_tab_and_partial_forms_are_protected(self, _today):
+        item = MonthlyBudget.objects.create(month=date(2027, 1, 1), category=self.food,
+                                            amount_cents=1234, basis="Original")
+        old = self.draft("2027-01", "12.34")
+        item.basis = "A new explanation"
+        item.save()
+        current = self.draft("2027-01", "50")
+        for payload in (old, {k: v for k, v in current.items() if k != self.food_basis},
+                        {**current, self.food_basis: ["one", "two"]}, {**current, "basis_0": "extra"}):
+            self.assertEqual(self.client.post(self.url, payload).status_code, 409)
+        item.refresh_from_db()
+        self.assertEqual(item.basis, "A new explanation")
+        self.assertEqual(item.amount_cents, 1234)
+
+    @patch("myfinance.budgets.timezone.localdate", return_value=date(2027, 3, 10))
+    def test_earlier_months_keep_recorded_notes_and_archived_notes_are_read_only(self, _today):
+        self.assertNotContains(self.page("2027-01"), "basis-dialog")
+        item = MonthlyBudget.objects.create(month=date(2027, 2, 1), category=self.food,
+                                            amount_cents=1200, basis="Original estimate")
+        page = self.page("2027-02")
+        self.assertContains(page, "Original estimate")
+        self.assertNotContains(page, self.travel_basis)
+        self.food.active = False
+        self.food.save()
+        archived = self.page("2027-02")
+        self.assertContains(archived, "<textarea readonly")
+        self.assertNotContains(archived, self.food_basis)
+        data = self.draft("2027-02", travel="60")
+        del data[self.food_field]
+        self.assertEqual(self.client.post(self.url, {**data, self.food_basis: "override"}).status_code, 409)
+        self.assertEqual(self.client.post(self.url, data).status_code, 302)
+        item.refresh_from_db()
+        self.assertEqual(item.basis, "Original estimate")
 
     def test_archived_allocations_are_locked_and_keep_counting(self):
         row = MonthlyBudget.objects.create(month=date(2027, 6, 1), category=self.travel, amount_cents=4100)

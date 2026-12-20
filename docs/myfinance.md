@@ -105,6 +105,14 @@ unlocking the directory.
 - Enter dollar amounts for active categories. The monthly and calendar-year
   totals update as you type. The annual total includes each planned month
   once, including historical totals. A dash means there is no budget.
+- For the current or a future month, use the note icon beside a category to
+  explain how you calculated its budget. **Apply note** keeps the text in
+  the draft. **Save budget** saves all amounts and notes together. Highlighted
+  icons mark existing notes. **Cancel** or Escape discards the popup edit.
+- Each note belongs to one month and category. Copying amounts leaves notes
+  alone. Use **Clear note**, then **Remove note** to remove the text. A note
+  needs an amount, which can be zero. Saved notes remain available after
+  the month ends. Archived categories show their notes read-only.
 - Leave an amount blank to skip a category. Clearing a saved amount removes
   that allocation on save. Enter `0` for a deliberate zero budget.
 - When a category plan exists for the previous month or the same month last

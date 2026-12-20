@@ -1,7 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { annualCents, cents, dollars, totals } from "../myfinance/static/myfinance/budgets.js";
+import { amountError, annualCents, cents, dollars, totals } from "../myfinance/static/myfinance/budgets.js";
 import { categorySort, sortedCategories } from "../myfinance/static/myfinance/category_table.js";
+
+test("a budget basis requires an amount, with zero allowed and blank notes ignored", () => {
+  assert.match(amountError(cents(""),"Planned insurance increase"),/clear the budget basis/);
+  assert.equal(amountError(cents(""),"  "),"");
+  assert.equal(amountError(cents(""),undefined),"");
+  assert.equal(amountError(cents("0"),"No travel this month"),"");
+  assert.equal(amountError(cents("10.50"),"Annual fee ÷ 12"),"");
+  assert.match(amountError(cents("1.234"),"A draft"),/dollars and cents/);
+});
 
 test("budget sorting ranks draft and saved cents exactly, leaving missing entries last", () => {
   const entries = [

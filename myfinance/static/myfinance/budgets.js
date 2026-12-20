@@ -30,6 +30,88 @@ export function annualCents(monthly, other) {
   return BigInt(other) + (monthly ?? 0n);
 }
 
+export function amountError(value, basis) {
+  if (value === undefined) return "Enter dollars and cents, such as 150.25.";
+  if (value === null && basis?.trim()) return "Enter an amount, including 0, or clear the budget basis.";
+  return "";
+}
+
+function budgetBasis(form) {
+  const dialog = document.getElementById("basis-dialog");
+  if (!dialog?.showModal) return; // Without dialog support, the inline fields still work.
+  const text = document.getElementById("basis-text");
+  const hint = document.getElementById("basis-hint");
+  const instructions = hint.textContent;
+  const clear = document.getElementById("basis-clear");
+  const apply = document.getElementById("basis-apply");
+  const cancel = document.getElementById("basis-cancel");
+  const close = document.getElementById("basis-close");
+
+  function actions() {
+    const empty = !text.value.trim();
+    clear.hidden = text.readOnly || empty;
+    apply.textContent = empty && text.defaultValue ? "Remove note" : "Apply note";
+  }
+  text.oninput = actions;
+  text.onkeydown = event => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !text.readOnly) {
+      event.preventDefault();
+      apply.click();
+    }
+  };
+  clear.onclick = () => {
+    text.value = "";
+    actions();
+    text.focus();
+  };
+  close.onclick = cancel.onclick = () => dialog.close();
+
+  for (const source of form.querySelectorAll(".basis-source")) {
+    const field = source.querySelector("textarea");
+    const row = source.closest(".allocation");
+    const category = row.querySelector(".category");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "basis-button";
+    button.setAttribute("aria-haspopup","dialog");
+    button.setAttribute("aria-controls",dialog.id);
+    source.hidden = true;
+    category.append(button);
+    function refresh() {
+      const filled = Boolean(field.value.trim());
+      const action = field.readOnly ? "View" : filled ? "Edit" : "Add";
+      button.title = action + " budget basis for " + row.dataset.name;
+      button.dataset.label = action + " note";
+      button.setAttribute("aria-label",button.title);
+      button.classList.toggle("has-note",filled);
+      button.replaceChildren(icon(filled ? "basis-note" : "basis-add"));
+    }
+    refresh();
+    button.onclick = () => {
+      const input = row.querySelector(".money input");
+      const amount = input ? cents(input.value) : BigInt(row.dataset.current);
+      document.getElementById("basis-category").textContent = row.dataset.name;
+      document.getElementById("basis-amount").textContent = amount == null ? "No amount" : dollars(amount);
+      document.getElementById("basis-icon").replaceChildren(category.querySelector(".badge").cloneNode(true));
+      // Edit a temporary copy. Cancel and Escape leave the month's draft untouched.
+      text.defaultValue = field.value;
+      text.value = field.value;
+      text.readOnly = field.readOnly;
+      apply.hidden = field.readOnly;
+      cancel.textContent = field.readOnly ? "Close" : "Cancel";
+      hint.textContent = field.readOnly ? "This category is archived." : instructions;
+      actions();
+      apply.onclick = () => {
+        field.value = text.value.trim();
+        refresh();
+        dialog.close();
+        field.dispatchEvent(new Event("input",{bubbles:true}));
+      };
+      dialog.showModal();
+    };
+  }
+}
+
 function budgetSorting(form) {
   const select = document.getElementById("budget-sort");
   if (!select) return;
@@ -61,7 +143,7 @@ function budgetSorting(form) {
   body.addEventListener("focusout", event => {
     if (!body.contains(event.relatedTarget) && !select.value.endsWith("name")) {
       requestAnimationFrame(() => {
-        if (!body.contains(document.activeElement)) sort(select.value);
+        if (!body.contains(document.activeElement) && !document.querySelector("#basis-dialog[open]")) sort(select.value);
       });
     }
   });
@@ -70,41 +152,49 @@ function budgetSorting(form) {
 
 function editor(form, reorder) {
   const inputs = [...form.querySelectorAll("[data-saved]")];
+  const notes = [...form.querySelectorAll(".basis-source textarea[name]")];
+  const dialog = document.getElementById("basis-dialog");
+  const text = document.getElementById("basis-text");
   const summary = document.querySelector(".totals").dataset;
   const selected = document.querySelector(".calendar [aria-current]");
   const count = document.querySelector("#count");
   const otherCount = Number(count.textContent) - Number(summary.saved);
   const draft = document.querySelector("#guidance");
   const hint = draft.textContent;
-  const changed = () => inputs.some(input => input.value !== input.dataset.saved);
+  const changed = () => inputs.some(input => input.value !== input.dataset.saved) ||
+    notes.some(note => note.value !== note.defaultValue) || Boolean(form.querySelector(":scope > .error"));
 
-  function validate(input, invalid) {
+  function validate(input, message) {
     const row = input.closest(".allocation");
-    const message = invalid ? "Enter dollars and cents, such as 150.25." : "";
+    const invalid = Boolean(message);
     input.setCustomValidity(message);
     input.setAttribute("aria-invalid", String(invalid));
-    let error = row.querySelector(".error, .errorlist");
+    let error = document.getElementById(input.id + "_error");
     if (invalid && !error) {
       error = document.createElement("span");
       error.className = "error";
       error.id = input.id + "_error";
-      error.textContent = message;
       row.append(error);
     }
-    if (invalid) input.setAttribute("aria-describedby", error.id);
-    else if (error) {
+    if (invalid) {
+      error.textContent = message;
+      input.setAttribute("aria-describedby", error.id);
+    } else if (error) {
       error.remove();
       input.removeAttribute("aria-describedby");
     }
   }
 
   function update() {
+    let invalid = false;
     const values = inputs.map(input => {
       const value = cents(input.value);
-      const yearly = input.closest(".allocation").querySelector(".per-year");
+      const row = input.closest(".allocation");
+      const yearly = row.querySelector(".per-year");
       const other = yearly.dataset.other;
-      const invalid = value === undefined;
-      validate(input, invalid);
+      const message = amountError(value,row.querySelector(".basis-source textarea")?.value);
+      validate(input,message);
+      if (message) invalid = true;
       yearly.textContent = dollars(annualCents(value,other));
       return value;
     });
@@ -115,7 +205,7 @@ function editor(form, reorder) {
     count.textContent = otherCount + Number(planned ?? summary.saved);
     const dirty = changed();
     draft.classList.toggle("draft", dirty);
-    draft.textContent = monthly === undefined ? "Check the highlighted amounts." : dirty ? "Unsaved changes" : hint;
+    draft.textContent = invalid ? "Check the highlighted amounts." : dirty ? "Unsaved changes" : hint;
     if (dirty) document.querySelector("#notice").hidden = true;
   }
 
@@ -143,7 +233,7 @@ function editor(form, reorder) {
 
   form.addEventListener("input", update);
   const warn = event => {
-    if (changed()) {
+    if (changed() || (dialog?.open && text.value !== text.defaultValue)) {
       event.preventDefault();
       event.returnValue = true;
     }
@@ -155,6 +245,7 @@ function editor(form, reorder) {
 
 if (typeof document !== "undefined") {
   const form = document.querySelector("#budget");
+  if (form) budgetBasis(form);
   const reorder = form && budgetSorting(form);
   if (form?.querySelector("[data-saved]")) editor(form,reorder);
 }
