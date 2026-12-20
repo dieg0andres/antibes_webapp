@@ -34,10 +34,10 @@ test("only failed MyFinance page navigations get a generic offline page", async 
   assert.equal(await worker(async () => loginRequired)(""),loginRequired);
 });
 
-test("the worker does not take over writes, data, legacy dashboards or other apps", t => {
+test("the worker does not take over writes, data, unknown pages or other apps", t => {
   const fetch = t.mock.fn();
   const visit = worker(fetch);
-  for (const path of ["data/","transactions/42/details/","dashboard/","dashboard/ui/","unlock/",
+  for (const path of ["data/","transactions/42/details/","unknown/","unlock/",
                       "/mytodoist/","https://other.example/personal_finance/"]) {
     assert.equal(visit(path),undefined);
   }

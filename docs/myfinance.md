@@ -16,7 +16,9 @@ On supported devices, the installed app offers **Add transaction**,
 
 ## Dashboard
 
-Open **MyFinance** in the Antibes directory or visit `/personal_finance/`.
+Open **MyFinance Dashboard** under **Finance** in the
+[app directory](private_access.md#app-directory) or visit `/personal_finance/`.
+The **Antibes** grid icon in the header takes you back to the directory.
 The private dashboard opens on the latest month with spending activity.
 Use the arrows, choose a period, or switch to **Annual**. The selected period
 can also be bookmarked, for example `/personal_finance/#2026-10`.
@@ -65,8 +67,8 @@ Loading the dashboard or choosing **Refresh** reads SQLite. The private
 `/personal_finance/data/` endpoint supplies the same snapshot as the page.
 Filtering and pivot calculations run in the browser using integer cents.
 Descriptions and comments load only when an individual entry is opened.
-There is no background spreadsheet refresh. The separate legacy dashboard
-at `/personal_finance/dashboard/ui/` still uses CSV snapshots.
+MyFinance reads and writes SQLite directly. It has no scheduled exports,
+spreadsheet refreshes or dependency on a live Google workbook.
 
 ## Transactions
 
@@ -105,7 +107,8 @@ uses the Antibes private password and shares SQLite records with Django admin.
 
 ## Monthly budgets
 
-Open **Budgets** from MyFinance or visit `/personal_finance/budgets/`.
+Open **Budgets** in MyFinance, choose **Monthly budgets** in the directory
+or visit `/personal_finance/budgets/`.
 The editor opens to the current month in Houston. Use the month arrows or
 choose a month in the year overview. The year arrows keep the selected month.
 Direct links such as `/personal_finance/budgets/?month=2027-01` work after
@@ -153,17 +156,15 @@ Bulk deletion is disabled. The superuser database preview omits amounts,
 merchant names, account names and free text.
 
 The initial schema creates five empty tables in the configured SQLite database.
-It imports no data and adds no scheduled jobs. The existing Personal Finance
-dashboard and its CSV export continue to work independently. Bridge and
-Retirement retain their existing spreadsheet settings.
+It imports no data and adds no scheduled jobs. The [Bridge display](bridge_enhanced.md#balance-and-plan)
+still uses the Bridge and Retirement tabs of its configured workbook.
 
 ## Review in a blank checkout
 
 Use fictional records for this exercise. The worktree has its own database.
 
-1. Add a source, such as **Test account**. The intended initial choices at
-   cutover are Apple Card and BoA Checking. Additional sources can be added
-   in admin without a code change.
+1. Add a source, such as **Test account**, in Django admin. You can add
+   more sources there without changing the code.
 2. Create **Food** and **Travel** in Categories. Create **Other** under each.
    The transaction form displays the full pair. A subcategory in use keeps
    its parent. Clear **Active** on an entry to retire it from new selections
@@ -178,7 +179,7 @@ Use fictional records for this exercise. The worktree has its own database.
 5. Delete test transactions and allocations before deleting their referenced
    entries. The admin prevents deleting entries still in use.
 
-## Import historical expenses
+## Historical import from an offline snapshot
 
 `import_expensesdb` is a one-time offline import. It reads an unformatted
 snapshot of **ExpensesDB** and has no Google client or spreadsheet write path.
@@ -190,7 +191,8 @@ The input is a JSON object with `sheet` set to `ExpensesDB`, the numeric
 `sheet_id`, and a `values` array. Use the unformatted values of B1:I through
 the last row, retaining the header and any intervening blank rows in their
 original order. The columns are Date, Category, Subcategory, Merchant,
-Description, Amount, Source and Comments. Dates are Sheets serial days.
+Description, Amount, Source and Comments. The importer recognizes Apple Card
+and BoA Checking as sources. Dates are Sheets serial days.
 The importer takes the calendar date and converts amounts to integer cents.
 It rejects sub-cent amounts beyond floating-point noise.
 

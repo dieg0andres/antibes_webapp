@@ -1,15 +1,25 @@
 # Antibes private pages
 
-One password unlocks the directory, Fleet, [mytodoist](mytodoist.md),
-[MyFinance](myfinance.md) dashboard, transactions and monthly budgets, and Personal Finance.
-It protects task reads and edits at `/mytodoist/`, dashboard updates at
-`/mytodoist/dashboard/`, and the Personal Finance JSON and refresh endpoint.
-Fleet's dashboard and JSON use this same check.
-[Fleet machine reports](fleet.md) use separate per-device credentials.
-Direct links return to the requested dashboard after
-unlocking. Private data requests without a valid cookie receive HTTP 403.
-Django admin keeps its own login. Bridge, its balance screen, photos and remote,
-GioTube, Tag 2.0 and media keep their existing access.
+One password unlocks the [app directory](https://app.antibesln.com/),
+[MyFinance](myfinance.md), [My Todoist](mytodoist.md) and [Fleet](fleet.md).
+Direct links return to the requested page after unlocking. The same check
+protects financial records, tasks and their pictures, Fleet data and
+notification settings. Private data requests without a valid cookie receive
+HTTP 403. Fleet machine reports use separate per-device credentials.
+Django admin keeps its own login. Bridge, GioTube, Tag 2.0 and public media
+keep their existing access.
+
+## App directory
+
+Under **Finance**, open **MyFinance Dashboard** or go straight to
+**Transactions**, **Add transaction** or **Monthly budgets**. Under
+**Apps & games**, choose **My Todoist** to manage tasks or **My Todoist
+Dashboard** for the ten-day view.
+
+Press **/** to search by name or path and **Escape** to clear the search.
+Data endpoints, remote actions and files appear below the app shortcuts.
+You can copy paths that require a POST or a record ID. Use the app to
+perform the action or select the record.
 
 ## Django administration
 
@@ -21,7 +31,6 @@ directory and signing out of Django admin are separate actions.
   Delete one record at a time after reviewing the confirmation.
 - **[MyFinance](myfinance.md)** uses separate Django model permissions for
   categories, subcategories, sources, transactions and monthly budgets.
-  The existing Personal Finance dashboard still uses its original snapshots.
 - **Fleet** lets staff with view access inspect machines and their samples.
   Even superusers cannot add, edit or delete these records in admin.
 - **Media** at `/admin/media/` lets superusers search Bridge photos, GioTube
@@ -90,8 +99,18 @@ new password checks across browsers. Already unlocked browsers keep working.
 
 Adding the directory at `/` to the Home Screen uses Classic Sail, whether
 the directory is locked or unlocked. The directory uses page-level icons
-and has no site-wide manifest or service worker. [My Todoist](mytodoist.md)
-keeps its own icon and scopes its manifest and notification worker to `/mytodoist/`.
+and has no site-wide manifest or service worker.
+
+For a shortcut to an individual app, install it from its own page. Each app
+has a separate icon, manifest and service worker scoped to its own path.
+The install files are public and contain no private records.
+
+| App | Path | Icon |
+| --- | --- | --- |
+| [MyFinance](myfinance.md#appearance-and-installation) | `/personal_finance/` | Momentum |
+| [My Todoist](mytodoist.md#app-icon-and-task-count) | `/mytodoist/` | Midnight M |
+| [Fleet](fleet.md#notifications-and-incidents) | `/fleet/` | Stack |
+
 To regenerate the directory icons on the Mac, run `./tools/build_antibes_icons`
 after updating `main/artwork/classic-sail.png`.
 
@@ -123,6 +142,6 @@ available. Django requires HTTPS and sets Secure on session and CSRF cookies.
 HSTS is initially five minutes on this host alone, without preload. Validate
 Nginx with `nginx -t` before reloading. Check redirects, secure cookies, assets and
 `private, no-store`. On a fresh browser, verify the password screen,
-the blocked Finance API, a generic 404 on an unknown path, and normal Bridge
-and remote access. Check that the directory and both dashboards work after
-one unlock, then verify **Lock**.
+HTTP 403 from `/personal_finance/data/`, a generic 404 on an unknown path,
+and normal Bridge and remote access. After one unlock, check the directory,
+MyFinance, both My Todoist pages and Fleet, then verify **Lock**.

@@ -21,7 +21,7 @@ MAX_AGE = 400 * 24 * 60 * 60
 FINANCE_PAGES = {
     "myfinance", "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_budgets",
 }
-PAGES = FINANCE_PAGES | {"index", "mytodoist", "mytodoist_dashboard", "personal_finance_dashboard_ui", "fleet"}
+PAGES = FINANCE_PAGES | {"index", "mytodoist", "mytodoist_dashboard", "fleet"}
 MAX_FAILURES = 6
 WINDOW = 60
 

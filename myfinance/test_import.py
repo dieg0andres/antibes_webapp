@@ -4,7 +4,6 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -23,7 +22,7 @@ class ExpensesDBImportTests(TestCase):
 
     def run_import(self, rows, *args, sheet="ExpensesDB"):
         self.path.write_text(json.dumps({
-            "sheet": sheet, "sheet_id": settings.PERSONAL_FINANCE_EXPENSE_WORKSHEET_GID,
+            "sheet": sheet, "sheet_id": 567904074,
             "values": [self.header, *rows],
         }))
         output = StringIO()

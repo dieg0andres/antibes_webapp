@@ -15,17 +15,14 @@ gspread==6.2.1
 gunicorn==22.0.0
 http-ece==1.2.3
 idna==3.10
-numpy==2.3.5
 oauthlib==3.3.1
 packaging==25.0
-pandas==2.3.3
 pillow==12.0.0
 pyasn1==0.6.1
 pyasn1_modules==0.4.2
 pycparser==2.23
 py-vapid==1.9.6
 python-dateutil==2.9.0.post0
-pytz==2025.2
 requests==2.32.5
 requests-oauthlib==2.0.0
 rsa==4.9.1
