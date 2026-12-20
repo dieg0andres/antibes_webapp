@@ -17,6 +17,11 @@ can also be bookmarked, for example `/personal_finance/#2026-10`.
   category totals. Net credits still count in spending and the category table.
   **Recent expenses** shows the latest ten entries per source across dates.
   Open a transaction for its description, comments and edit link.
+- In **Categories** or **Subcategories**, click a column header to sort and
+  click again to reverse the order. **Sort by** offers the same choices.
+  The table starts with the highest net spending. Missing values sort last
+  in both directions. A budget sort temporarily falls back to net spending
+  when the period or filter has no category budgets.
 - Select **Net spending** or **Transactions** to open the transaction list.
   **Sort by** orders the full selection by date (newest first), amount
   (highest to lowest, with refunds below zero), or merchant (A–Z).

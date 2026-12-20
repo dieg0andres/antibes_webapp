@@ -1,12 +1,13 @@
 import {breakdown, group, label, member, money, prepare, ratio, series, shift, slice, summary} from "./reports.js";
 import {donut, plot, svg} from "./charts.js";
+import {categoryTable} from "./category_table.js";
 import {drawer} from "./drilldown.js";
 import {explorer} from "./pivot.js";
 import {$, active, amount, button, day, el, empty, icon, link, options, pct, read, swatch, track} from "./dashboard_ui.js";
 
 const palette = ["#57e5cb","#ab94ff","#65afff","#ffb674","#f684ac","#f2db77","#65d2ef","#d794ff",
   "#82dfa2","#ff8e79","#91a2ff","#48bac4","#bdde7a","#fc92da","#cead87","#6995cb","#83e2ef"];
-const state = {category:"", period:location.hash.slice(1), range:"window", chart:"trend", view:"breakdown"};
+const state = {category:"", period:location.hash.slice(1), range:"window", chart:"trend", view:"breakdown", categoryOrder:"-net"};
 const pivotFilters = {rows:"category", columns:"month", measure:"net", source:"", query:"", range:"year"};
 let data, details, pivot, scope, groups, dimension, colors, points;
 const scopeTitle = () => label(state.period,true) + (state.category ? " · " + name("category",state.category) : "");
@@ -145,21 +146,19 @@ function categories() {
     state.category ? "Budgets apply to categories" : all.historical ? "Category budgets exclude historical totals" :
       hasPlan ? label(state.period,true) : "No category budgets";
   if (!groups.length) {
+    $("category-sort").onchange = null;
     container.replaceChildren(empty("No activity in this period. Choose another period or category."));
     return;
   }
-  const table = el("table","split");
-  const header = [state.category ? "Subcategory" : "Category","Transactions","Net spending","Share"];
-  if (hasPlan) header.push("Budget","Remaining","Used");
-  header.push("");
-  const body = el("tbody","");
-  table.append(el("thead","",el("tr","",...header.map(text => el("th","",text)))),body);
-  for (const g of groups) {
+  const columns = [["name",state.category ? "Subcategory" : "Category"],["count","Transactions"],
+    ["net","Net spending"],["share","Share"]];
+  if (hasPlan) columns.push(["budget","Budget"],["remaining","Remaining"],["used","Used"]);
+  const rows = groups.map(g => {
     const title = name(dimension,g.id);
     const category = data.categories[state.category || g.id];
     const share = ratio(g.net,all.net);
     const row = el("tr","",
-      el("th","",button("group",() => openGroup(g),swatch(tone(g.id),category.icon),el("span","",title))),
+      el("th","",el("button","group",swatch(tone(g.id),category.icon),el("span","",title))),
       el("td","muted",g.count.toLocaleString()),
       el("td","amount",amount(g.net)),
       el("td","",el("div","share",track(share,tone(g.id)),pct(share))));
@@ -170,8 +169,10 @@ function categories() {
         el("td","",g.used === null ? "—" : el("div","share",track(g.used,g.used > 100 ? "#ff849e" : palette[0]),pct(g.used))));
     }
     row.append(el("td","",icon("chevron")));
-    body.append(row);
-  }
+    row.onclick = () => openGroup(g);
+    return {...g, name:title, share, element:row};
+  });
+  const table = categoryTable(columns,rows,$("category-sort"),state);
   const hint = !state.category && all.historical && !hasPlan ?
     "Historical budgets were recorded only as monthly totals." : "";
   container.replaceChildren(el("div","table-scroll",table));
@@ -201,6 +202,7 @@ function analysis() {
     if (tabs.getBoundingClientRect().top > window.innerHeight * .45) tabs.scrollIntoView({block:"start"});
   });
   for (const key of ["breakdown","pivot","recent"]) $(key).hidden = key !== state.view;
+  $("breakdown-sort").hidden = state.view !== "breakdown" || !groups.length;
   if (state.view === "recent") recent();
   if (state.view === "breakdown") categories();
   if (state.view === "pivot") {

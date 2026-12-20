@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {categorySort, sortedCategories} from "../myfinance/static/myfinance/category_table.js";
 import {
-  breakdown, member, money, pivot, prepare, series, shift, slice, sortedTransactions, sum, summary,
+  breakdown, member, money, pivot, prepare, ratio, series, shift, slice, sortedTransactions, sum, summary,
 } from "../myfinance/static/myfinance/reports.js";
 
 const record = (date, subcategory, cents, kind = "expense", source = 1, merchant = "Shop") =>
@@ -30,6 +31,70 @@ const raw = {
 };
 const data = prepare(raw);
 const options = {rows:"category", columns:"month", period:"2026", measure:"net"};
+
+test("category headers reverse their own sort and track the menu across period and filter changes", () => {
+  const base = [["name","Subcategory"],["count","Transactions"],["net","Net spending"],["share","Share"]];
+  const columns = [...base,["budget","Budget"],["remaining","Remaining"],["used","Used"]];
+  const initial = categorySort(columns,"-net");
+  assert.equal(initial.choices.size,14);
+  assert.deepEqual(initial.headers.map(h => h.next),["name","-count","net","-share","-budget","-remaining","-used"]);
+  for (const order of initial.choices.keys()) {
+    const {headers} = categorySort(columns,order);
+    const active = headers.filter(h => h.direction);
+    assert.equal(active.length,1);
+    const [header] = active;
+    assert.equal(header.direction,order.startsWith("-") ? "descending" : "ascending");
+    assert.equal(initial.choices.get(header.next),header.hint);
+    const reversed = categorySort(columns,header.next);
+    assert.equal(reversed.headers.find(h => h.direction).next,order);
+  }
+  const historical = categorySort(base,"-budget");
+  assert.equal(historical.order,"-net");
+  assert.equal(historical.choices.size,8);
+  assert.equal(historical.choices.get("name"),"Subcategory · A–Z");
+  assert.equal(categorySort(base,"count").order,"count");
+});
+
+test("category sorting preserves chart order and drill-down records, including refunds and zero plans", () => {
+  const month = slice(data,"2026-03");
+  const total = summary(month).net;
+  const rows = breakdown(month,"category").map(g => ({
+    ...g, name:member(data,"category",g.id), share:ratio(g.net,total),
+  }));
+  const original = structuredClone(rows);
+  const ids = order => sortedCategories(rows,order).map(g => g.id);
+  assert.deepEqual(ids("count"),["3","2","1"]);
+  assert.deepEqual(ids("-count"),["1","2","3"]);
+  for (const key of ["net","share"]) {
+    assert.deepEqual(ids(key),["2","3","1"]);
+    assert.deepEqual(ids("-" + key),["1","3","2"]);
+  }
+  for (const key of ["budget","remaining"]) {
+    assert.deepEqual(ids(key),["3","1","2"]);
+    assert.deepEqual(ids("-" + key),["1","3","2"]);
+  }
+  assert.deepEqual(ids("used"),["1","3","2"]);
+  assert.deepEqual(ids("-used"),["1","3","2"]);
+  assert.deepEqual(ids("name"),["3","1","2"]);
+  assert.deepEqual(ids("-name"),["2","1","3"]);
+  assert.equal(sortedCategories(rows,"net")[0].transactions,rows[2].transactions);
+  assert.deepEqual(rows,original);
+});
+
+test("category sorts compare raw values, keep ties stable and put missing percentages last", () => {
+  const rows = [
+    {name:"Zoo", used:null, remaining:9007199254740993n},
+    {name:"École 10", used:121.02, remaining:-100n},
+    {name:"ecole 2", used:121.01, remaining:9007199254740992n},
+    {name:"art", used:-1, remaining:-100n},
+  ];
+  const names = order => sortedCategories(rows,order).map(r => r.name);
+  assert.deepEqual(names("name"),["art","ecole 2","École 10","Zoo"]);
+  assert.deepEqual(names("used"),["art","ecole 2","École 10","Zoo"]);
+  assert.deepEqual(names("-used"),["École 10","ecole 2","art","Zoo"]);
+  assert.deepEqual(names("remaining"),["École 10","art","ecole 2","Zoo"]);
+  assert.deepEqual(names("-remaining"),["Zoo","ecole 2","École 10","art"]);
+});
 
 test("drawer sorts the entire selection by signed cents without disturbing other reports", () => {
   const rows = Array.from({length:32}, (_, id) => ({
