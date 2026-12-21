@@ -2,9 +2,11 @@
 
 import json
 import logging
+import math
 import os
 import re
 import stat
+import time
 from urllib.parse import urlsplit
 
 from django.conf import settings
@@ -42,7 +44,7 @@ def _key():
 
 
 @sensitive_variables()
-def _response(*, effort, timeout, **options):
+def _response(*, effort, timeout, allow_calls=False, **options):
     key = _key()
     try:
         from openai import DefaultHttpxClient, OpenAI
@@ -57,7 +59,8 @@ def _response(*, effort, timeout, **options):
         with OpenAI(api_key=key, base_url="https://api.openai.com/v1", max_retries=0, timeout=timeout,
                     http_client=DefaultHttpxClient(trust_env=False, follow_redirects=False)) as client:
             response = client.responses.create(model=MODEL, store=False, reasoning={"effort": effort}, **options)
-            if response.status == "completed" and ASTRA_MODEL.fullmatch(response.model) and response.output_text:
+            if (response.status == "completed" and ASTRA_MODEL.fullmatch(response.model)
+                    and (response.output_text or (allow_calls and response.output))):
                 return response
     except Exception:
         # Provider exceptions may contain raw requests. Never chain them to public errors.
@@ -67,21 +70,105 @@ def _response(*, effort, timeout, **options):
     raise AIError(error)
 
 
+def _format(schema):
+    return {"format": {"type": "json_schema", "name": "result", "strict": True, "schema": schema}}
+
+
+def _unique_keys(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError
+    return result
+
+
+@sensitive_variables()
+def _object(text):
+    try:
+        obj = json.loads(text, object_pairs_hook=_unique_keys)
+        if isinstance(obj, dict):
+            json.dumps(obj, allow_nan=False)  # Reject non-finite numbers, including 1e999.
+            return obj
+    except (ValueError, TypeError, RecursionError):
+        pass
+    raise AIError(INVALID)
+
+
 @sensitive_variables()
 def ask(instructions, data, schema, *, effort="medium", timeout=20):
     """Require a structured object. The caller verifies application-specific rules."""
     response = _response(
         effort=effort, timeout=timeout, max_output_tokens=6000, instructions=instructions,
-        input=json.dumps(data, ensure_ascii=False, allow_nan=False),
-        text={"format": {"type": "json_schema", "name": "result", "strict": True, "schema": schema}},
+        input=json.dumps(data, ensure_ascii=False, allow_nan=False), text=_format(schema),
     )
+    return _object(response.output_text)
+
+
+def _remaining(deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0 or not math.isfinite(remaining):
+        raise AIError("The analysis took too long. Try a narrower question.")
+    return remaining
+
+
+@sensitive_variables()
+def _calls(output, functions, seen, max_calls):
+    """Validate the entire batch before dispatching any of its read-only calls."""
+    calls = []
+    for item in output:
+        if item.type in ("reasoning", "message"):
+            continue
+        if (item.type != "function_call" or item.status != "completed"
+                or item.name not in functions or not isinstance(item.arguments, str)
+                or not re.fullmatch(r"[a-zA-Z0-9_-]{1,256}", item.call_id) or item.call_id in seen):
+            raise AIError(INVALID)
+        if len(seen) >= max_calls:
+            raise AIError("The analysis needs more steps. Try a narrower question.")
+        args = _object(item.arguments)
+        if args.keys() != functions[item.name].keys():
+            raise AIError(INVALID)
+        seen.add(item.call_id)
+        calls.append((item, args))
+    return calls
+
+
+@sensitive_variables()
+def run_tools(instructions, data, tools, execute, schema, *, effort="high", deadline, max_calls=8):
+    """Run one stateless Responses turn with a shared monotonic deadline.
+
+    The application validates argument values, executes read-only functions, and
+    verifies the final object. Only this turn's local history is replayed.
+    """
     try:
-        obj = json.loads(response.output_text)
-    except (ValueError, RecursionError):
-        raise AIError(INVALID) from None
-    if not isinstance(obj, dict):
-        raise AIError(INVALID)
-    return obj
+        functions = {t["name"]: t["parameters"]["properties"] for t in tools
+                     if t["type"] == "function" and t["strict"] is True}
+        if not functions or len(functions) != len(tools) or type(max_calls) is not int or max_calls < 1:
+            raise AIError(INVALID)
+        history = [{"role": "user", "content": json.dumps(data, ensure_ascii=False, allow_nan=False)}]
+        seen = set()
+        while True:
+            response = _response(
+                instructions=instructions, input=history.copy(), tools=tools, text=_format(schema),
+                effort=effort, timeout=_remaining(deadline), max_output_tokens=6000,
+                tool_choice="auto" if len(seen) < max_calls else "none",
+                include=["reasoning.encrypted_content"], allow_calls=True,
+            )
+            _remaining(deadline)
+            calls = _calls(response.output, functions, seen, max_calls)
+            if not calls:
+                return _object(response.output_text)
+            # Replay all output, including encrypted reasoning, in the same order.
+            history.extend(response.output)
+            for item, args in calls:
+                _remaining(deadline)
+                value = execute(item.name, args)
+                history.append({"type": "function_call_output", "call_id": item.call_id,
+                                "output": json.dumps(value, ensure_ascii=False, allow_nan=False)})
+    except AIError:
+        raise
+    except Exception:
+        # Never expose malformed provider input or a local tool's exception.
+        pass
+    raise AIError(INVALID)
 
 
 def _public_name(value, limit):
