@@ -33,6 +33,7 @@ class BudgetAnalysisTests(FinanceTestCase):
         self.assertEqual(totals["months"][-1]["status"], "missing")
         self.assertIn("6 of 9", result["text"])
         self.assertIn("$14.43", result["text"])
+        self.assertNotIn("alone", result["text"])
         self.assertIn("2024-10-10", result["coverage"])
         self.assertIn("November", result["coverage"])
         self.assertNotIn("December", result["coverage"])
@@ -45,6 +46,34 @@ class BudgetAnalysisTests(FinanceTestCase):
         self.assertIn("Excluded by request", scenario["coverage"])
         self.assertEqual(scenario["facts"]["net_cents"], 693)
         self.assertEqual(scenario["facts"]["comparable_months"], 8)
+
+    def test_direct_answer_leads_with_variance_and_handles_exact_matches(self):
+        self.allocate(1, 3500000)
+        self.allocate(2, 1500)
+        self.purchase(date=date(2024, 1, 31), amount_cents=3521127)
+        self.purchase(date=date(2024, 2, 29), amount_cents=1500)
+        january = analyze("2024-01-01", "2024-01-31", "2024-03-01")
+        self.assertTrue(january["text"].startswith("You finished January 2024 $211.27 over budget."))
+        self.assertIn("$35,211.27", january["text"])
+        self.assertIn("$35,000.00", january["text"])
+        february = analyze("2024-02-01", "2024-02-29", "2024-03-01", category_id=self.food.pk)
+        self.assertIn("right on your Food budget", february["text"])
+        self.assertIn("$15.00", february["text"])
+
+    def test_only_highlights_a_month_driving_most_of_the_included_overages(self):
+        for month, amount in enumerate([1100, 600, 1100, 1900, 5000], 1):
+            self.allocate(month, 1000)
+            self.purchase(date=date(2024, month, 10), amount_cents=amount)
+        period = ("2024-01-01", "2024-05-31", "2024-06-01")
+        report = analyze(*period)
+        self.assertIn("3 of 4", report["text"])
+        self.assertIn("$11.00 before savings", report["text"])
+        self.assertIn("April 2024 alone accounted for $9.00", report["text"])
+        self.assertNotIn("$40.00", report["text"])
+        self.assertIn("May 2024 could be incomplete", report["coverage"])
+        tied = analyze(*period, exclude_months=["2024-04"])
+        self.assertIn("2 of 3", tied["text"])
+        self.assertNotIn("alone", tied["text"])
 
     @patch("myfinance.models.timezone.localdate", return_value=date(2024, 3, 1))
     def test_historical_total_never_becomes_a_category_allocation(self, _today):
@@ -90,8 +119,8 @@ class BudgetAnalysisTests(FinanceTestCase):
         self.purchase(date=date(2024, 2, 12), amount_cents=500)
         report = analyze("2024-02-01", "2024-12-31", "2024-02-11")
         self.assertIn("$0.50 under", report["text"])
-        self.assertIn("Month in progress", report["coverage"])
-        self.assertIn("Future dates", report["coverage"])
+        self.assertIn("February 2024 is still in progress", report["coverage"])
+        self.assertIn("future dates after 2024-02-11", report["coverage"])
         self.assertEqual(report["rows"][1], {"label": "Remaining", "value": "$0.50"})
         self.assertEqual(report["facts"]["comparable_months"], 0)
         self.assertIsNone(report["facts"]["overage_cents"])
@@ -103,6 +132,7 @@ class BudgetAnalysisTests(FinanceTestCase):
         self.purchase(date=date(2024, 3, 31), kind="refund", amount_cents=1)
         result = analyze("2024-01-01", "2024-03-31", "2024-04-05")
         facts = result["facts"]
+        self.assertIn("within budget in both months", result["text"])
         self.assertIn("February", result["coverage"])
         self.assertEqual(facts["net_cents"], -2001)
         self.assertEqual(facts["average_net_cents"], -1001)
