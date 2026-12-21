@@ -34,7 +34,7 @@ def _admit():
         return 0
 
 
-def _reply(message, prior, research, expected, multipart):
+def _reply(message, prior, expected, multipart):
     # Leave room for local validation and rendering inside the web request.
     deadline = time.monotonic() + 26
     first_call = True
@@ -58,8 +58,7 @@ def _reply(message, prior, research, expected, multipart):
             return client.lookup(merchant, city, timeout=min(remaining, 12))
         return None
 
-    result = ai_chat.respond(message, prior, ask, lookup if research else None,
-                             expected=expected, multipart=multipart)
+    result = ai_chat.respond(message, prior, ask, lookup, expected=expected, multipart=multipart)
     if "drafts" not in result:
         return result
     seen = set()
@@ -111,7 +110,7 @@ def assistant(request):
         return JsonResponse({"error": "Too many requests. Please try again shortly."}, status=429,
                             headers={"Retry-After": str(wait)})
     try:
-        result = _reply(message, prior, request.POST.get("research") == "yes", expected, multipart)
+        result = _reply(message, prior, expected, multipart)
     except client.AIError as exc:
         return JsonResponse({"error": str(exc)}, status=503)
     except (ValueError, RecursionError):

@@ -5,8 +5,7 @@
   overflow-wrap:anywhere;
 }
 .assistant .heading { margin-bottom:17px; }
-.model, .basis, .detail, .match small, .discard { color:var(--muted); }
-.model { font-size:12px; margin-top:5px; }
+.basis, .detail, .match small, .discard { color:var(--muted); }
 #welcome {
   margin:clamp(56px,14vh,144px) auto 24px;
   text-align:center;
@@ -14,7 +13,7 @@
   font-weight:620;
   letter-spacing:-.8px;
 }
-.compose-row, .research, .draft-top, .draft-actions, .warning, .activity,
+.compose-row, .draft-top, .draft-actions, .warning, .activity,
 .draft-number, .match { display:flex; align-items:center; gap:8px; }
 .draft-number { justify-content:center; background:var(--tint); color:var(--accent); }
 .discard:hover { color:var(--ink); }
@@ -33,9 +32,8 @@
   outline:0;
   resize:vertical;
 }
-.compose-row { justify-content:space-between; margin-top:10px; color:var(--secondary); }
-.research { font-size:13px; cursor:pointer; line-height:1.3; }
-.research input, .warning input { margin:0; width:17px; height:17px; flex:none; }
+.compose-row { justify-content:flex-end; margin-top:10px; }
+.warning input { margin:0; width:17px; height:17px; flex:none; }
 .compose-row .icon { transform:rotate(180deg); }
 .activity { justify-content:center; }
 #stop, .jump { color:var(--accent); padding:6px; font-weight:550; }
@@ -43,16 +41,6 @@
 .jump:hover, #stop:hover { text-decoration:underline; }
 .batch-note { color:var(--secondary); text-align:center; margin-top:16px; }
 .draft { scroll-margin-top:20px; }
-#examples { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:24px; }
-#examples button {
-  color:var(--secondary);
-  font-size:13px;
-  border-radius:14px;
-  background:var(--highlight);
-  border:1px solid var(--rim);
-  padding:10px 15px;
-}
-#examples button:hover { background:var(--tint); color:var(--accent); }
 #progress:not(:empty), #ai-error:not(:empty) { margin:0 0 10px; text-align:center; }
 #progress { color:var(--accent); }
 #progress:not(:empty)::before {
@@ -120,10 +108,8 @@
   .draft-amount { font-size:17px; }
   .fields { grid-template-columns:minmax(0,1fr); }
   .fields input:not([type=checkbox]), .fields select, .fields textarea { font-size:16px; min-height:44px; }
-  .research { font-size:12px; }
   .compose-row button { font-size:13px; min-width:72px; padding:0 10px; }
   .answer dd { max-width:40vw; }
-  #examples button { width:100%; }
 }
 @media(max-width:375px) {
   .compose-row .primary .icon { display:none; }

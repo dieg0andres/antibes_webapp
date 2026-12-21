@@ -236,7 +236,6 @@ function init() {
   function update() {
     const empty = !thread.children.length;
     find("#welcome").hidden = !empty;
-    find("#examples").hidden = !empty || Boolean(input.value);
     find("#start-over").hidden = empty;
     submit.disabled = busy || !input.value.trim();
     input.placeholder = empty ? "Describe a transaction or ask about your finances…" :
@@ -245,7 +244,7 @@ function init() {
 
   function working(status) {
     busy = Boolean(status);
-    for (const zone of [composer, thread, find("#examples"), find("#start-over")]) zone.inert = busy;
+    for (const zone of [composer, thread, find("#start-over")]) zone.inert = busy;
     progress.textContent = status;
     stop.hidden = !controller;
     update();
@@ -378,7 +377,6 @@ function init() {
       const reply = await interpret(message, (part, {range, total, multipart}) => {
         const data = new FormData();
         data.set("message", part.message);
-        if (composer.elements.research.checked) data.set("research", "yes");
         if (multipart) data.set("multipart", "yes");
         if (total) {
           data.set("expected", String(part.lines.length));
@@ -404,11 +402,6 @@ function init() {
   });
   stop.addEventListener("click", () => controller?.abort());
   thread.addEventListener("change", checkRepeats);
-  for (const button of find("#examples").children) button.addEventListener("click", () => {
-    input.value = button.textContent;
-    update();
-    input.focus();
-  });
   find("#start-over").addEventListener("click", () => {
     if ((input.value || drafts.size) && !confirm("Discard your unsaved changes?")) return;
     drafts.clear();

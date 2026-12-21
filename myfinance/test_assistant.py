@@ -107,26 +107,49 @@ class AssistantTests(FinanceTestCase):
         self.assertIn("subcategory", self.save(draft).json()["errors"])
         self.assertEqual(Transaction.objects.count(), 1)
 
-    def test_lookup_is_optional_and_failure_keeps_the_draft(self):
+    def test_lookup_runs_automatically_only_when_requested_and_failure_keeps_the_draft(self):
         item = self.item(merchant="Bakery", subcategory=None, lookup=True)
-        self.ask.return_value = self.entry(item)
+        self.ask.return_value = self.entry({**item, "lookup": False})
         result = self.post(message="Bakery $10.25").json()
         self.assertTrue(result["drafts"][0]["question"])
         self.search.assert_not_called()
         self.search.return_value = {"text": "Bakery", "sources": [{"url": "https://example.org/", "title": "Bakery"}]}
         self.ask.side_effect = [self.entry(item), AIError("Timed out")]
-        draft = self.post(message="Bakery $10.25", research="yes").json()["drafts"][0]
+        draft = self.post(message="Bakery $10.25").json()["drafts"][0]
         self.assertTrue(draft["question"])
         self.assertEqual(draft["amount"], "10.25")
         self.assertEqual(self.search.call_args.args, ("Bakery", ""))
         self.assertNotIn("10.25", str(self.ask.call_args.args[1]))
+
+    def test_automatic_lookup_returns_cited_classification_without_saving(self):
+        item = self.item(merchant="Meadow Bakery", city="Houston", subcategory=None, lookup=True)
+        link = {"url": "https://example.org/bakery", "title": "Meadow Bakery"}
+        self.search.return_value = {"text": "A bakery", "sources": [link]}
+        self.ask.side_effect = [
+            self.entry(item),
+            {"drafts": [{"row": 1, "subcategory": self.other.pk, "basis": "A bakery", "question": ""}]},
+        ]
+        draft, = self.post("Meadow Bakery in Houston $10.25 on my Test account").json()["drafts"]
+        self.search.assert_called_once()
+        self.assertEqual(self.search.call_args.args, ("Meadow Bakery", "Houston"))
+        self.assertEqual(draft["sources"], [link])
+        self.assertEqual(draft["subcategory"], self.other.pk)
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_lookup_skips_transfers_known_merchants_and_already_classified_purchases(self):
+        self.purchase()
+        for item in [self.item(merchant="Bank", kind="transfer", subcategory=None, lookup=True),
+                     self.item(subcategory=None, lookup=True), self.item(merchant="Bakery", lookup=True)]:
+            self.ask.return_value = self.entry(item)
+            self.assertEqual(self.post(item["merchant"] + " $10.25").status_code, 200)
+        self.search.assert_not_called()
 
     def test_read_only_followups_restrict_tools_and_fields(self):
         self.purchase()
         self.purchase(kind="refund", amount_cents=300)
         self.purchase(kind="transfer", amount_cents=9900)
         self.ask.side_effect = [report_reply(), report_reply(metric="refund")]
-        result = self.post("What did I spend?", research="yes").json()
+        result = self.post("What did I spend?").json()
         self.assertIn("$7.25", result["text"])
         result2 = self.post("And refunds?", context=json.dumps({"filters": result["context"]})).json()
         self.assertIn("$3.00", result2["text"])
@@ -155,7 +178,8 @@ class AssistantTests(FinanceTestCase):
     def test_unified_page_and_single_interpretation_for_each_turn(self):
         self.assertContains(self.page, "How can I help?")
         self.assertContains(self.page, "Send")
-        for text in ("data-task", "Describe up to", "USD · Houston", 'maxlength="4000"', 'class="spark"'):
+        for text in ("data-task", "Describe up to", "USD · Houston", "GPT-6.3 Astra", 'maxlength="4000"',
+                     'class="spark"', 'id="examples"', 'name="research"', "Look up unknown merchants"):
             self.assertNotContains(self.page, text)
         self.purchase()
         question = "Do you mean the open draft or your recorded spending?"
@@ -166,8 +190,7 @@ class AssistantTests(FinanceTestCase):
         result = self.post("Spent $10.25 at Corner shop").json()
         self.assertEqual(result["action"], "add")
         ctx = {"drafts": result["drafts"], "last": "add"}
-        args = dict(research="yes", context=json.dumps(ctx))
-        answer = self.post("Did I already enter this?", **args).json()
+        answer = self.post("Did I already enter this?", context=json.dumps(ctx)).json()
         self.assertEqual(answer["action"], "report")
         self.assertIn("$10.25", answer["text"])
         ctx.update(filters=answer["context"], last="report")

@@ -69,11 +69,13 @@ Each ordinary request can include the message, date, previous filters, pending
 clarification, up to 12 relevant open drafts, account and classification
 labels and relevant merchant history, including recent amounts. Multi-part
 imports omit prior chat context. Archived labels are for reports only.
-With **Look up unknown merchants** checked, separate searches may send the
-merchant name and optional city for up to two unfamiliar businesses per
-request. Turn it off for private payees. Inconclusive searches can require
-clarification. Provider data retention policies still apply. Keep account
-numbers and credentials out of messages.
+Astra can request a web search when identifying an unfamiliar public
+business could help classify a purchase or refund. MyFinance checks the
+request against the message and ledger, then sends only the merchant name
+and optional city to a separate lookup. Each group allows up to two
+businesses. Reports and transfers skip web searches. If the evidence is
+unclear, the draft can ask for clarification. Provider data retention
+policies still apply. Keep account numbers and credentials out of messages.
 
 Install the pinned requirements in the target environment. The feature
 defaults to off. To enable it set `MYFINANCE_AI_ENABLED=True` in the private
