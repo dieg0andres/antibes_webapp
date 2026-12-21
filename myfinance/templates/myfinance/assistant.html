@@ -1,8 +1,8 @@
 {% extends "myfinance/base.html" %}
 {% load static %}
 {% block title %}MyFinance AI{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=2">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=2"></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=3">{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=3"></script>{% endblock %}
 {% block content %}
 <section class="assistant" aria-labelledby="ai-title">
   <header class="heading">
@@ -12,37 +12,29 @@
     </div>
     <button class="btn" id="start-over" type="button" hidden><svg class="icon"><use href="#plus"/></svg>New chat</button>
   </header>
-  <div class="mode" role="group" aria-label="Choose an assistant task">
-    <button type="button" data-task="entry" aria-pressed="true"><svg class="icon"><use href="#pencil"/></svg>Add transactions</button>
-    <button type="button" data-task="ask" aria-pressed="false"><svg class="icon"><use href="#search"/></svg>Ask a question</button>
-  </div>
-
-  <div id="conversation" aria-live="polite" aria-relevant="additions">
-    <div data-thread="entry"></div>
-    <div data-thread="ask" hidden></div>
-    <div id="drafts"></div>
-  </div>
-  <div class="intro">
-    <div class="spark"><svg class="icon" aria-hidden="true"><use href="#spark"/></svg></div>
-    <h2 id="welcome">What did you spend?</h2>
-    <p id="help">Describe up to 12 transactions. Review each draft before you save it.</p>
-  </div>
+  <div id="conversation" aria-live="polite" aria-relevant="additions"></div>
+  <h2 id="welcome">How can I help?</h2>
   <div class="composer">
-    <div role="status" id="progress"></div>
+    <div class="activity">
+      <div role="status" id="progress"></div>
+      <button type="button" id="stop" hidden>Stop</button>
+    </div>
     <div role="alert" class="error" id="ai-error"></div>
     <form id="message" class="glass" method="post" action="{% url 'myfinance_ai' %}" autocomplete="off">
       {% csrf_token %}
-      <textarea aria-label="Message MyFinance AI" name="message" rows="2" maxlength="4000" required
-                placeholder="e.g. Yesterday I spent $75.25 at Costco on my Apple Card"></textarea>
+      <textarea aria-label="Message MyFinance AI" name="message" rows="2" required
+                placeholder="Describe a transaction or ask about your finances…"></textarea>
       <div class="compose-row">
         <label class="research"><input type="checkbox" name="research" value="yes" checked> Look up unknown merchants</label>
-        <span id="read-only" hidden><svg class="icon"><use href="#lock"/></svg>Read-only</span>
-        <button class="btn primary" type="submit" disabled><span>Prepare drafts</span><svg class="icon"><use href="#arrow"/></svg></button>
+        <button class="btn primary" type="submit" disabled><span>Send</span><svg class="icon"><use href="#arrow"/></svg></button>
       </div>
     </form>
-    <p class="disclosure"></p>
   </div>
-  <div id="examples" aria-label="Example messages"></div>
+  <div id="examples" aria-label="Example messages">
+    <button type="button">Yesterday I spent $75.25 at Costco on my Apple Card</button>
+    <button type="button">How much have I spent at restaurants this month?</button>
+    <button type="button">Am I on track with my budget?</button>
+  </div>
   <noscript>Enable JavaScript for MyFinance AI, or <a href="{% url 'myfinance_add' %}">add a transaction manually</a>.</noscript>
 </section>
 

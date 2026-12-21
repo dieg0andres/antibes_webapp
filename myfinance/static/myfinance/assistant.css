@@ -5,40 +5,19 @@
   overflow-wrap:anywhere;
 }
 .assistant .heading { margin-bottom:17px; }
-.model, .intro p, .disclosure, .basis, .detail, .match small, .discard { color:var(--muted); }
+.model, .basis, .detail, .match small, .discard { color:var(--muted); }
 .model { font-size:12px; margin-top:5px; }
-.mode {
-  display:flex;
-  background:var(--switch);
-  border:1px solid var(--line);
-  border-radius:14px;
-  padding:5px;
-  gap:4px;
+#welcome {
+  margin:clamp(56px,14vh,144px) auto 24px;
+  text-align:center;
+  font-size:clamp(24px,4vw,30px);
+  font-weight:620;
+  letter-spacing:-.8px;
 }
-.mode button, .compose-row, .research, #read-only, .draft-top, .draft-actions, .warning,
-.spark, .draft-number, .match { display:flex; align-items:center; gap:8px; }
-.mode button {
-  flex:1;
-  justify-content:center;
-  color:var(--muted);
-  font-weight:600;
-  min-height:40px;
-  padding:5px;
-  border-radius:10px;
-}
-.mode button:hover, .discard:hover { color:var(--ink); }
-.mode button[aria-pressed=true] { background:var(--tint);color:var(--accent);box-shadow:inset 0 0 0 1px var(--halo); }
-.intro { margin:clamp(26px,7vh,76px) auto 24px; text-align:center; }
-.spark, .draft-number { justify-content:center; background:var(--tint); color:var(--accent); }
-.spark {
-  margin:0 auto 16px;
-  width:56px; height:56px;
-  border-radius:18px;
-  box-shadow:0 0 50px var(--halo), inset 0 0 0 1px var(--halo);
-}
-.spark .icon { width:29px; height:29px; stroke-width:1.55; }
-.intro h2 { font-size:clamp(22px,4vw,28px); font-weight:620; letter-spacing:-.8px; }
-.intro p { margin:5px auto; max-width:520px; }
+.compose-row, .research, .draft-top, .draft-actions, .warning, .activity,
+.draft-number, .match { display:flex; align-items:center; gap:8px; }
+.draft-number { justify-content:center; background:var(--tint); color:var(--accent); }
+.discard:hover { color:var(--ink); }
 .composer { margin-top:22px; }
 #message { padding:16px; border-color:var(--halo); }
 #message:focus-within { border-color:var(--accent); }
@@ -55,14 +34,15 @@
   resize:vertical;
 }
 .compose-row { justify-content:space-between; margin-top:10px; color:var(--secondary); }
-.research, #read-only { font-size:13px; cursor:pointer; line-height:1.3; }
+.research { font-size:13px; cursor:pointer; line-height:1.3; }
 .research input, .warning input { margin:0; width:17px; height:17px; flex:none; }
-#read-only { cursor:default; }
-#read-only .icon { width:15px; }
 .compose-row .icon { transform:rotate(180deg); }
-#read-only .icon { transform:none; }
-.disclosure { text-align:center; margin:10px auto 0; font-size:12px; max-width:590px; }
-.disclosure:empty { display:none; }
+.activity { justify-content:center; }
+#stop, .jump { color:var(--accent); padding:6px; font-weight:550; }
+#stop { margin-bottom:10px; }
+.jump:hover, #stop:hover { text-decoration:underline; }
+.batch-note { color:var(--secondary); text-align:center; margin-top:16px; }
+.draft { scroll-margin-top:20px; }
 #examples { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:24px; }
 #examples button {
   color:var(--secondary);
@@ -91,6 +71,8 @@
 .prompt {
   width:fit-content;
   max-width:88%;
+  max-height:10em;
+  overflow:auto;
   white-space:pre-wrap;
   margin:22px 0 14px auto;
   padding:12px 18px;
@@ -100,7 +82,7 @@
   scroll-margin-top:22px;
 }
 .draft, .answer { padding:20px; margin-top:12px; }
-.draft-number { width:30px; height:30px; border-radius:10px; flex:none; font-weight:600; }
+.draft-number { padding:0 6px; min-width:30px; height:30px; border-radius:10px; flex:none; font-weight:600; }
 .draft-summary { flex:1; min-width:0; }
 .draft-summary h3 { font-size:17px; }
 .draft-top { gap:12px; }
@@ -133,18 +115,17 @@
 .match strong { max-width:48%; }
 @media(max-width:600px) {
   .draft, .answer, #message { padding:14px; }
-  .mode button { font-size:13px; gap:5px; min-height:44px; }
   .assistant .heading h1 { font-size:24px; }
   .draft-top { gap:8px; align-items:flex-start; }
   .draft-amount { font-size:17px; }
   .fields { grid-template-columns:minmax(0,1fr); }
   .fields input:not([type=checkbox]), .fields select, .fields textarea { font-size:16px; min-height:44px; }
-  .research { max-width:46%; font-size:12px; }
-  .compose-row button { font-size:13px; padding:0 10px; }
+  .research { font-size:12px; }
+  .compose-row button { font-size:13px; min-width:72px; padding:0 10px; }
   .answer dd { max-width:40vw; }
   #examples button { width:100%; }
 }
 @media(max-width:375px) {
-  .mode .icon, .compose-row .primary .icon { display:none; }
+  .compose-row .primary .icon { display:none; }
   .compose-row button { font-size:12px; }
 }

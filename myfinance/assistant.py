@@ -2,6 +2,7 @@
 
 import fcntl
 import json
+import math
 import time
 
 from django.conf import settings
@@ -14,7 +15,7 @@ from django.views.decorators.http import require_http_methods
 from ai import client
 from main.private_access import private_view
 
-from . import ai_entry, ai_questions
+from . import ai_chat
 from .forms import TransactionForm
 from .models import Source, Subcategory
 from .views import duplicate_token
@@ -28,12 +29,12 @@ def _admit():
         key = "myfinance-ai-requests"
         recent = [t for t in cache.get(key, []) if t > now - 60]
         if len(recent) >= 12:
-            return False
+            return max(1, math.ceil(min(recent) + 60 - now))
         cache.set(key, [*recent, now], 60)
-        return True
+        return 0
 
 
-def _prepare(message, prior, research):
+def _reply(message, prior, research, expected, multipart):
     # Leave room for local validation and rendering inside the web request.
     deadline = time.monotonic() + 26
     first_call = True
@@ -57,9 +58,12 @@ def _prepare(message, prior, research):
             return client.lookup(merchant, city, timeout=min(remaining, 12))
         return None
 
-    drafts = ai_entry.prepare(message, prior, ask, lookup if research else None)
+    result = ai_chat.respond(message, prior, ask, lookup if research else None,
+                             expected=expected, multipart=multipart)
+    if "drafts" not in result:
+        return result
     seen = set()
-    for draft in drafts:
+    for draft in result["drafts"]:
         form = TransactionForm(data=draft)
         if not form.is_valid():
             if not draft["question"]:
@@ -74,7 +78,7 @@ def _prepare(message, prior, research):
 
     subs = Subcategory.objects.select_related("category").filter(active=True, category__active=True)
     return {
-        "drafts": drafts,
+        **result,
         "accounts": list(Source.objects.filter(active=True).values("id", "name")),
         "classifications": [{"id": sub.pk, "category": sub.category_id, "name": str(sub)} for sub in subs],
     }
@@ -89,32 +93,28 @@ def assistant(request):
     if request.method != "POST":
         return render(request, "myfinance/assistant.html")
 
-    mode = request.POST.get("mode")
     message = request.POST.get("message", "").strip()
-    raw = request.POST.get("context") or ("[]" if mode == "entry" else "{}")
-    if (mode not in ("entry", "ask") or not message or len(message) > ai_entry.MAX_MESSAGE
-            or len(raw) > 64000 or request.FILES):
-        return JsonResponse({"error": "Send a short question or transaction description using text only."}, status=400)
+    raw = request.POST.get("context") or "{}"
+    if "mode" in request.POST:
+        return JsonResponse({"error": "Save your open drafts and reload to use the new chat."}, status=400)
+    if not message or len(message) > ai_chat.MAX_MESSAGE or len(raw) > 128000 or request.FILES:
+        return JsonResponse({"error": "Use text only. For a long list, put each transaction on its own line."},
+                            status=400)
     try:
         prior = json.loads(raw)
-        if mode == "entry":
-            if not isinstance(prior, list) or len(prior) > ai_entry.MAX_DRAFTS:
-                raise ValueError
-        elif not isinstance(prior, dict):
-            raise ValueError
+        expected = int(request.POST.get("expected", "0"))
+        multipart = request.POST.get("multipart") == "yes"
     except (ValueError, RecursionError):
         return JsonResponse({"error": "The previous message could not be read. Start a new conversation."}, status=400)
 
-    if not _admit():
-        return JsonResponse({"error": "Too many requests. Wait a minute and try again."}, status=429)
+    if wait := _admit():
+        return JsonResponse({"error": "Too many requests. Please try again shortly."}, status=429,
+                            headers={"Retry-After": str(wait)})
     try:
-        if mode == "ask":
-            result = ai_questions.answer(message, prior, client.ask)
-        else:
-            result = _prepare(message, prior, request.POST.get("research") == "yes")
+        result = _reply(message, prior, request.POST.get("research") == "yes", expected, multipart)
     except client.AIError as exc:
         return JsonResponse({"error": str(exc)}, status=503)
     except (ValueError, RecursionError):
-        return JsonResponse({"error": "I couldn't verify those details. Try a shorter message or a fresh conversation."},
+        return JsonResponse({"error": "I couldn’t verify all the details. Check your message and put each purchase on its own line."},
                             status=422)
     return JsonResponse(result)

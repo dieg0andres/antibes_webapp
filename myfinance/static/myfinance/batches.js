@@ -47,6 +47,10 @@ export function splitMessage(text) {
 
   const counts = rows.map(row => prices(row).length);
   const short = message.length <= CHARS && counts.reduce((sum, n) => sum + n, 0) <= ROWS;
+  if (rows.length > 1 && rows.some(row =>
+    /^(?:(?:grand |sub ?)?total|(?:opening |closing |ending )?balance)\s*[:=-]?\s*(?:USD\s*)?\$?\s*[\d.]/i.test(row))) {
+    throw Error("Please remove total and balance lines so they won’t be counted as purchases.");
+  }
   if (short && (!/[\r\n;]/.test(message) || message.endsWith("?"))) return single;
   const first = counts.findIndex(n => n > 0);
   const last = counts.findLastIndex(n => n > 0);
@@ -55,10 +59,27 @@ export function splitMessage(text) {
     throw Error(reformat);
   }
   const lines = rows.slice(first, last + 1);
+  const declared = message.match(/^\s*(?:add\s+)?(\d+)\s+(?:transactions|purchases|expenses|entries|charges)\b/i);
+  if (declared && Number(declared[1]) !== lines.length) {
+    throw Error("I found " + lines.length + " entries but expected " + declared[1] + ". Please check the list.");
+  }
   if (lines.length <= ROWS && message.length <= CHARS) return [{message, lines}];
 
   const before = rows.slice(0, first);
   const after = rows.slice(last + 1);
+  // Inline lists often put a date before the first item and a shared card after the last.
+  if (physical.length === 1) {
+    const date = lines[0].match(/^(today|yesterday)\s+(?:I\s+(?:spent|paid)\s+)?/i);
+    if (date) {
+      before.push(date[1]);
+      lines[0] = lines[0].slice(date[0].length);
+    }
+    const shared = lines.at(-1).match(/\s+(all (?:on|with|using|paid|charged|today|yesterday)\b.*)$/i);
+    if (shared && prices(shared[1]).length === 0) {
+      after.unshift(shared[1]);
+      lines[lines.length - 1] = lines.at(-1).slice(0, shared.index);
+    }
+  }
   const batches = [];
   for (let i = 0; i < lines.length;) {
     const group = lines.slice(i, i + ROWS);
@@ -101,9 +122,12 @@ export function verifyBatch(lines, drafts) {
 // Prose has no reliable row count. Watch for omitted explicit dollar amounts,
 // retaining repeats, without treating an itemized charge as extra purchases.
 export function verifyProse(message, drafts) {
-  const amounts = prices(message, true).map(cents);
-  if (amounts.length < 2) return;
+  const explicit = prices(message, true);
+  const amounts = (explicit.length ? explicit : prices(message).filter(v => /\.\d\d$/.test(v))).map(cents);
+  if (!amounts.length) return;
   const received = drafts.filter(draft => draft.amount).map(draft => cents(draft.amount));
+  if (received.length === 1 && received[0] === amounts[0] && amounts.length === 2 &&
+      amounts[1] < amounts[0] && /\b(?:including|of which|included)\b/i.test(message)) return;
   const total = amounts.reduce((sum, amount) => sum + amount, 0n);
   if (amounts.length >= 3 && received.length === 1 && received[0] === amounts[0] &&
       amounts[0] * 2n === total && /(?:\d\s*[:,(]\s*\$|\bincluding\b|\bof which\b|\bsplit\b)/i.test(message)) return;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {citationUrl, draftData, draftLabel} from "../myfinance/static/myfinance/assistant.js";
+import {citationUrl, draftContext, draftData, draftLabel, interpret, repeatKey} from "../myfinance/static/myfinance/assistant.js";
 
 test("a draft can only send editable fields, never CSRF, duplicate approval or record IDs", () => {
   const data = new URLSearchParams({source:"1", category:"3", subcategory:"4", amount:"10.21",
@@ -25,4 +25,77 @@ test("citations must be absolute http(s) URLs without credentials", () => {
     assert.equal(citationUrl(url), null);
   }
   assert.equal(citationUrl("https://example.org/test"), "https://example.org/test");
+});
+
+const purchases = n => Array.from({length:n}, (_, i) => "Shop $" + (i + 1)).join("\n");
+function simulate({lines}) {
+  return {action:"add", drafts:lines.map((line, i) => ({row:i + 1, amount:line.split("$")[1] + ".00"}))};
+}
+
+test("a report, an update or a clarification needs just one interpretation and never starts batching", async () => {
+  for (const [action, message] of [["report","Did I enter $45 at Shell?"], ["update","Change #2 to $45"],
+    ["clarify","What about Costco?"]]) {
+    const reply = {action};
+    let calls = 0;
+    const result = await interpret(message, (part, {multipart}) => {
+      calls++;
+      assert.equal(part.message, message);
+      assert.equal(multipart, false);
+      return reply;
+    });
+    assert.equal(result, reply);
+    assert.equal(calls, 1);
+  }
+});
+
+test("a long paste produces one ordered and verified result with no user-facing row or character cap", async () => {
+  const counts = [];
+  const message = purchases(510);
+  assert.ok(message.length > 4000);
+  const reply = await interpret(message, (part, {range,total,multipart}) => {
+    assert.ok(multipart);
+    assert.equal(total, 510);
+    counts.push(range);
+    return simulate(part);
+  });
+  assert.deepEqual(counts[0], [1, 6]);
+  assert.deepEqual(counts.at(-1), [505, 510]);
+  assert.equal(reply.checked, 510);
+  assert.deepEqual(reply.drafts.map(d => d.amount), Array.from({length:510}, (_, i) => (i + 1) + ".00"));
+});
+
+test("failure, incomplete output, wrong amounts and mixed replies never commit a partial batch", async () => {
+  for (const fail of [() => { throw Error("Timed out."); }, () => ({action:"report"}),
+    () => ({action:"add",drafts:[]}), part => ({action:"add",drafts:simulate(part).drafts.reverse()})]) {
+    let calls = 0;
+    const request = part => ++calls === 2 ? fail(part) : simulate(part);
+    await assert.rejects(interpret(purchases(13), request), /Items 7–12 of 13 .*No drafts were added/);
+    assert.equal(calls, 2);
+    assert.equal((await interpret(purchases(13), simulate)).drafts.length, 13);
+  }
+});
+
+test("missing purchases in free text are detected and cancellation stays distinct", async () => {
+  await assert.rejects(interpret("A $7 and B $20", () =>
+    ({action:"add",drafts:[{amount:"7.00"}]})), /amount/);
+  await assert.rejects(interpret(purchases(21), () => {
+    throw new DOMException("Stopped", "AbortError");
+  }), {name:"AbortError"});
+});
+
+test("follow-ups prioritize stable draft numbers, the first open row and merchants across batches", () => {
+  const rows = Array.from({length:70}, (_, i) => ({row:i + 5,merchant:i === 2 ? "Costco" : "Shop"}));
+  const selected = draftContext("Change draft #6 and draft 28. What about Costco?", rows).map(d => d.row);
+  for (const id of [6,7,28,74]) assert.ok(selected.includes(id));
+  assert.equal(draftContext("Actually the first one was gas", rows)[0].row, 5);
+  assert.equal(draftContext("What did I spend?", rows).length, 12);
+  assert.equal(rows[0].row, 5);
+});
+
+test("compare repeats across groups and earlier manual edits without combining purchases", () => {
+  const a = {date:"2026-12-20",kind:"expense",source:3,amount:"15.20",merchant:"HEB"};
+  assert.equal(repeatKey(a), repeatKey({...a, amount:"15.2", source:"3", merchant:" heb "}));
+  assert.notEqual(repeatKey(a), repeatKey({...a, kind:"refund"}));
+  assert.notEqual(repeatKey(a), repeatKey({...a, date:"2026-12-19"}));
+  assert.equal(repeatKey({...a, amount:""}), null);
 });

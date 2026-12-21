@@ -11,7 +11,7 @@ from django.urls import reverse
 
 from ai.client import AIError
 from .models import Transaction
-from .test_ai_questions import plan
+from .test_ai_questions import report_reply, plan
 from .tests import FinanceTestCase
 
 
@@ -35,14 +35,17 @@ class AssistantTests(FinanceTestCase):
         self.ask = self.enterContext(patch("myfinance.assistant.client.ask"))
         self.search = self.enterContext(patch("myfinance.assistant.client.lookup"))
 
-    def post(self, mode="entry", message="Test purchase", **extra):
-        return self.client.post(self.url, dict(mode=mode, message=message,
+    def post(self, message="Test purchase", **extra):
+        return self.client.post(self.url, dict(message=message,
                                 csrfmiddlewaretoken=self.csrf, **extra), **JSON_HEADERS)
 
     def item(self, **changes):
         return {**dict(row=1, merchant="Corner shop", kind="expense", date="2025-12-03",
                        source=self.source.pk, amount="10.25", subcategory=self.other.pk, question="",
                        basis="Your receipts", changed=[], lookup=False, city="", description="", comments=""), **changes}
+
+    def entry(self, *rows, action="add"):
+        return {"result": {"action": action, "drafts": list(rows)}}
 
     def save(self, row, **extra):
         fields = {k: row[k] for k in ("merchant", "date", "kind", "source", "amount", "subcategory",
@@ -73,7 +76,7 @@ class AssistantTests(FinanceTestCase):
         self.ask.assert_not_called()
 
     def test_ledger_is_read_only_until_individual_review_and_save(self):
-        self.ask.return_value = {"drafts": [self.item(), self.item(row=2)]}
+        self.ask.return_value = self.entry(self.item(), self.item(row=2))
         response = self.post()
         self.assertEqual(response.status_code, 200)
         self.assertIn("no-store", response["Cache-Control"])
@@ -93,7 +96,7 @@ class AssistantTests(FinanceTestCase):
         self.assertEqual(self.ask.call_count, 2)
 
     def test_manual_changes_and_retired_choices_are_validated_on_save(self):
-        self.ask.return_value = {"drafts": [self.item()]}
+        self.ask.return_value = self.entry(self.item())
         draft = self.post().json()["drafts"][0]
         self.assertEqual(self.save(draft, amount="3.255").status_code, 422)
         self.assertEqual(self.save(draft, category=self.travel.pk).status_code, 422)
@@ -106,12 +109,12 @@ class AssistantTests(FinanceTestCase):
 
     def test_lookup_is_optional_and_failure_keeps_the_draft(self):
         item = self.item(merchant="Bakery", subcategory=None, lookup=True)
-        self.ask.return_value = {"drafts": [item]}
+        self.ask.return_value = self.entry(item)
         result = self.post(message="Bakery $10.25").json()
         self.assertTrue(result["drafts"][0]["question"])
         self.search.assert_not_called()
         self.search.return_value = {"text": "Bakery", "sources": [{"url": "https://example.org/", "title": "Bakery"}]}
-        self.ask.side_effect = [{"drafts": [item]}, AIError("Timed out")]
+        self.ask.side_effect = [self.entry(item), AIError("Timed out")]
         draft = self.post(message="Bakery $10.25", research="yes").json()["drafts"][0]
         self.assertTrue(draft["question"])
         self.assertEqual(draft["amount"], "10.25")
@@ -122,10 +125,10 @@ class AssistantTests(FinanceTestCase):
         self.purchase()
         self.purchase(kind="refund", amount_cents=300)
         self.purchase(kind="transfer", amount_cents=9900)
-        self.ask.side_effect = [plan(), plan(metric="refund")]
-        result = self.post("ask", "What did I spend?", research="yes").json()
+        self.ask.side_effect = [report_reply(), report_reply(metric="refund")]
+        result = self.post("What did I spend?", research="yes").json()
         self.assertIn("$7.25", result["text"])
-        result2 = self.post("ask", "And refunds?", context=json.dumps(result["context"])).json()
+        result2 = self.post("And refunds?", context=json.dumps({"filters": result["context"]})).json()
         self.assertIn("$3.00", result2["text"])
         self.assertEqual(len(result2["transactions"]), 1)
         self.assertEqual(Transaction.objects.count(), 3)
@@ -133,7 +136,7 @@ class AssistantTests(FinanceTestCase):
 
     def test_invalid_requests_provider_failure_and_request_limit(self):
         for fields in [{"mode":"save"}, {"message":" "}, {"message":"a"*4001}, {"context":"bad"},
-                       {"context":"{}"}, {"context":"[3]"}, {"context":json.dumps([{}]*13)}]:
+                       {"context":"{\"bad\":0}"}, {"context":"[3]"}, {"context":json.dumps([{}]*13)}]:
             with self.subTest(fields.keys()):
                 self.assertIn(self.post(**fields).status_code, [400, 422])
         self.ask.assert_not_called()
@@ -143,6 +146,101 @@ class AssistantTests(FinanceTestCase):
             result = self.post()
             self.assertEqual(result.status_code, 503)
             self.assertEqual(result.json()["error"], "Astra unavailable")
-        self.assertEqual(self.post().status_code, 429)
+        throttled = self.post()
+        self.assertEqual(throttled.status_code, 429)
+        self.assertTrue(1 <= int(throttled["Retry-After"]) <= 60)
         self.assertEqual(self.ask.call_count, 12)
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_unified_page_and_single_interpretation_for_each_turn(self):
+        self.assertContains(self.page, "How can I help?")
+        self.assertContains(self.page, "Send")
+        for text in ("data-task", "Describe up to", "USD · Houston", 'maxlength="4000"', 'class="spark"'):
+            self.assertNotContains(self.page, text)
+        self.purchase()
+        question = "Do you mean the open draft or your recorded spending?"
+        self.ask.side_effect = [
+            self.entry(self.item()), report_reply(merchant="Corner shop"), {"result": {"clarification": question}},
+            self.entry(self.item(merchant="Ignored", changed=["amount"], amount="12.00"), action="update"),
+        ]
+        result = self.post("Spent $10.25 at Corner shop").json()
+        self.assertEqual(result["action"], "add")
+        ctx = {"drafts": result["drafts"], "last": "add"}
+        args = dict(research="yes", context=json.dumps(ctx))
+        answer = self.post("Did I already enter this?", **args).json()
+        self.assertEqual(answer["action"], "report")
+        self.assertIn("$10.25", answer["text"])
+        ctx.update(filters=answer["context"], last="report")
+        result = self.post("What about Corner shop?", context=json.dumps(ctx)).json()
+        self.assertEqual(result, {"action": "clarify", "text": question})
+        ctx.update(unresolved={"message": "What about Corner shop?", "question": question}, last="clarify")
+        corrected = self.post("My draft. Actually $12.", context=json.dumps(ctx)).json()
+        self.assertEqual(corrected["action"], "update")
+        self.assertEqual(corrected["drafts"][0]["amount"], "12.00")
+        self.assertEqual(corrected["drafts"][0]["merchant"], "Corner shop")
+        self.assertEqual(self.ask.call_count, 4)
+        self.search.assert_not_called()
+        _, data, schema = self.ask.call_args.args
+        self.assertEqual(data["previous_filters"], plan(merchant="Corner shop"))
+        self.assertEqual(data["unresolved"], ctx["unresolved"])
+        self.assertEqual(len(schema["properties"]["result"]["anyOf"]), 3)
+        self.assertEqual(Transaction.objects.get().amount_cents, 1025)
+
+    def test_sparse_edit_preserves_manual_fields_and_new_entries_are_separate(self):
+        ctx = json.dumps({"drafts": [self.item(row=5), self.item(row=72, comments="Keep")], "total": 118})
+        changed = self.item(row=72, amount="72.50", changed=["amount"])
+        self.ask.side_effect = [self.entry(changed, action="update"), self.entry(self.item())]
+        draft, = self.post("Change #72 to $72.50", context=ctx).json()["drafts"]
+        self.assertEqual((draft["row"], draft["amount"], draft["comments"]), (72, "72.50", "Keep"))
+        new = self.post("Another $10.25 at Corner shop", context=ctx).json()
+        self.assertEqual(new["action"], "add")
+        self.assertEqual(len(new["drafts"]), 1)
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_unknown_duplicate_and_ambiguous_edits_rejected(self):
+        ctx = json.dumps({"drafts": [self.item(row=6)]})
+        changed = self.item(row=6, changed=["amount"])
+        for result in [
+            self.entry(self.item(row=5, changed=["amount"]), action="update"),
+            self.entry(changed, changed, action="update"), self.entry(self.item(row=True), action="update"),
+            {"result": {"plan": plan(), "drafts": [changed]}}, {"result": {"action": "save", "drafts": [changed]}},
+            {"result": {"clarification": "Saved."}}, {"result": {"clarification": ["Can I?"]}},
+        ]:
+            self.ask.return_value = result
+            self.assertEqual(self.post("Update it", context=ctx).status_code, 422)
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_segments_require_all_rows_in_order_and_never_answer_partial_questions(self):
+        self.ask.return_value = self.entry(self.item(), self.item(row=2))
+        result = self.post("Shop $10.25\nShop $10.25", expected=2, multipart="yes")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(self.ask.call_args.args[1]["expected_rows"], 2)
+        self.assertEqual(self.ask.call_args.kwargs["effort"], "high")
+        for result in [self.entry(self.item()), self.entry(self.item(row=2), self.item()),
+                       self.entry(self.item(), self.item()), report_reply(), {"result": {"clarification": "Which?"}}]:
+            self.ask.return_value = result
+            self.assertEqual(self.post(expected=2, multipart="yes").status_code, 422)
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_malformed_context_and_segment_bounds_fail_before_provider(self):
+        for context in [{"total": True}, {"drafts": [self.item(row=True)]}, {"drafts": [self.item(), self.item()]},
+                        {"drafts": [self.item()], "total": 0}, {"unresolved": {"question": "What?"}},
+                        {"filters": {"sql": "query"}}, {"last": "save"}]:
+            self.assertEqual(self.post(context=json.dumps(context)).status_code, 422)
+        for n in (-1, 0, 13):
+            self.assertEqual(self.post(expected=n, multipart="yes").status_code, 422)
+        self.ask.assert_not_called()
+
+    def test_do_not_apply_a_correction_to_another_open_draft(self):
+        ctx = json.dumps({"drafts": [self.item(row=71), self.item(row=72)], "total": 72})
+        self.ask.return_value = self.entry(self.item(row=71, changed=["amount"]), action="update")
+        for message in ["Correct draft #72 to $10.25", "Change draft 72 to $10.25", "Set #71 and #72 to $10.25"]:
+            self.assertEqual(self.post(message, context=ctx).status_code, 422)
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_unsegmented_incomplete_output_cannot_bypass_the_browser_checks(self):
+        for count in (3, 13):
+            message = "\n".join(["Corner shop $10.25"] * count)
+            self.ask.return_value = self.entry(*(self.item(row=i) for i in range(1, count)))
+            self.assertEqual(self.post(message).status_code, 422)
         self.assertFalse(Transaction.objects.exists())

@@ -120,3 +120,28 @@ test("split by character budget too, rejecting unsplittable input before sending
   assert.throws(() => splitMessage(list(13).join(" ")), /separate line/);
   assert.throws(() => splitMessage([...list(6), "Unpriced row", ...list(3)].join("\n")), /separate line/);
 });
+
+test("reject a summary masquerading as a purchase, or a list shorter than its heading", () => {
+  for (const summary of ["Total $25", "Grand total: 25.00", "Closing balance $25.00"]) {
+    assert.throws(() => splitMessage("HEB $10\nShell $15\n" + summary), /total and balance/);
+  }
+  assert.throws(() => splitMessage("13 purchases\n" + list(12).join("\n")), /found 12 entries/);
+  assert.equal(splitMessage("Total Wine $10\nShell $15")[0].lines.length, 2);
+});
+
+test("apply shared inline dates and card details to all groups", () => {
+  const text = "Yesterday I spent $1 at A, $2 at B, $3 at C, $4 at D, $5 at E, $6 at F and $7 at G all on Apple Card";
+  const parts = splitMessage(text);
+  assert.equal(parts.length, 2);
+  for (const part of parts) {
+    assert.ok(part.message.startsWith("Yesterday"));
+    assert.ok(part.message.endsWith("all on Apple Card"));
+  }
+  assert.deepEqual(flatten(parts).slice(-1), ["$7 at G"]);
+});
+
+test("check a single amount and prices with cents in short messages", () => {
+  assert.throws(() => verifyProse("HEB $9", drafts(["1"])), /each dollar/);
+  assert.throws(() => verifyProse("A 10.00 and B 23.00", drafts(["10"])), /each dollar/);
+  verifyProse("Lunch was $15 including a tip of $3.", drafts(["15"]));
+});

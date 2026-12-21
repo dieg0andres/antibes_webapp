@@ -1,13 +1,11 @@
 """Astra selects filters. Only local code can read the ledger or supply answers."""
 
-import re
 from collections import Counter
 from datetime import date
 
 from django.db import transaction
 from django.db.models import F, Max, Q, Sum, Value
 from django.db.models.functions import Replace, TruncMonth, TruncYear
-from django.utils import timezone
 
 from .models import Category, MonthlyBudget, Source, Subcategory, Transaction
 from .views import dollars
@@ -72,7 +70,7 @@ cannot be represented exactly (including changes, predictions, advice, balances,
 ledger). Never silently drop a requested filter or substitute a different question."""
 
 
-def _validate(plan):
+def validate(plan):
     """Check both the browser's previous plan and the model output before use."""
     if not isinstance(plan, dict) or plan.keys() != PROPERTIES.keys():
         raise ValueError("Unexpected report fields")
@@ -268,23 +266,9 @@ def _report(plan, today):
     return _result(text, plan, pairs, _details(rows, plan))
 
 
-def answer(message, context, ask):
-    """Only send the question, report filters, date and label catalog to the model."""
-    if context != {}:
-        _validate(context)
-    today = timezone.localdate().isoformat()
-    data = {
-        "question": message, "previous_filters": context, "today": today,
-        "categories": list(Category.objects.values("id", "name")),
-        "subcategories": list(Subcategory.objects.values("id", "name", "category_id")),
-        "sources": list(Source.objects.values("id", "name")),
-    }
-    complex_query = re.search(
-        r"compar|\bvs\b|versus|why|breakdown|trend|chang|increas|decreas|budget|drivers|drove|more than|less than",
-        message, re.I,
-    )
-    plan = ask(INSTRUCTIONS, data, PLAN_SCHEMA, effort="high" if complex_query else "medium")
-    _validate(plan)
+def execute(plan, context, today):
+    """Run only a validated read-only plan, using the date supplied to Astra."""
+    validate(plan)
     if plan["report"] == "clarify":
         return _result("Which period, merchant, category or account should I use? Please include the full question.", context)
     if plan["report"] == "unsupported":

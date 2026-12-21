@@ -17,51 +17,63 @@ On supported devices, the installed app offers **Add transaction**,
 ## MyFinance AI
 
 When enabled, open **AI** in the MyFinance navigation or visit
-`/personal_finance/ai/`. Use **Add transactions** to describe one purchase
-or a short list of up to 12 in a single message. For example, try
-“Yesterday on my Apple Card, Costco $75.25 for groceries and $42 at Shell
-for gas.” Dates default to today in Houston. Check the date, amount, source,
-type and classification of every suggestion.
+`/personal_finance/ai/`. Use the same message box for purchases, corrections
+and questions. Try “Yesterday on my Apple Card, Costco $75.25 for groceries
+and $42 at Shell for gas.” Dates default to today in Houston. Check the date,
+amount, source, type and classification of each suggestion.
 
-- Reply in the box to answer a question or correct an open draft. Name the
-  merchant or use the draft number currently shown. While drafts are open,
-  messages revise that batch. Save or discard them before starting another.
+- For a long paste, use one transaction and amount per line. Put shared
+  details such as “Yesterday on my Apple Card” on their own line above or
+  below the list. The browser groups entries into small requests. Each group
+  must return one draft per entry with amounts in order. Repeats stay
+  separate. A failed check leaves the original message and open drafts
+  intact. **Stop** cancels processing in the tab. An API call already sent
+  may still complete. Retry the whole message after checking the indicated
+  entries.
+- Short descriptions can use natural language. MyFinance checks for missing
+  explicit dollar amounts when it can, but cannot reliably count purchases
+  in prose or confirm the right merchant from the amount alone. Use separate
+  lines if it asks you to clarify a long description.
+- Reply to answer a question or correct a draft. Try “Change draft #13 to
+  $21.40.” Numbers remain stable when other drafts are saved or discarded.
+  You can add purchases or ask about saved transactions with drafts open.
+  For changes to a long list, refer to specific drafts or edit them directly.
 - Expand **Edit details** to make changes manually. **Save transaction**
-  sends only that draft to the normal transaction editor. Check any duplicate
+  sends only that draft to the normal transaction editor. Check duplicate
   warnings before confirming a separate purchase. The assistant cannot save,
   edit existing records or delete transactions. A mixed purchase with an
   unknown split can stay unsaved while you check it. There is no automatic
   split or permanent inbox.
-- Select **Ask a question** to search or total recorded activity, compare
-  periods, break spending down by category, merchant or source, or check a
-  monthly budget. Try “How much did I spend this month?” followed by
-  “And just groceries?” Check the displayed dates, filters and latest activity.
-  Results reflect what has been entered. Totals cover all matches. Lists
-  show up to 20 records, from the main period for comparisons. The model
+- Ask about recorded activity, compare periods, break spending down by
+  category, merchant or source, or check a monthly budget. Try “How much
+  did I spend this month?” followed by “And just groceries?” Check the dates,
+  filters and latest activity. Totals cover all matching saved transactions.
+  Results show up to 20 records, from the main period for comparisons. Astra
   chooses a report and filters. Django validates them and calculates the
-  answer in cents. Unsupported requests such as predictions and investment
-  advice are outside this feature.
-- Switching modes keeps both conversations in the open page. **New chat**
-  resets the selected mode. Reloading or closing the page loses drafts and
-  conversation history. No financial information is queued for offline use.
+  answer in cents. Predictions and investment advice are outside this feature.
+- **New chat** clears the conversation. Reloading or closing the page loses
+  unsaved drafts and conversation history. No financial information is queued
+  for offline use.
 
 ### Data and configuration
 
 The Antibes Python client uses the OpenAI Responses API with GPT-6.3 Astra,
-structured outputs and `store=False`. Medium reasoning is the default for
-ordinary entries and questions. Lists and more involved questions use high
-reasoning. The shared private login grants access to the same ledger and
-paid API. The assistant limits the whole installation to 12 messages per
-minute. A message can require more than one API request.
+structured outputs and `store=False`. One interpretation call per message
+or list segment returns new drafts, corrections, a report plan or a question.
+Ordinary messages use medium reasoning. Lists and complex questions use high.
+The browser submits groups of up to six entries and 4,000 characters in
+sequence. The private login shares one ledger, API key and allowance of
+12 chat requests per minute. When throttled the browser waits before retrying.
 
-Questions send text, previous filters, date and account and classification
-names and IDs. Entry sends text, current drafts, active options and relevant
-merchant history, including recent amounts. Saved transactions inform future
-suggestions. With **Look up unknown merchants** checked, a separate search can
-send the merchant name and optional city to identify an unfamiliar business.
-Search is limited to two names per message. Turn it off for private payees.
-Inconclusive searches may require clarification. Provider data retention
-policies still apply. Keep account numbers and credentials out of messages.
+Each ordinary request can include the message, date, previous filters, pending
+clarification, up to 12 relevant open drafts, account and classification
+labels and relevant merchant history, including recent amounts. Multi-part
+imports omit prior chat context. Archived labels are for reports only.
+With **Look up unknown merchants** checked, separate searches may send the
+merchant name and optional city for up to two unfamiliar businesses per
+request. Turn it off for private payees. Inconclusive searches can require
+clarification. Provider data retention policies still apply. Keep account
+numbers and credentials out of messages.
 
 Install the pinned requirements in the target environment. The feature
 defaults to off. To enable it set `MYFINANCE_AI_ENABLED=True` in the private

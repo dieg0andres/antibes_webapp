@@ -1,3 +1,5 @@
+import {splitMessage, verifyBatch, verifyProse} from "./batches.js?v=1";
+
 // Only the active tab holds drafts and report filters. No URL, storage or offline queue.
 const fields = ["merchant", "amount", "date", "kind", "source", "category", "subcategory",
   "description", "comments"];
@@ -65,7 +67,7 @@ function showWarning(form, reason, token = "") {
   label.querySelector("span").textContent = reason;
 }
 
-function createDraft(template, draft, index, options, onSave, onRemove) {
+function createDraft(template, draft, number, options, onSave, onRemove) {
   const form = template.content.firstElementChild.cloneNode(true);
   const {merchant, source, subcategory, category, kind, amount, date} = form.elements;
   const edit = form.querySelector("details");
@@ -73,7 +75,7 @@ function createDraft(template, draft, index, options, onSave, onRemove) {
   const links = form.querySelector(".citations");
   const basis = form.querySelector(".basis");
   const error = form.querySelector(".error");
-  form.querySelector(".draft-number").textContent = index + 1;
+  form.querySelector(".draft-number").textContent = number;
   for (const item of options.accounts) source.add(new Option(item.name, item.id));
   for (const item of options.classifications) {
     const option = new Option(item.name, item.id);
@@ -107,7 +109,6 @@ function createDraft(template, draft, index, options, onSave, onRemove) {
   summarize();
   const existing = "A matching transaction is already recorded. Save this separate transaction anyway.";
   if (draft.duplicate) showWarning(form, existing, draft.duplicate);
-  else if (draft.repeat) showWarning(form, "This matches another draft. They are separate transactions.");
   else if (draft.question && form.checkValidity()) showWarning(form, "I reviewed these details and want to save them.");
   form.addEventListener("input", event => {
     if (event.target.name === "confirm") return;
@@ -142,10 +143,79 @@ function createDraft(template, draft, index, options, onSave, onRemove) {
         (name === "__all__" ? "" : name + " · ") + issues.join(" ")).join(" ");
     }
   });
-  return {form, read:() => ({
+  const repeated = "This matches another open draft. Confirm these are separate transactions.";
+  function markRepeat(repeat) {
+    if (!form.elements.confirm.disabled && form.elements.confirm.value) return; // Ledger duplicate
+    const previous = form.querySelector(".warning span").textContent === repeated;
+    if (repeat && !previous) showWarning(form, repeated);
+    if (!repeat && previous) showWarning(form, draft.question && form.checkValidity() ?
+      "I reviewed these details and want to save them." : "");
+  }
+  return {form, markRepeat, read:() => ({
+    row:number,
     ...draftData(new FormData(form)), question:question.textContent, basis:basis.textContent,
     sources:links.children.length ? draft.sources : [],
   })};
+}
+
+// Keep the displayed numbers stable, even after earlier drafts have been saved.
+// Include explicit references first, then merchant matches and recent drafts.
+export function draftContext(message, rows) {
+  const ids = new Set([...message.matchAll(/(?:#|\bdraft\s*#?)\s*(\d+)\b/gi)].map(m => Number(m[1])));
+  const text = message.toLowerCase();
+  const selected = new Set(rows.filter(d => ids.has(d.row)));
+  if (selected.size > 12) throw Error("Please correct a smaller group of drafts at a time.");
+  if (rows.length && /\bfirst\b/i.test(text)) selected.add(rows[0]);
+  const recent = [...rows].reverse();
+  for (const d of recent) {
+    if (d.merchant && text.includes(d.merchant.toLowerCase())) selected.add(d);
+  }
+  return [...new Set([...selected, ...recent])].slice(0,12).sort((a,b) => a.row - b.row);
+}
+
+export function repeatKey({date, kind, source, amount, merchant}) {
+  if (!date || !kind || !source || !amount || (!merchant && kind !== "transfer")) return null;
+  return JSON.stringify([date,kind,String(source),draftLabel({amount}),merchant.trim().toLowerCase()]);
+}
+
+// Stage the entire list in memory. No result reaches the chat if even one part fails.
+export async function interpret(message, request) {
+  const parts = splitMessage(message);
+  const total = parts.reduce((sum, part) => sum + part.lines.length, 0);
+  const drafts = [];
+  let reply;
+  for (const part of parts) {
+    const range = part.lines.length ? [drafts.length + 1, drafts.length + part.lines.length] : [];
+    try {
+      reply = await request(part, {range, total, multipart:parts.length > 1});
+      if (reply.action !== "add") {
+        if (parts.length === 1) return reply;
+        throw Error("I couldn’t interpret the entire list as new transactions.");
+      }
+      if (part.lines.length) verifyBatch(part.lines, reply.drafts);
+      else verifyProse(message, reply.drafts);
+      drafts.push(...reply.drafts);
+    } catch (err) {
+      if (err.name === "AbortError" || !range.length) throw err;
+      const reason = err instanceof TypeError ? "Connection interrupted." : err.message;
+      throw Error("Items " + range.join("–") + " of " + total + " · " + reason + " No drafts were added.");
+    }
+  }
+  return {...reply, drafts, checked:total};
+}
+
+function waitForQuota(seconds, signal) {
+  return new Promise((resolve, reject) => {
+    const cancel = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", cancel);
+      resolve();
+    }, seconds * 1000);
+    signal.addEventListener("abort", cancel, {once:true});
+  });
 }
 
 function init() {
@@ -156,79 +226,72 @@ function init() {
   const submit = composer.querySelector("button");
   const error = find("#ai-error");
   const progress = find("#progress");
-  const cards = find("#drafts");
+  const stop = find("#stop");
+  const thread = find("#conversation");
   const template = document.getElementById("draft-template");
-  const tabs = [...root.querySelectorAll("[data-task]")];
-  const threads = {entry:find('[data-thread="entry"]'), ask:find('[data-thread="ask"]')};
-  const texts = {entry:"", ask:""};
-  let mode = "entry", context = {}, drafts = [], busy = false;
+  const drafts = new Map();
+  let next = 1, filters = {}, last = "", unresolved = {}, busy = false, controller;
   const csrf = composer.elements.csrfmiddlewaretoken.value;
-  const examples = {
-    entry:["Yesterday I spent $75.25 at Costco on my Apple Card",
-      "Shell $42 for gas and $18 at a café, both today on my Apple Card"],
-    ask:["What drove the change in spending this month compared with last month?",
-      "Which merchants did I spend the most with this year?", "Am I within my budget this month?"],
-  };
 
   function update() {
-    const entry = mode === "entry";
-    for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.dataset.task === mode));
-    threads.entry.hidden = !entry;
-    threads.ask.hidden = entry;
-    cards.hidden = !entry;
-    const empty = !threads[mode].children.length;
-    find(".intro").hidden = !empty;
-    find("#welcome").textContent = entry ? "What did you spend?" : "What would you like to know?";
-    find("#help").textContent = entry ? "Describe up to 12 transactions. Review each draft before you save it." :
-      "Explore your recorded spending, refunds, transfers and monthly budgets.";
+    const empty = !thread.children.length;
+    find("#welcome").hidden = !empty;
     find("#examples").hidden = !empty || Boolean(input.value);
     find("#start-over").hidden = empty;
-    find(".research").hidden = !entry;
-    find("#read-only").hidden = entry;
-    submit.querySelector("span").textContent = entry ? (drafts.length ? "Update drafts" : "Prepare drafts") : "Ask";
     submit.disabled = busy || !input.value.trim();
-    input.placeholder = entry ? (drafts.length ? "Answer a question or correct a draft, e.g. the first was groceries" :
-      "Describe a purchase, refund or transfer…") : (empty ? "Ask about your transactions…" : "Ask a follow-up…");
-    find(".disclosure").textContent = entry ?
-      (drafts.length ? "Replies update the open drafts. Save or discard them before starting another batch." : "") :
-      "Astra interprets your question. MyFinance calculates the answer from your saved transactions.";
-    find("#examples").replaceChildren(...examples[mode].map(text => {
-      const button = node("button", text);
-      button.type = "button";
-      button.addEventListener("click", () => {
-        input.value = text;
-        find("#examples").hidden = true;
-        submit.disabled = false;
-        input.focus();
-      });
-      return button;
-    }));
+    input.placeholder = empty ? "Describe a transaction or ask about your finances…" :
+      "Ask a follow-up, correct a draft or add more transactions…";
   }
 
   function working(status) {
     busy = Boolean(status);
-    for (const zone of [find(".mode"), composer, find("#conversation"), find("#examples"), find("#start-over")]) {
-      zone.inert = busy;
-    }
+    for (const zone of [composer, thread, find("#examples"), find("#start-over")]) zone.inert = busy;
     progress.textContent = status;
-    submit.disabled = busy || !input.value.trim();
+    stop.hidden = !controller;
+    update();
+  }
+
+  function checkRepeats() {
+    const seen = new Set();
+    for (const draft of drafts.values()) {
+      const key = repeatKey(draft.read());
+      draft.markRepeat(Boolean(key && seen.has(key)));
+      if (key) seen.add(key);
+    }
   }
 
   function remove(form, saved = false) {
-    drafts = drafts.filter(d => d.form !== form);
-    drafts.forEach((d, i) => { d.form.querySelector(".draft-number").textContent = i + 1; });
+    const number = Number(form.querySelector(".draft-number").textContent);
+    drafts.delete(number);
+    for (const link of thread.querySelectorAll('[data-draft="' + number + '"]')) {
+      link.replaceWith(" Draft #" + number);
+    }
     if (saved) form.replaceWith(node("p", "Saved · " + form.querySelector("h3").textContent +
       " · " + form.querySelector(".draft-amount").textContent, "saved"));
     else form.remove();
-    if (!drafts.length) threads.entry.append(...cards.children);
+    unresolved = {};
+    checkRepeats();
     update();
   }
 
   async function post(form, data, saving = false) {
     data.set("csrfmiddlewaretoken", csrf);
-    const response = await fetch(form.action, {
-      method:"POST", body:data, headers:{"X-MyFinance":"fragment", "Accept":"application/json"},
+    const signal = controller?.signal;
+    const send = () => fetch(form.action, {
+      method:"POST", body:data, signal, headers:{"X-MyFinance":"fragment", "Accept":"application/json"},
     });
+    let response = await send();
+    // Only retry a read that Django explicitly declined before calling Astra.
+    if (response.status === 429 && signal) {
+      const seconds = Number(response.headers.get("Retry-After"));
+      if (seconds > 0 && seconds <= 60) {
+        const label = progress.textContent;
+        progress.textContent = "Pausing for " + seconds + " seconds before continuing…";
+        await waitForQuota(seconds, signal);
+        progress.textContent = label;
+        response = await send();
+      }
+    }
     if (response.status === 403) throw Error("Access expired. Reload and unlock MyFinance.");
     if (response.status === 204 && saving) return null;
     if (!response.headers.get("Content-Type")?.includes("application/json")) throw Error("Unexpected response.");
@@ -254,59 +317,110 @@ function init() {
     }
   }
 
+  function showReply(message, reply) {
+    const prompt = node("p", message, "prompt");
+    const fragment = document.createDocumentFragment();
+    fragment.append(prompt);
+    if (reply.action === "report" || reply.action === "clarify") {
+      fragment.append(report(reply));
+      if (reply.action === "report") filters = reply.context;
+    } else {
+      const editing = reply.action === "update";
+      const cards = reply.drafts.map((draft, index) => {
+        const number = editing ? draft.row : next + index;
+        if (editing && !drafts.has(number)) throw Error("Please check the draft number.");
+        const card = createDraft(template, draft, number, reply, save, remove);
+        return {number, card};
+      });
+      const note = node("p", "", "batch-note");
+      if (editing) note.textContent = "Updated";
+      else if (reply.checked) note.textContent = "Matched " + cards.length + " of " + reply.checked +
+        " entries by amount. Review each draft before saving.";
+      else note.textContent = cards.length + (cards.length === 1 ? " draft" : " drafts") + " ready for review.";
+      if (!editing && cards.length > 3) {
+        const jump = node("button", "Jump to message box", "jump");
+        jump.type = "button";
+        jump.addEventListener("click", () => input.focus());
+        note.append(jump);
+      }
+      fragment.append(note);
+      for (const {number, card} of cards) {
+        if (editing) {
+          drafts.get(number).form.replaceWith(card.form);
+          const link = node("button", "Draft #" + number, "jump");
+          link.type = "button";
+          link.dataset.draft = number;
+          link.addEventListener("click", () => drafts.get(number)?.form.scrollIntoView({block:"start"}));
+          note.append(link);
+        } else {
+          fragment.append(card.form);
+          next++;
+        }
+        drafts.set(number, card);
+      }
+    }
+    thread.append(fragment);
+    last = reply.action;
+    unresolved = last === "clarify" ? {message,question:reply.text} : {};
+    checkRepeats();
+    input.value = "";
+    prompt.scrollIntoView({block:"start", behavior:"instant"});
+  }
+
   composer.addEventListener("submit", async event => {
     event.preventDefault();
     const message = input.value.trim();
     if (!message || busy) return;
-    const data = new FormData(composer);
-    data.set("mode", mode);
-    data.set("context", JSON.stringify(mode === "ask" ? context : drafts.map(d => d.read())));
     error.textContent = "";
-    working(mode === "ask" ? "Checking your ledger…" : "Preparing drafts…");
+    controller = new AbortController();
+    working("Thinking…");
     try {
-      const reply = await post(composer, data);
-      const thread = threads[mode];
-      const prompt = node("p", message, "prompt");
-      if (mode === "ask") {
-        thread.append(prompt, report(reply));
-        context = reply.context;
-      } else {
-        const revised = reply.drafts.map((d, i) => createDraft(template, d, i, reply, save, remove));
-        thread.append(...cards.querySelectorAll(".saved"), prompt);
-        drafts = revised;
-        cards.replaceChildren(...drafts.map(d => d.form));
-      }
-      texts[mode] = input.value = "";
-      update();
-      prompt.scrollIntoView({block:"start", behavior:"instant"});
+      const reply = await interpret(message, (part, {range, total, multipart}) => {
+        const data = new FormData();
+        data.set("message", part.message);
+        if (composer.elements.research.checked) data.set("research", "yes");
+        if (multipart) data.set("multipart", "yes");
+        if (total) {
+          data.set("expected", String(part.lines.length));
+          progress.textContent = "Checking items " + range.join("–") + " of " + total + "…";
+        }
+        if (!multipart) {
+          const rows = [...drafts.values()].map(d => d.read()).filter(d =>
+            !d.amount || /^\d{1,16}(?:\.\d{1,2})?$/.test(d.amount));
+          data.set("context", JSON.stringify({filters, last, unresolved, total:drafts.size,
+            drafts:draftContext(message, rows)}));
+        }
+        return post(composer, data);
+      });
+      controller.signal.throwIfAborted();
+      showReply(message, reply);
     } catch (err) {
-      error.textContent = err instanceof TypeError ? "Could not connect. Your message is still here." : err.message;
+      error.textContent = err.name === "AbortError" ? "Stopped. Your message is still here." :
+        err instanceof TypeError ? "Could not connect. Your message is still here." : err.message;
     } finally {
+      controller = null;
       working("");
     }
   });
-  for (const tab of tabs) tab.addEventListener("click", () => {
-    texts[mode] = input.value;
-    mode = tab.dataset.task;
-    input.value = texts[mode];
-    error.textContent = "";
-    update();
-  });
-  find("#start-over").addEventListener("click", () => {
-    if ((input.value || (mode === "entry" && drafts.length)) && !confirm("Discard your unsaved changes?")) return;
-    if (mode === "entry") {
-      drafts = [];
-      cards.replaceChildren();
-    } else context = {};
-    threads[mode].replaceChildren();
-    input.value = texts[mode] = error.textContent = "";
+  stop.addEventListener("click", () => controller?.abort());
+  thread.addEventListener("change", checkRepeats);
+  for (const button of find("#examples").children) button.addEventListener("click", () => {
+    input.value = button.textContent;
     update();
     input.focus();
   });
-  input.addEventListener("input", () => {
-    submit.disabled = busy || !input.value.trim();
-    find("#examples").hidden = Boolean(input.value || threads[mode].children.length);
+  find("#start-over").addEventListener("click", () => {
+    if ((input.value || drafts.size) && !confirm("Discard your unsaved changes?")) return;
+    drafts.clear();
+    next = 1;
+    filters = unresolved = {};
+    last = "";
+    thread.replaceChildren();
+    input.value = error.textContent = "";
+    update();
+    input.focus();
   });
+  input.addEventListener("input", update);
   input.addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !matchMedia("(pointer: coarse)").matches) {
       event.preventDefault();
@@ -314,12 +428,11 @@ function init() {
     }
   });
   window.addEventListener("beforeunload", event => {
-    if (drafts.length || busy || (mode === "entry" ? input.value : texts.entry)) {
+    if (drafts.size || busy || input.value) {
       event.preventDefault();
       event.returnValue = true;
     }
   });
-  if (location.hash === "#ask") mode = "ask";
   update();
 }
 

@@ -2,7 +2,8 @@ import json
 from datetime import date
 from unittest.mock import Mock, patch
 
-from .ai_questions import PLAN_SCHEMA, answer
+from .ai_chat import respond
+from .ai_questions import PLAN_SCHEMA
 from .models import MonthlyBudget, Source, Subcategory, Transaction
 from .tests import FinanceTestCase
 
@@ -12,24 +13,32 @@ def plan(**changes):
             "order": "latest", "group_by": "none", "limit": 8, **changes}
 
 
+def answer(message, filters, ask):
+    return respond(message, {"filters": filters}, ask)
+
+
+def report_reply(**changes):
+    return {"result": {"plan": plan(**changes)}}
+
+
 class QuestionTests(FinanceTestCase):
     def report(self, **changes):
-        return answer("Test question", {}, Mock(return_value=plan(**changes)))
+        return answer("Test question", {}, Mock(return_value=report_reply(**changes)))
 
     def test_planner_gets_calendar_labels_and_filters_but_no_ledger(self):
         self.purchase(merchant="Private merchant", comments="Private note", amount_cents=23456)
         self.food.active = False
         self.food.save()
-        ask = Mock(return_value=plan(category_id=self.food.pk))
-        with patch("myfinance.ai_questions.timezone.localdate", return_value=date(2026, 1, 1)):
+        ask = Mock(return_value=report_reply(category_id=self.food.pk))
+        with patch("myfinance.ai_chat.timezone.localdate", return_value=date(2026, 1, 1)):
             result = answer("How much for food?", {}, ask)
         _, data, schema = ask.call_args.args
         self.assertEqual(ask.call_args.kwargs, {"effort": "medium"})
         self.assertFalse(schema["additionalProperties"])
         self.assertEqual(set(schema["properties"]), set(schema["required"]))
         self.assertEqual(data["today"], "2026-01-01")
-        self.assertIn({"id": self.food.pk, "name": "Food"}, data["categories"])
-        self.assertIn({"id": self.other.pk, "name": "Other", "category_id": self.food.pk}, data["subcategories"])
+        self.assertEqual(data["archived"]["categories"][self.food.pk], "Food")
+        self.assertEqual(data["archived"]["subcategories"][self.other.pk], {"name": "Other", "category": self.food.pk})
         for value in ("Private merchant", "Private note", "23456"):
             self.assertNotIn(value, json.dumps(data))
         self.assertIn("$234.56", result["text"])

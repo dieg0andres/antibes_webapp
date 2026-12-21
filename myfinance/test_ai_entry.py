@@ -6,7 +6,7 @@ from unittest.mock import Mock, call, patch
 
 from django.test import TestCase
 
-from .ai_entry import MAX_DRAFTS, prepare
+from .ai_chat import CONTEXT_ROWS, respond
 from .models import Category, Source, Subcategory, Transaction
 
 
@@ -27,10 +27,13 @@ class EntryTests(TestCase):
                        basis="History", question="", lookup=False, city="", changed=[]), **kwargs}
 
     def interpret(self, message, *results, drafts=None):
-        self.ask = Mock(side_effect=results)
-        return prepare(message, drafts or [], self.ask, self.lookup)
+        first, *later = results
+        action = "update" if drafts else "add"
+        self.ask = Mock(side_effect=[{"result": {"action": action, **first}}, *later])
+        context = {"drafts": [dict(d, row=i) for i, d in enumerate(drafts or [], 1)]}
+        return respond(message, context, self.ask, self.lookup)["drafts"]
 
-    @patch("myfinance.ai_entry.timezone.localdate", return_value=date(2027, 1, 1))
+    @patch("myfinance.ai_chat.timezone.localdate", return_value=date(2027, 1, 1))
     def test_dynamic_active_choices_merchant_history_and_no_writes(self, _):
         other = Category.objects.create(name="Misc")
         retired = Subcategory.objects.create(category=other, name="Previously used")
@@ -61,7 +64,7 @@ class EntryTests(TestCase):
         self.assertEqual(Transaction.objects.count(), 4)
         self.assertIn("history", instructions)
         self.assertFalse(schema["additionalProperties"])
-        fields = schema["properties"]["drafts"]["items"]
+        fields = schema["properties"]["result"]["anyOf"][0]["properties"]["drafts"]["items"]
         self.assertCountEqual(fields["required"], fields["properties"])
         self.assertFalse(fields["additionalProperties"])
 
@@ -149,7 +152,7 @@ class EntryTests(TestCase):
     def test_untrusted_followups_checked_before_api_call(self):
         ask = Mock()
         for invalid in [[None], [self.item(amount="123.456")], [self.item(merchant="x" * 256)],
-                        [self.item()] * (MAX_DRAFTS + 1), [self.item(source={})]]:
+                        [self.item()] * (CONTEXT_ROWS + 1), [self.item(source={})]]:
             with self.subTest(drafts=len(invalid)), self.assertRaises(ValueError):
-                prepare("new source", invalid, ask, self.lookup)
+                respond("new source", {"drafts": invalid}, ask, self.lookup)
         ask.assert_not_called()
