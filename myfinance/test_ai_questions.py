@@ -90,6 +90,16 @@ class QuestionTests(FinanceTestCase):
         self.assertIn("$2.00", result["text"])
         self.assertEqual(len(result["transactions"]), 2)
 
+    def test_abbreviations_and_store_punctuation(self):
+        self.purchase(merchant="H-E-B")
+        self.purchase(merchant="HEB", kind="refund", amount_cents=25)
+        self.purchase(merchant="H.E.B.")
+        self.purchase(merchant="Other store", comments="HEB")
+        for name in ["HEB", "h-e-b", "H E B"]:
+            reply = self.report(merchant=name)
+            self.assertEqual(len(reply["transactions"]), 3)
+            self.assertIn("$20.25", reply["text"])
+
     def test_grouping_by_time_classification_source_and_ledger_freshness(self):
         self.purchase()
         self.purchase(kind="refund", amount_cents=150)
@@ -120,6 +130,14 @@ class QuestionTests(FinanceTestCase):
         self.assertEqual(result["rows"][0]["value"], "No matches")
         self.assertNotIn("Change", str(result["rows"]))
         self.assertIn("Latest entry", result["rows"][-1]["label"])
+
+    def test_month_comparison_has_one_change_across_distinct_months(self):
+        self.purchase(amount_cents=12000)
+        self.purchase(date=date(2025, 11, 3), amount_cents=10000)
+        result = self.report(report="compare", group_by="month", start="2025-12-01", end="2025-12-31",
+                             compare_start="2025-11-01", compare_end="2025-11-30")
+        amounts = [r["value"] for r in result["rows"] if "$" in r["value"]]
+        self.assertEqual(amounts, ["$100.00", "$120.00", "+$20.00"])
 
     def test_monthly_budget_missing_zero_and_historical(self):
         self.purchase()

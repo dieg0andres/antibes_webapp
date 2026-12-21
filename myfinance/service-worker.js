@@ -6,7 +6,7 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
   const page = url.pathname.slice(scope.pathname.length);
-  if (!/^(?:add\/|budgets\/|transactions\/(?:\d+\/edit\/)?)?$/.test(page)) return;
+  if (!/^(?:ai\/|add\/|budgets\/|transactions\/(?:\d+\/edit\/)?)?$/.test(page)) return;
   event.respondWith(fetch(request).catch(() => new Response(`<!doctype html>
     <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>MyFinance · Offline</title>

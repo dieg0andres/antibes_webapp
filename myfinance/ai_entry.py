@@ -209,11 +209,19 @@ def _classify_unknowns(unknowns, options, ask, lookup, effort):
     result = ask(_LOOKUP_INSTRUCTIONS, data, _RECLASSIFY, effort=effort)
     if result is None:  # Optional classification ran out of time. Keep citations and ask the user.
         return
-    for item in _rows(result, _RECLASSIFY, candidates):
-        draft = candidates[item["row"]]
-        sub = _choice(item["subcategory"], options["subcategories"])
-        draft.update(subcategory=sub, category=options["subcategories"][sub]["category"] if sub else None,
-                     basis=_text(item, "basis"), question=_text(item, "question"))
+    # A malformed optional lookup must not cost the user the original batch.
+    updates = {}
+    try:
+        for item in _rows(result, _RECLASSIFY, candidates):
+            sub = _choice(item["subcategory"], options["subcategories"])
+            updates[item["row"]] = dict(
+                subcategory=sub, category=options["subcategories"][sub]["category"] if sub else None,
+                basis=_text(item, "basis"), question=_text(item, "question"),
+            )
+    except ValueError:
+        return
+    for number, update in updates.items():
+        candidates[number].update(update)
 
 
 def prepare(message, drafts, ask, lookup):

@@ -1,4 +1,5 @@
-{% load static %}
+{% load static finance_features %}
+{% assistant_enabled as ai_enabled %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -7,7 +8,7 @@
   {% include "myfinance/pwa_head.html" %}
   <script src="{% static 'myfinance/appearance.js' %}?v=2"></script>
   <title>{% block title %}Transactions{% endblock %} · MyFinance</title>
-  <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=3">
+  <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=4">
   {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}?v=5">{% endblock %}
   {% block assets %}<script type="module" src="{% static 'myfinance/transactions.js' %}?v=5"></script>{% endblock %}
 </head>
@@ -19,8 +20,13 @@
     </a>
     <nav class="sections" aria-label="MyFinance">
       <a href="{% url 'myfinance' %}{% if request.resolver_match.url_name == 'myfinance_budgets' %}#{{ month|date:'Y-m' }}{% endif %}"{% if request.resolver_match.url_name == 'myfinance' %} aria-current="page"{% endif %}>Dashboard</a>
-      <a href="{% url 'myfinance_transactions' %}"{% if request.resolver_match.url_name != 'myfinance_budgets' and request.resolver_match.url_name != 'myfinance' %} aria-current="page"{% endif %}>Transactions</a>
+      <a href="{% url 'myfinance_transactions' %}"{% if request.resolver_match.url_name == 'myfinance_transactions' or request.resolver_match.url_name == 'myfinance_edit' or request.resolver_match.url_name == 'myfinance_add' %} aria-current="page"{% endif %}>Transactions</a>
       <a href="{% url 'myfinance_budgets' %}"{% if request.resolver_match.url_name == 'myfinance_budgets' %} aria-current="page"{% endif %}>Budgets</a>
+      {% if ai_enabled %}
+        <a class="ai-link" href="{% url 'myfinance_ai' %}" aria-label="MyFinance AI"{% if request.resolver_match.url_name == 'myfinance_ai' %} aria-current="page"{% endif %}>
+          <svg class="icon" aria-hidden="true"><use href="#spark"/></svg>AI
+        </a>
+      {% endif %}
     </nav>
     {% block actions %}{% endblock %}
     {% include "myfinance/appearance.html" with install_finance=True only %}

@@ -7,7 +7,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import BigIntegerField, Case, F, Func, Value, When
 from django.db.models.functions import Coalesce, NullIf
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -189,6 +189,11 @@ def editor(request, pk=None):
                         }
                         return redirect("myfinance_add")
                     return redirect("myfinance_transactions")
+
+    # AI drafts use the same validation, explicit duplicate confirmation and save
+    # as the manual editor. Keep their existing inputs on screen after an error.
+    if fragment and form.is_bound and not pk and request.headers.get("Accept") == "application/json":
+        return JsonResponse({"errors": form.errors, "duplicate": duplicate}, status=409 if duplicate else 422)
 
     template = "form" if fragment else "editor"
     return render(request, f"myfinance/{template}.html", {

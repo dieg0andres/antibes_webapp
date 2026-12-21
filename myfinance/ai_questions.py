@@ -5,8 +5,8 @@ from collections import Counter
 from datetime import date
 
 from django.db import transaction
-from django.db.models import Max, Q, Sum
-from django.db.models.functions import TruncMonth, TruncYear
+from django.db.models import F, Max, Q, Sum, Value
+from django.db.models.functions import Replace, TruncMonth, TruncYear
 from django.utils import timezone
 
 from .models import Category, MonthlyBudget, Source, Subcategory, Transaction
@@ -128,8 +128,18 @@ def _scope(plan):
         rows = rows.filter(subcategory__category=category)
         parts.append(category.name)
     if name := plan["merchant"]:
-        rows = rows.filter(merchant__icontains=name)
-        parts.append(f'Merchant contains “{name}”')
+        # Accept a punctuation variant of the full name (HEB and H-E-B)
+        # without broadening partial searches across word boundaries.
+        matching = Q(merchant__icontains=name)
+        compact, field = name, F("merchant")
+        for separator in ("-", ".", " ", "'", "’"):
+            compact = compact.replace(separator, "")
+            field = Replace(field, Value(separator), Value(""))
+        if len(compact) >= 3:
+            rows = rows.alias(compact_merchant=field)
+            matching |= Q(compact_merchant__iexact=compact)
+        rows = rows.filter(matching)
+        parts.append(f'Merchant matches “{name}”')
     if notes := plan["notes"]:
         rows = rows.filter(Q(description__icontains=notes) | Q(comments__icontains=notes))
         parts.append(f'Notes contain “{notes}”')
@@ -235,7 +245,8 @@ def _report(plan, today):
             text += " A comparison needs matching entries in both periods."
     if plan["report"] == "budget":
         pairs = _budget(plan, total)
-    elif plan["group_by"] != "none" and (baseline is None or count and previous_count):
+    elif plan["group_by"] != "none" and (baseline is None or
+            (count and previous_count and plan["group_by"] not in ("month", "year"))):
         values = _groups(rows, plan)
         if baseline is not None:
             values.subtract(_groups(baseline, plan))

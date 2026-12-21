@@ -135,6 +135,17 @@ class EntryTests(TestCase):
         with self.assertRaises(ValueError):
             self.interpret("Edit first one", {"drafts": [self.item()]}, drafts=[self.item(), self.item()])
 
+    def test_invalid_secondary_lookup_preserves_original_drafts(self):
+        first = self.item(merchant="Bakery", lookup=True, subcategory=None)
+        second = self.item(row=2, merchant="Market", lookup=True, subcategory=None)
+        proposed = dict(row=1, subcategory=self.bakery.pk, basis="Public site", question="")
+        batch = self.interpret("Bakery and Market", {"drafts": [first, second]},
+                               {"drafts": [proposed, dict(proposed, row=2, subcategory=999)]})
+        for draft in batch:
+            self.assertIsNone(draft["subcategory"])
+            self.assertTrue(draft["question"])
+            self.assertEqual(draft["sources"], [self.citation])
+
     def test_untrusted_followups_checked_before_api_call(self):
         ask = Mock()
         for invalid in [[None], [self.item(amount="123.456")], [self.item(merchant="x" * 256)],
