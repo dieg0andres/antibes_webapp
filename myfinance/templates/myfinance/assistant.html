@@ -1,14 +1,14 @@
 {% extends "myfinance/base.html" %}
 {% load static %}
 {% block title %}MyFinance AI{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=1">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=1"></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=2">{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=2"></script>{% endblock %}
 {% block content %}
 <section class="assistant" aria-labelledby="ai-title">
   <header class="heading">
     <div>
       <h1 id="ai-title">MyFinance AI</h1>
-      <p class="model">GPT-6.3 Astra <span>·</span> USD <span>·</span> Houston time</p>
+      <p class="model">GPT-6.3 Astra</p>
     </div>
     <button class="btn" id="start-over" type="button" hidden><svg class="icon"><use href="#plus"/></svg>New chat</button>
   </header>

@@ -190,8 +190,7 @@ function init() {
     input.placeholder = entry ? (drafts.length ? "Answer a question or correct a draft, e.g. the first was groceries" :
       "Describe a purchase, refund or transfer…") : (empty ? "Ask about your transactions…" : "Ask a follow-up…");
     find(".disclosure").textContent = entry ?
-      (drafts.length ? "Replies update the open drafts. Save or discard them before starting another batch." :
-        "Astra receives your text, drafts, categories, source names and relevant merchant history. Lookups use the merchant and city.") :
+      (drafts.length ? "Replies update the open drafts. Save or discard them before starting another batch." : "") :
       "Astra interprets your question. MyFinance calculates the answer from your saved transactions.";
     find("#examples").replaceChildren(...examples[mode].map(text => {
       const button = node("button", text);

@@ -7,7 +7,6 @@
 .assistant .heading { margin-bottom:17px; }
 .model, .intro p, .disclosure, .basis, .detail, .match small, .discard { color:var(--muted); }
 .model { font-size:12px; margin-top:5px; }
-.model span { margin:0 4px; }
 .mode {
   display:flex;
   background:var(--switch);
@@ -63,6 +62,7 @@
 .compose-row .icon { transform:rotate(180deg); }
 #read-only .icon { transform:none; }
 .disclosure { text-align:center; margin:10px auto 0; font-size:12px; max-width:590px; }
+.disclosure:empty { display:none; }
 #examples { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:24px; }
 #examples button {
   color:var(--secondary);
