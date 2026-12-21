@@ -2,6 +2,7 @@
 
 import re
 
+from django.conf import settings
 from django.urls import NoReverseMatch, URLResolver, get_resolver, reverse
 from django.urls.resolvers import RegexPattern
 from django.utils.text import capfirst
@@ -35,6 +36,7 @@ BRIDGE_SCREENS = {
     "calendar": "Calendar", "weather": "Weather", "stocks": "Stocks", "glance": "At a Glance",
 }
 DATA = {
+    "myfinance_ai": ("MyFinance AI", "GET + POST"),
     "myfinance_data": ("MyFinance dashboard data", "GET"),
     "myfinance_details": ("MyFinance transaction details", "Transaction ID"),
     "myfinance_edit": ("Edit MyFinance transaction", "Transaction ID"),
@@ -144,6 +146,8 @@ def build_directory():
             pages[section].append({**row, "title": PAGE_GROUPS[section][name]})
         elif name in DATA:
             title, note = DATA[name]
+            if name == "myfinance_ai" and not settings.MYFINANCE_AI_ENABLED:
+                row["url"], note = None, "Disabled"
             groups["Data endpoints"].append({**row, "title": title, "note": note})
         elif name in ACTION_LABELS:
             groups["Remote actions"].append({

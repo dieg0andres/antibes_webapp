@@ -22,7 +22,7 @@ function worker(fetch) {
 
 test("only failed MyFinance page navigations get a generic offline page", async () => {
   const visit = worker(async () => { throw Error("offline"); });
-  for (const path of ["", "budgets/?month=2027-03","transactions/","add/","transactions/123/edit/"]) {
+  for (const path of ["", "ai/", "budgets/?month=2027-03","transactions/","add/","transactions/123/edit/"]) {
     const response = await visit(path);
     assert.equal(response.status,503);
     assert.equal(response.headers.get("Cache-Control"),"no-store");
@@ -42,6 +42,7 @@ test("the worker does not take over writes, data, unknown pages or other apps", 
     assert.equal(visit(path),undefined);
   }
   assert.equal(visit("budgets/",{method:"POST"}),undefined);
+  assert.equal(visit("ai/",{method:"POST"}),undefined);
   assert.equal(visit("transactions/",{mode:"cors"}),undefined);
   assert.equal(fetch.mock.callCount(),0);
 });

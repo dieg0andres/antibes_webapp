@@ -19,7 +19,7 @@ COOKIE = "__Host-antibes_access"
 LOCAL_COOKIE = "antibes_local_access"
 MAX_AGE = 400 * 24 * 60 * 60
 FINANCE_PAGES = {
-    "myfinance", "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_budgets",
+    "myfinance", "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_budgets", "myfinance_ai",
 }
 PAGES = FINANCE_PAGES | {"index", "mytodoist", "mytodoist_dashboard", "fleet"}
 MAX_FAILURES = 6

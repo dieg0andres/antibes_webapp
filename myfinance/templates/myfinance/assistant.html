@@ -1,0 +1,65 @@
+{% extends "myfinance/base.html" %}
+{% load static %}
+{% block title %}MyFinance AI{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=4">{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=4"></script>{% endblock %}
+{% block content %}
+<section class="assistant" aria-labelledby="ai-title">
+  <header class="heading">
+    <h1 id="ai-title">MyFinance AI</h1>
+    <button class="btn" id="start-over" type="button" hidden><svg class="icon"><use href="#plus"/></svg>New chat</button>
+  </header>
+  <div id="conversation" aria-live="polite" aria-relevant="additions"></div>
+  <h2 id="welcome">How can I help?</h2>
+  <div class="composer">
+    <div class="activity">
+      <div role="status" id="progress"></div>
+      <button type="button" id="stop" hidden>Stop</button>
+    </div>
+    <div role="alert" class="error" id="ai-error"></div>
+    <form id="message" class="glass" method="post" action="{% url 'myfinance_ai' %}" autocomplete="off">
+      {% csrf_token %}
+      <textarea aria-label="Message MyFinance AI" name="message" rows="2" required
+                placeholder="Describe a transaction or ask about your finances…"></textarea>
+      <div class="compose-row">
+        <button class="btn primary" type="submit" disabled><span>Send</span><svg class="icon"><use href="#arrow"/></svg></button>
+      </div>
+    </form>
+  </div>
+  <noscript>Enable JavaScript for MyFinance AI, or <a href="{% url 'myfinance_add' %}">add a transaction manually</a>.</noscript>
+</section>
+
+<template id="draft-template">
+  <form method="post" action="{% url 'myfinance_add' %}" class="draft glass" autocomplete="off">
+    <div class="draft-top">
+      <span class="draft-number"></span>
+      <div class="draft-summary"><h3></h3><p class="detail"></p></div>
+      <strong class="draft-amount"></strong>
+    </div>
+    <p class="classification"></p>
+    <p class="basis"></p>
+    <div class="citations"></div>
+    <p class="question"></p>
+    <details>
+      <summary>Edit details</summary>
+      <div class="fields">
+        <label>Merchant<input name="merchant" maxlength="255"></label>
+        <label>Amount (USD)<input name="amount" type="number" inputmode="decimal" step="0.01" min="0" required></label>
+        <label>Date<input name="date" type="date" required></label>
+        <label>Type<select name="kind" required><option value="">Choose type</option><option value="expense">Expense</option><option value="refund">Refund</option><option value="transfer">Transfer</option></select></label>
+        <label class="full">Category / subcategory<select name="subcategory"><option value="">Choose classification</option></select></label>
+        <input type="hidden" name="category">
+        <label class="full">Source<select name="source" required><option value="">Choose source</option></select></label>
+        <label>Description<textarea name="description" maxlength="500" rows="2"></textarea></label>
+        <label>Comments<textarea name="comments" maxlength="500" rows="2"></textarea></label>
+      </div>
+    </details>
+    <label class="warning" hidden><input type="checkbox" name="confirm" disabled><span></span></label>
+    <p class="error" role="alert"></p>
+    <div class="draft-actions">
+      <button type="button" class="discard">Discard</button>
+      <button type="submit" class="btn primary">Save transaction</button>
+    </div>
+  </form>
+</template>
+{% endblock %}

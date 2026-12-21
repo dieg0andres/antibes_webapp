@@ -127,6 +127,16 @@ option { color:var(--ink); background:var(--panel); }
 .sections { margin:0 auto 0 clamp(16px,3vw,55px); gap:30px; align-self:stretch; }
 .sections a { color:var(--muted); display:flex; align-self:stretch; align-items:center; position:relative; font-weight:530; }
 .sections a[aria-current], .sections a:hover { color:var(--accent); }
+.sections .ai-link { gap:4px; color:var(--accent); font-weight:650; }
+@media(min-width:721px) and (max-width:850px) {
+  .mast:has(.ai-link) .wrap { gap:7px; }
+  .mast:has(.ai-link) .sections { margin-left:0; gap:12px; }
+  .mast:has(.ai-link) .primary span { display:none; }
+}
+@media(max-width:380px) {
+  .mast .sections:has(.ai-link) { gap:5px; }
+  .mast .sections:has(.ai-link) a { font-size:12px; }
+}
 .sections a[aria-current]::after {
   content:""; position:absolute; inset:auto 0 0; height:2px; background:var(--accent); box-shadow:0 -2px 13px var(--halo);
 }

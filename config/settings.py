@@ -37,6 +37,10 @@ CACHES = {
 env = environ.Env()
 environ.Env.read_env(os.path.join(BASE_DIR, '.env'))
 
+# A single Antibes credential. Each app explicitly opts in to paid requests.
+OPENAI_KEY_FILE = BASE_DIR / env("OPENAI_KEY_FILE", default="secret_store/openai.key")
+MYFINANCE_AI_ENABLED = env.bool("MYFINANCE_AI_ENABLED", default=False)
+
 # The display server can keep the private album on a separately mounted disk.
 BRIDGE_PHOTO_DIR = env('BRIDGE_PHOTO_DIR', default='')
 BRIDGE_DISPLAY_HOST = env('BRIDGE_DISPLAY_HOST', default='').strip().lower()
