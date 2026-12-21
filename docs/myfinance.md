@@ -44,13 +44,22 @@ amount, source, type and classification of each suggestion.
   edit existing records or delete transactions. A mixed purchase with an
   unknown split can stay unsaved while you check it. There is no automatic
   split or permanent inbox.
-- Ask about recorded activity, compare periods, break spending down by
-  category, merchant or source, or check a monthly budget. Try “How much
-  did I spend this month?” followed by “And just groceries?” Check the dates,
-  filters and latest activity. Totals cover all matching saved transactions.
-  Results show up to 20 records, from the main period for comparisons. Astra
-  chooses a report and filters. Django validates them and calculates the
-  answer in cents. Predictions and investment advice are outside this feature.
+- Ask about recorded activity, compare periods or investigate spending across
+  merchants, categories and accounts. Try “How many months this year was I
+  over budget?” followed by “Exclude April. What changes?” or “What would
+  a 15% cut in travel spending have saved?” Check the dates and filters.
+  Totals cover all matching saved transactions. The breakdown or transaction
+  preview shows up to 50 matches, usually eight.
+- Budget questions use the plan saved for each month. Each historical total
+  applies to the entire month. When a month has category allocations, the
+  overall budget is their sum. Spending is expenses less refunds and excludes
+  transfers. Total overages sum only positive differences. The net difference
+  includes savings in other months.
+- A closed calendar month can still have incomplete records. Months missing
+  spending activity or a budget, the current month and months beyond the last
+  recorded spending date stay out of completed-month totals. Single-month
+  results can show a provisional difference. Check the latest activity for
+  each account. Transaction dates alone cannot verify complete statements.
 - **New chat** clears the conversation. Reloading or closing the page loses
   unsaved drafts and conversation history. No financial information is queued
   for offline use.
@@ -59,11 +68,24 @@ amount, source, type and classification of each suggestion.
 
 The Antibes Python client uses the OpenAI Responses API with GPT-6.3 Astra,
 structured outputs and `store=False`. One interpretation call per message
-or list segment returns new drafts, corrections, a report plan or a question.
-Ordinary messages use medium reasoning. Lists and complex questions use high.
+or list segment routes it to drafting, a report, an investigation or a
+clarification. Basic reports are answered directly by Django. For multi-month
+budgets and investigations Astra can request up to eight read-only tool calls.
+These cover ledger searches and comparisons, monthly budgets, account coverage
+and calculations. Django supplies the amounts, counts and percentages used in
+investigation answers. Check which evidence and assumptions the model selected.
+Tool results never grant permission to modify the ledger. Ordinary messages
+use medium reasoning. Lists and complex questions use high.
 The browser submits groups of up to six entries and 4,000 characters in
 sequence. The private login shares one ledger, API key and allowance of
 12 chat requests per minute. When throttled the browser waits before retrying.
+
+The browser keeps up to six signed summaries of recent reports, including
+the question, answer, filters and up to eight result rows per report. The
+model can use them to understand follow-ups. New calculations read the ledger
+again. An investigation may send aggregate results and selected transaction
+details (merchant, amount, date, category and source) to Astra. The tools do
+not return descriptions or comments. They have no web search access.
 
 Each ordinary request can include the message, date, previous filters, pending
 clarification, up to 12 relevant open drafts, account and classification
@@ -86,6 +108,29 @@ Mac. Never place the key itself in source, the browser, logs or a command.
 No new database tables or dedicated worker are required. Configure the
 Pi separately for an approved deployment. A missing key or an API outage
 leaves manual entry and the existing reports available.
+
+### Local evaluation and request time
+
+The private endpoint shares 88 seconds between routing and analysis on each
+request. The deadline limits new work and the remaining time passed to the
+SDK. It cannot forcibly interrupt an in-flight socket read. Keep the existing
+Gunicorn thread configuration. For deployment, apply and validate the
+[private AI route timeout](../ops/nginx/antibes.conf.template) in the installed
+Nginx configuration, preserving the actual tunnel peer and site settings.
+The 100-second proxy read window applies only to `/personal_finance/ai/`.
+Pulling the repository alone does not update the installed Nginx configuration.
+
+`./tools/check` checks the reference calculations against a synthetic ledger.
+To evaluate actual model answers in a development worktree, activate its
+environment and configure the existing key file. This extra test uses the
+API and incurs charges. It creates its own Django test database. Set
+`MYFINANCE_EVAL_CASES=35,36,37` to select prompts with their dependencies.
+
+```sh
+source .venv/bin/activate
+unset SQLITE_PATH
+MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_cases
+```
 
 ## Dashboard
 

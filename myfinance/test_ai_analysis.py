@@ -1,0 +1,211 @@
+"""Conversation, analysis and deadline regression tests. All providers are simulated."""
+
+from datetime import date
+from unittest.mock import patch
+
+from ai.client import AIError
+from . import ai_analysis, ai_chat
+from .assistant import _reply
+from .models import MonthlyBudget, Source, Transaction
+from .test_ai_questions import plan, report_reply
+from .tests import FinanceTestCase
+
+
+class AnalystTests(FinanceTestCase):
+    def setUp(self):
+        self.enterContext(patch("myfinance.ai_chat.timezone.localdate", return_value=date(2026, 12, 21)))
+        self.route = self.enterContext(patch("ai.client.ask"))
+        self.tools = self.enterContext(patch("ai.client.run_tools"))
+        self.search = self.enterContext(patch("ai.client.lookup"))
+        self.prior = {}
+
+    def turn(self, message, **filters):
+        self.route.return_value = report_reply(**filters)
+        result = _reply(message, self.prior, 0, False)
+        if result["action"] == "report":
+            self.prior = {"history": result["history"], "filters": result["context"], "last": "report"}
+        return result
+
+    def test_screenshot_conversation_overages_and_partial_months(self):
+        # Comparable Jan-Sep. January plus six others over. Only part of October is available.
+        for month, amount in enumerate([1150, 900, 1100, 1500, 1200, 1300, 1400, 950, 1100, 1700], 1):
+            self.purchase(date=date(2026, month, 10), amount_cents=amount)
+            MonthlyBudget.objects.create(month=date(2026, month, 1), amount_cents=1000, category=self.food)
+        year = dict(report="budget", start="2026-01-01", end="2026-11-30")
+        self.tools.return_value = {"primary": 1, "answer": "Over in {{r1.over_months}} of {{r1.comparable_months}}."}
+        original = "How many months have I been over budget in 2026 this year?"
+        report = self.turn(original, **year)
+        self.assertIn("7 of 9", report["text"])
+        self.assertIn("October", report["text"])
+        self.assertIn("November", report["text"])
+        january = self.turn("Was I over budget in January?", **{**year, "end": "2026-01-31"})
+        self.assertIn("$1.50 over", january["text"])
+        self.assertEqual(self.tools.call_count, 1)
+
+        def follow_up(instructions, data, tools, execute, schema, **kwargs):
+            self.assertEqual(data["history"][0]["question"], original)
+            self.assertIn("$1.50", data["history"][1]["answer"])
+            self.assertNotIn("drafts", data)
+            self.assertNotIn("merchant_history", data)
+            self.assertEqual(data["initial"]["refs"]["r1.net_cents"], "$16.00")
+            subtotal = execute("monthly_budget", dict(start=year["start"], end=year["end"],
+                                                      category_id=None, exclude_months=["2026-01"]))
+            self.assertEqual(subtotal["refs"]["r2.over_months"], "6")
+            return {"primary": 1, "answer": "The rest totaled {{r2.overage_cents}}. "
+                    "Including January, the total was {{r1.overage_cents}}."}
+
+        self.tools.side_effect = follow_up
+        result = self.turn("Okay, now do the rest of the logic of all the months that have completed "
+                           "this year, and if I was over budget, then add them up.", **year)
+        self.assertIn("The rest totaled $16.00. Including January, the total was $17.50.", result["text"])
+        self.assertEqual(result["text"].count("November"), 1)
+        self.assertNotIn("Excluded by request", result["text"])
+        self.assertEqual(Transaction.objects.count(), 10)
+        self.search.assert_not_called()
+
+    def test_investigation_uses_current_ledger_including_follow_up_exclusions(self):
+        self.purchase(date=date(2025, 1, 3), amount_cents=1010, comments="Private data")
+        self.purchase(date=date(2025, 2, 5), amount_cents=200)
+        self.purchase(date=date(2025, 3, 7), kind="refund", amount_cents=10)
+        self.turn("Q1 total", start="2025-01-01", end="2025-03-31")
+        self.purchase(date=date(2025, 3, 8), amount_cents=1000)
+
+        def scenario(instructions, data, tools, execute, schema, **kwargs):
+            self.assertIn("$12.00", data["history"][0]["answer"])
+            self.assertEqual({t["name"] for t in tools}, {"activity", "calculate", "monthly_budget", "coverage"})
+            request = dict(data["previous_filters"], exclude_months=["2025-02"])
+            report = execute("activity", dict(request, details=False))
+            self.assertEqual(report["refs"]["r1.total_cents"], "$20.00")
+            self.assertNotIn("Private data", str(report))
+            self.assertNotIn("matches", report)
+            detail = execute("activity", dict(request, details=True))
+            self.assertNotIn("Private data", str(detail))
+            self.assertNotIn("id", detail["matches"][0])
+            self.assertEqual(execute("coverage", {})["refs"]["r3.account_1_count"], "4")
+            execute("calculate", {"operation": "reduce_percent", "refs": ["r1.total_cents"], "parameter": 15})
+            return {"primary": 1, "answer": "With that hypothetical cut, spending would be {{calc1}}."}
+
+        self.tools.side_effect = scenario
+        reply = self.turn("Exclude February, then reduce it by 15%.", report="investigate")
+        self.assertIn("$17.00", reply["text"])
+        self.assertEqual(reply["context"]["exclude_months"], ["2025-02"])
+        self.assertEqual(Transaction.objects.count(), 4)
+
+    def test_percentage_investigation_accepts_a_baseline_and_validates_each_read(self):
+        self.purchase(date=date(2025, 2, 4), amount_cents=30800)
+        self.purchase(date=date(2025, 3, 7), amount_cents=53100)
+
+        def comparison(instructions, data, tools, execute, schema, **kwargs):
+            filters = dict(data["suggested_filters"], report="compare", details=False)
+            execute("activity", filters)
+            execute("calculate", {"operation": "change_percent", "refs": ["r1.total_cents", "r1.previous_cents"],
+                                  "parameter": None})
+            return {"primary": 1, "answer": "Spending increased by {{calc1}}."}
+
+        self.tools.side_effect = comparison
+        result = self.turn("Percentage increase?", report="investigate", start="2025-03-01",
+                           end="2025-03-31", compare_start="2025-02-01", compare_end="2025-02-28")
+        self.assertEqual(result["text"], "Spending increased by 72.40%.")
+
+    def test_history_is_tab_scoped_bounded_and_tampering_rejected(self):
+        self.purchase()
+        for i in range(8):
+            self.turn(f"Query {i}")
+        self.assertEqual([t["question"] for t in ai_chat._history(self.prior["history"])],
+                         [f"Query {i}" for i in range(2, 8)])
+        self.route.reset_mock()
+        for history in (self.prior["history"] + "bad", {"total": 123}, "x" * 64001):
+            with self.assertRaises(ValueError):
+                _reply("Continue", {"history": history}, 0, False)
+        self.route.assert_not_called()
+        self.prior = {}
+        self.turn("New chat")
+        self.assertEqual(self.route.call_args.args[1]["history"], [])
+
+    def test_malformed_arguments_unverified_numbers_and_invalid_tool_are_not_answers(self):
+        inquiry = ai_analysis.Investigation("2026-12-21")
+        for name, args in [("delete", {}), ("activity", dict(plan(), sql="DROP", details=False)),
+                           ("activity", dict(plan(exclude_months=["2025-13"]), details=False)),
+                           ("calculate", {"operation": "eval", "refs": ["r1.count"], "parameter": None})]:
+            self.assertIn("error", inquiry.execute(name, args))
+        for answer in ("Probably $10,000.", "You spent {{r1.total_cents}}.", "Saved.", "{{prior.count}}"):
+            self.tools.return_value = {"primary": 1, "answer": answer}
+            with self.assertRaises(AIError):
+                self.turn("What if?", report="investigate")
+        self.assertFalse(Transaction.objects.exists())
+        self.search.assert_not_called()
+
+    def test_reject_fabricated_amount_even_with_valid_evidence_and_preserve_local_result(self):
+        self.purchase(date=date(2026, 1, 31), amount_cents=1200)
+        MonthlyBudget.objects.create(month=date(2026, 1, 1), category=self.food, amount_cents=900)
+        for result in (AIError("unavailable"), {"primary": 1, "answer": "$999 and {{r1.over_months}}."},
+                       {"primary": 1, "answer": "You spent {{r3.nonexistent}}."}):
+            self.tools.side_effect = [result]
+            reply = self.turn("Over budget?", report="budget", start="2026-01-01", end="2026-02-28")
+            self.assertIn("$3.00", reply["text"])
+            self.assertNotIn("999", reply["text"])
+
+    def test_partial_reply_labels_scopes_and_keeps_a_verified_subtotal(self):
+        for month, cents in [(1, 1600), (2, 1200)]:
+            self.purchase(date=date(2025, month, 20), amount_cents=cents)
+            MonthlyBudget.objects.create(month=date(2025, month, 1), category=self.food, amount_cents=1000)
+        self.purchase(date=date(2025, 3, 1))
+
+        def timeout(instructions, data, tools, execute, schema, **kwargs):
+            execute("monthly_budget", {"start": "2025-01-01", "end": "2025-02-28", "category_id": None,
+                                       "exclude_months": ["2025-01"]})
+            raise AIError("Timeout")
+
+        self.tools.side_effect = timeout
+        reply = self.turn("Add up the rest", report="budget", start="2025-01-01", end="2025-02-28")
+        self.assertIn("2025-01-01 to 2025-02-28", reply["text"])
+        self.assertIn("$8.00", reply["text"])
+        self.assertIn("excluding 2025-01", reply["rows"][0]["label"])
+        self.assertEqual(reply["rows"][0]["value"], "$2.00")
+
+    def test_empty_and_provisional_months_are_not_zero_valued_operands(self):
+        self.purchase(date=date(2025, 2, 10))
+        MonthlyBudget.objects.create(month=date(2025, 2, 1), category=self.food, amount_cents=1000)
+        period = dict(start="2025-01-01", end="2025-02-28")
+        answer = self.turn("Did I exceed budget?", report="budget", **period)
+        self.assertIn("no completed months", answer["text"])
+        self.tools.assert_not_called()
+        inquiry = ai_analysis.Investigation("2026-12-21")
+        budget = inquiry.execute("monthly_budget", dict(period, category_id=None, exclude_months=None))
+        self.assertEqual(budget["refs"], {"r1.comparable_months": "0"})
+        comparison = inquiry.execute("activity", dict(plan(report="compare", **period,
+            compare_start="2024-11-01", compare_end="2024-12-31"), details=False))
+        self.assertNotIn("r2.previous_cents", comparison["refs"])
+        self.assertIn("error", inquiry.execute("calculate", {"operation": "difference", "parameter": None,
+                                                           "refs": ["r2.total_cents", "r2.previous_cents"]}))
+
+    def test_later_activity_on_another_account_does_not_conceal_a_gap(self):
+        self.purchase(date=date(2025, 2, 10))
+        self.purchase(source=Source.objects.create(name="Other card"), date=date(2025, 3, 1))
+        MonthlyBudget.objects.create(month=date(2025, 2, 1), category=self.food, amount_cents=1000)
+        reply = self.turn("Was I over?", report="budget", start="2025-02-01", end="2025-02-28")
+        self.assertIn("Latest spending on Test account was 2025-02-10", reply["text"])
+
+    def test_88_seconds_shared_across_interpretation_and_tools(self):
+        self.tools.return_value = {"primary": 0, "answer": "Which category?"}
+        with patch("myfinance.assistant.time") as clock:
+            clock.monotonic.side_effect = [100, 102, 149]
+            reply = self.turn("Compare which?", report="investigate")
+            self.assertEqual(reply["action"], "clarify")
+            self.assertEqual(self.route.call_args.kwargs["timeout"], 86)
+            self.assertEqual(self.tools.call_args.kwargs["deadline"], 188)
+            clock.monotonic.side_effect = [0, 1, 89]
+            with self.assertRaises(AIError):
+                self.turn("Too slow")
+        self.assertEqual(self.tools.call_count, 1)
+
+    def test_calculations_reject_incompatible_units_and_invalid_divisors(self):
+        money, count = (105, "money"), (2, "count")
+        calculate = ai_analysis._calculate
+        self.assertEqual(calculate("per_unit", [money, count], None), (53, "money"))
+        self.assertEqual(calculate("difference", [money, (106, "money")], None), (-1, "money"))
+        for op, args, parameter in [("mean", [money, count], None), ("reduce_percent", [money], 101),
+                                    ("per_unit", [money], 0), ("share_percent", [money, (0, "money")], None),
+                                    ("unknown", [money], None), ("sum", [money], "bad")]:
+            with self.subTest(op=op), self.assertRaises(ValueError):
+                calculate(op, args, parameter)

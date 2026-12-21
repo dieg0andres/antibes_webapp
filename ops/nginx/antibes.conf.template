@@ -33,6 +33,13 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_pass http://10.0.0.176:8000;
+
+        # Inherit this location's trusted proxy headers. Allow a little room
+        # beyond the 88-second Django deadline only for the private assistant.
+        location = /personal_finance/ai/ {
+            proxy_read_timeout 100s;
+            proxy_pass http://10.0.0.176:8000;
+        }
     }
 
     # Django sends HSTS on proxied responses. These paths bypass Django.

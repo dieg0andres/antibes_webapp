@@ -215,6 +215,7 @@ class AnalystCases(TestCase):
                     prior = {"filters": previous["context"], "last": "report"}
                     if "history" in previous:
                         prior["history"] = previous["history"]
+                print(f"Testing analyst case {number}", flush=True)
                 replies[number] = _reply(case.prompt, prior, 0, False)
             return replies[number]
 

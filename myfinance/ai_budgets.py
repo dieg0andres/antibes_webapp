@@ -29,7 +29,8 @@ def _records(start, end, today, category_id):
     # Aggregate plans and purchases separately. Joining the two would multiply their totals.
     plans = MonthlyBudget.objects.filter(month__range=(start, end)).order_by()
     ledger = Transaction.objects.filter(date__lte=today).exclude(kind=Transaction.Kind.TRANSFER)
-    latest = ledger.aggregate(day=Max("date"))["day"]
+    by_source = dict(ledger.order_by().values_list("source__name").annotate(last=Max("date")))
+    latest = max(by_source.values(), default=None)
     activity = ledger.filter(date__range=(start, end)).order_by()
     category = None
     scope = None
@@ -51,7 +52,7 @@ def _records(start, end, today, category_id):
     grouped = activity.values_list(TruncMonth("date"), "kind").annotate(total=Sum("amount_cents", filter=scope))
     for month, kind, total in grouped:
         spending[month] += (total or 0) * (-1 if kind == Transaction.Kind.REFUND else 1)
-    return category, budgets, historical, spending, latest
+    return category, budgets, historical, spending, latest, by_source
 
 
 def _average(total, count):
@@ -68,6 +69,8 @@ def _totals(months):
     overage = sum(m["delta_cents"] for m in over)
     return {
         "months": months, "comparable_months": count, "over_months": len(over),
+        "under_months": sum(m["delta_cents"] < 0 for m in included),
+        "on_budget_months": sum(m["delta_cents"] == 0 for m in included),
         "spending_cents": spending if count else None,
         "budget_cents": sum(m["budget_cents"] for m in included) if count else None,
         "overage_cents": overage if count else None,
@@ -101,7 +104,7 @@ def analyze(start, end, today, *, category_id=None, exclude_months=()):
             or len(set(exclude_months)) != len(exclude_months)):
         raise ValueError("Exclude distinct YYYY-MM months within the period and leave at least one month")
 
-    category, plans, historical, spending, latest = _records(start, end, today, category_id)
+    category, plans, historical, spending, latest, by_source = _records(start, end, today, category_id)
     months, rows = [], []
     single = len(dates) - len(exclude_months) == 1
     skipped = defaultdict(list)
@@ -154,14 +157,24 @@ def analyze(start, end, today, *, category_id=None, exclude_months=()):
         period = "month" if count == 1 else "months"
         text = (f"You were over budget in {facts['over_months']} of {count} comparable {period}. "
                 f"Total overages were {dollars(facts['overage_cents'])} before savings in other months.")
-        rows.insert(0, {"label": "Net across comparable months", "value": _variance(facts["net_cents"])})
+        rows[:0] = [
+            {"label": "Overages only", "value": dollars(facts["overage_cents"])},
+            {"label": "Net after savings", "value": _variance(facts["net_cents"])},
+        ]
     else:
         text = "There are no completed months with enough records to compare."
     if category:
         text += f" Category · {category}."
     caveats = [f"{reason} · {', '.join(names)}." for reason, names in skipped.items()]
+    # An inactive card may simply be unused. Surface stale account dates as
+    # evidence without declaring an import incomplete based on inactivity alone.
+    if count:
+        through = max(_last(dates[m["month"]]) for m in months if m["status"] == "included")
+        for source, last in by_source.items():
+            if last < through:
+                caveats.append(f"Latest spending on {source} was {last}.")
     if requested_end > today:
         caveats.append(f"Future dates after {today} omitted.")
     coverage = " ".join(caveats)
     return {"text": (text + " " + coverage).rstrip(), "rows": rows, "facts": facts,
-            "transactions": [], "coverage": coverage}
+            "transactions": [], "coverage": coverage, "caveats": caveats}

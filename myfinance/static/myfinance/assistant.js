@@ -1,6 +1,6 @@
 import {splitMessage, verifyBatch, verifyProse} from "./batches.js?v=1";
 
-// Only the active tab holds drafts and report filters. No URL, storage or offline queue.
+// Only the active tab holds drafts and recent reports. No URL, storage or offline queue.
 const fields = ["merchant", "amount", "date", "kind", "source", "category", "subcategory",
   "description", "comments"];
 const dollars = new Intl.NumberFormat("en-US", {style:"currency", currency:"USD"});
@@ -230,7 +230,7 @@ function init() {
   const thread = find("#conversation");
   const template = document.getElementById("draft-template");
   const drafts = new Map();
-  let next = 1, filters = {}, last = "", unresolved = {}, busy = false, controller;
+  let next = 1, history = "", filters = {}, last = "", unresolved = {}, busy = false, controller;
   const csrf = composer.elements.csrfmiddlewaretoken.value;
 
   function update() {
@@ -322,7 +322,10 @@ function init() {
     fragment.append(prompt);
     if (reply.action === "report" || reply.action === "clarify") {
       fragment.append(report(reply));
-      if (reply.action === "report") filters = reply.context;
+      if (reply.action === "report") {
+        filters = reply.context;
+        history = reply.history || "";
+      }
     } else {
       const editing = reply.action === "update";
       const cards = reply.drafts.map((draft, index) => {
@@ -385,7 +388,7 @@ function init() {
         if (!multipart) {
           const rows = [...drafts.values()].map(d => d.read()).filter(d =>
             !d.amount || /^\d{1,16}(?:\.\d{1,2})?$/.test(d.amount));
-          data.set("context", JSON.stringify({filters, last, unresolved, total:drafts.size,
+          data.set("context", JSON.stringify({filters, history, last, unresolved, total:drafts.size,
             drafts:draftContext(message, rows)}));
         }
         return post(composer, data);
@@ -407,7 +410,7 @@ function init() {
     drafts.clear();
     next = 1;
     filters = unresolved = {};
-    last = "";
+    last = history = "";
     thread.replaceChildren();
     input.value = error.textContent = "";
     update();
