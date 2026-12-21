@@ -79,6 +79,31 @@ class QuestionTests(FinanceTestCase):
                 self.assertEqual(result["rows"][0]["value"], expected)
         self.assertEqual(self.report(metric="transfer")["transactions"][0]["merchant"], "Transfer")
 
+    def test_direct_answers_distinguish_net_spending_and_refunds_without_another_call(self):
+        self.purchase()
+        self.purchase(kind="refund", amount_cents=400)
+        period = dict(start="2025-12-01", end="2025-12-31")
+        ask = Mock(return_value=report_reply(**period))
+        result = answer("How much did I spend in December?", {}, ask)
+        ask.assert_called_once()
+        self.assertTrue(result["text"].startswith("You spent $6.25 after refunds in December 2025"))
+        self.assertIn("You spent $10.25 before refunds", self.report(metric="expense", **period)["text"])
+        self.assertIn("You got $4.00 back in refunds on Dec 3, 2025",
+                      self.report(metric="refund", start="2025-12-03", end="2025-12-03")["text"])
+        self.purchase(kind="refund", amount_cents=62501)
+        self.assertIn("Your refunds exceeded purchases by $618.76", self.report(**period)["text"])
+
+    def test_highlight_requires_a_clear_leader_before_truncation(self):
+        self.purchase(merchant="Market")
+        self.purchase(merchant="Cafe")
+        filters = dict(group_by="merchant", limit=1)
+        self.assertNotIn("highest", self.report(**filters)["text"])
+        self.purchase(merchant="Market", amount_cents=1)
+        result = self.report(**filters)
+        self.assertIn("Market had the highest total at $10.26", result["text"])
+        self.assertIn("latest match below", result["text"])
+        self.assertEqual(result["rows"][0], {"label": "Market", "value": "$10.26"})
+
     def test_totals_use_every_transaction_while_lists_are_bounded(self):
         for cents in range(101, 131):
             self.purchase(amount_cents=cents, merchant=f"Shop {cents}")
@@ -129,8 +154,19 @@ class QuestionTests(FinanceTestCase):
         result = self.report(report="compare", group_by="category", start="2025-12-01", end="2025-12-31",
                              compare_start="2025-11-01", compare_end="2025-11-30")
         self.assertEqual([r["value"] for r in result["rows"]], ["$14.00", "$9.25", "−$4.75", "−$14.00", "+$9.25"])
+        self.assertIn("$4.75 lower in December 2025 than in November 2025", result["text"])
+        self.assertIn("The biggest change was in Travel, down $14.00", result["text"])
         self.assertEqual(result["rows"][3]["label"], "Travel")
         self.assertEqual(len(result["transactions"]), 2)
+
+    def test_equal_totals_with_offsetting_changes_have_no_single_driver(self):
+        self.purchase(date=date(2025, 11, 10), merchant="Market")
+        self.purchase(merchant="Cafe")
+        result = self.report(report="compare", group_by="merchant", limit=1, start="2025-12-01",
+                             end="2025-12-31", compare_start="2025-11-01", compare_end="2025-11-30")
+        self.assertIn("the same in December 2025 as in November 2025", result["text"])
+        self.assertNotIn("biggest change", result["text"])
+        self.assertEqual(result["rows"][2], {"label": "Change", "value": "$0.00"})
 
     def test_empty_comparison_period_does_not_claim_an_increase(self):
         self.purchase()
@@ -147,6 +183,7 @@ class QuestionTests(FinanceTestCase):
                              compare_start="2025-11-01", compare_end="2025-11-30")
         amounts = [r["value"] for r in result["rows"] if "$" in r["value"]]
         self.assertEqual(amounts, ["$100.00", "$120.00", "+$20.00"])
+        self.assertIn("$20.00 higher in December 2025 than in November 2025", result["text"])
 
     def test_monthly_budget_missing_zero_and_historical(self):
         self.purchase()
@@ -163,13 +200,14 @@ class QuestionTests(FinanceTestCase):
         self.assertEqual(self.report(source_id=self.source.pk, **filters)["rows"][0]["label"], "Budget unavailable")
 
     def test_no_results_or_unsupported_reports_never_fabricate_answers(self):
-        self.assertIn("No matching transactions", self.report()["text"])
+        self.assertIn("I didn’t find any matching transactions", self.report()["text"])
         self.purchase()
         for action in ("clarify", "unsupported"):
             result = self.report(report=action)
             self.assertEqual(result["transactions"], [])
             self.assertEqual(result["rows"], [])
             self.assertNotIn("$", result["text"])
+            self.assertTrue(result["text"].endswith("?"))
 
     def test_reject_invalid_plan_before_executing_report(self):
         self.purchase()

@@ -1,5 +1,6 @@
 """Read-only ledger operations shared by direct answers and multi-step investigations."""
 
+from calendar import monthrange
 from collections import Counter
 from datetime import date
 
@@ -220,12 +221,81 @@ def _result(text, context, pairs=(), transactions=()):
             "transactions": list(transactions)}
 
 
+def _when(start, end):
+    """Use conversational dates in the answer while keeping exact bounds in the report."""
+    def day(d):
+        return f"{d:%b} {d.day}, {d.year}"
+
+    first = date.fromisoformat(start) if start else None
+    last = date.fromisoformat(end) if end else None
+    if not first:
+        return f"through {day(last)}" if last else "across your full history"
+    if not last:
+        return f"since {day(first)}"
+    if first == last:
+        return f"on {day(first)}"
+    if first.day == 1 and last.day == monthrange(last.year, last.month)[1] and first.year == last.year:
+        if first.month == last.month:
+            return f"in {first:%B %Y}"
+        if first.month == 1 and last.month == 12:
+            return f"in {first.year}"
+        return f"from {first:%B} through {last:%B %Y}"
+    return f"from {day(first)} to {day(last)}"
+
+
+def _summary(metric, count, total, when):
+    if not count:
+        return f"I didn’t find any matching transactions for {MEASURES[metric].lower()} {when}."
+    matches = f"{count:,} recorded transaction{'s' if count != 1 else ''}"
+    amount = dollars(abs(total))
+    if metric == "all":
+        return f"I found {matches} {when}. Excluding transfers, your net spending was {dollars(total)}."
+    elif metric == "spending" and total < 0:
+        intro = f"Your refunds exceeded purchases by {amount}"
+    elif metric == "spending":
+        intro = f"You spent {amount} after refunds"
+    elif metric == "expense":
+        intro = f"You spent {amount} before refunds"
+    elif metric == "refund":
+        intro = f"You got {amount} back in refunds"
+    else:
+        intro = f"You transferred {amount}"
+    return f"{intro} {when} ({matches})."
+
+
+def _comparison(metric, change, when, before):
+    measure = MEASURES[metric].lower()
+    verb = "was" if metric in ("spending", "all") else "were"
+    if not change:
+        return f"Your {measure} {verb} the same {when} as {before}."
+    direction = "higher" if change > 0 else "lower"
+    return f"Your {measure} {verb} {dollars(abs(change))} {direction} {when} than {before}."
+
+
+def _standout(values, ranked, group_by, comparing):
+    # Check all groups before truncation. A tie doesn't have a single leader.
+    if len(ranked) < 2:
+        return ""
+    label = ranked[0]
+    amount, runner_up = values[label], values[ranked[1]]
+    if comparing:
+        if abs(amount) == abs(runner_up):
+            return ""
+        direction = "up" if amount > 0 else "down"
+        return f" The biggest change was in {label}, {direction} {dollars(abs(amount))}."
+    if amount <= 0 or amount == runner_up:
+        return ""
+    if group_by == "month":
+        label = date.fromisoformat(label + "-01").strftime("%B %Y")
+    return f" {label} had the highest total at {dollars(amount)}."
+
+
 def _budget(plan, today):
     if (plan["metric"] != "spending" or plan["group_by"] not in ("none", "month")
             or any(plan[k] is not None for k in ("merchant", "notes", "source_id", "subcategory_id",
                                                    "min_cents", "max_cents"))):
-        return _result("Budgets apply to overall or category spending.", plan,
-                       [("Budget unavailable", "Please choose the whole ledger or a category.")])
+        return _result("I can check your overall budget or focus on one category. Which would you prefer?", plan,
+                       [("Budget unavailable", "This filter doesn’t have its own budget.")])
     result = ai_budgets.analyze(plan["start"], plan["end"], today, category_id=plan["category_id"],
                                 exclude_months=plan["exclude_months"] or [])
     return {**result, "context": plan}
@@ -240,11 +310,8 @@ def _report(plan, today):
     count = rows.count()
     total = _total(rows, plan["metric"])
     facts = {"count": count, "total_cents": total if count else None}
-    measure = MEASURES[plan["metric"]]
-    label = " · ".join([period, *scope])
-    text = (f"{measure} came to {dollars(total)} across {count:,} recorded transaction{'s' if count != 1 else ''}."
-            if count else f"No matching transactions for {measure.lower()}.")
-    text += " " + label + "."
+    when = _when(plan["start"], plan["end"])
+    text = _summary(plan["metric"], count, total, when)
     pairs = []
     baseline = None
     if plan["report"] == "compare":
@@ -257,15 +324,20 @@ def _report(plan, today):
         if count and previous_count:
             change = facts["change_cents"] = total - previous_total
             pairs.append(("Change", ("+" if change > 0 else "") + dollars(change)))
+            before = _when(plan["compare_start"], plan["compare_end"])
+            text = _comparison(plan["metric"], change, when, before)
         else:
-            text += " A comparison needs matching entries in both periods."
+            text += " I need matching entries in both periods to compare them."
     if plan["group_by"] != "none" and (baseline is None or
             (count and previous_count and plan["group_by"] not in ("month", "year"))):
         values = _groups(rows, plan)
         if baseline is not None:
             values.subtract(_groups(baseline, plan))
-            text += " Breakdowns show changes from the comparison period."
         ranked = sorted(values, key=lambda k: (-abs(values[k]) if baseline is not None else -values[k], k))
+        text += _standout(values, ranked, plan["group_by"], baseline is not None)
+        if baseline is not None:
+            group = "account" if plan["group_by"] == "source" else plan["group_by"]
+            text += f" The breakdown shows changes by {group}."
         facts["groups"] = [{"label": k, "amount_cents": values[k]} for k in ranked[:plan["limit"]]]
         facts["group_count"] = len(values)
         pairs.extend((key, ("+" if baseline is not None and values[key] > 0 else "") + dollars(values[key]))
@@ -273,7 +345,10 @@ def _report(plan, today):
         if len(values) > plan["limit"]:
             text += f" Showing {plan['limit']} of {len(values)} groups."
     if count > plan["limit"]:
-        text += f" Showing the {plan['limit']} {plan['order']} matches."
+        matches = f"{plan['order']} match" if plan["limit"] == 1 else f"{plan['limit']} {plan['order']} matches"
+        text += f" I’ve included the {matches} below."
+    if scope:
+        text += "\n\n" + " · ".join(scope)
     sources = Source.objects.all()
     if plan["source_id"]:
         sources = sources.filter(pk=plan["source_id"])
@@ -290,10 +365,10 @@ def execute(plan, context, today):
     if plan["report"] == "investigate":
         raise ValueError("An investigation needs tools")
     if plan["report"] == "clarify":
-        return _result("Which period, merchant, category or account should I use? Please include the full question.", context)
+        return _result("Which time period, merchant, category or account did you have in mind?", context)
     if plan["report"] == "unsupported":
-        return _result("I can investigate recorded spending, budgets and what-if scenarios. "
-                       "Which part of your saved activity should I look at?", context)
+        return _result("I can help you explore your transactions, check a budget or test a spending scenario. "
+                       "What would you like to look at?", context)
     try:
         return _report(plan, today)
     except (Source.DoesNotExist, Category.DoesNotExist, Subcategory.DoesNotExist) as exc:
