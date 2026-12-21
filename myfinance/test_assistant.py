@@ -165,14 +165,14 @@ class AssistantTests(FinanceTestCase):
         self.ask.assert_not_called()
         cache.clear()
         self.ask.side_effect = AIError("Astra unavailable")
-        for _ in range(12):
+        for _ in range(18):
             result = self.post()
             self.assertEqual(result.status_code, 503)
             self.assertEqual(result.json()["error"], "Astra unavailable")
         throttled = self.post()
         self.assertEqual(throttled.status_code, 429)
         self.assertTrue(1 <= int(throttled["Retry-After"]) <= 60)
-        self.assertEqual(self.ask.call_count, 12)
+        self.assertEqual(self.ask.call_count, 18)
         self.assertFalse(Transaction.objects.exists())
 
     def test_unified_page_and_single_interpretation_for_each_turn(self):
@@ -206,7 +206,7 @@ class AssistantTests(FinanceTestCase):
         _, data, schema = self.ask.call_args.args
         self.assertEqual(data["previous_filters"], plan(merchant="Corner shop"))
         self.assertEqual(data["unresolved"], ctx["unresolved"])
-        self.assertEqual(len(schema["properties"]["result"]["anyOf"]), 3)
+        self.assertEqual(len(schema["properties"]["result"]["anyOf"]), 4)
         self.assertEqual(Transaction.objects.get().amount_cents, 1025)
 
     def test_sparse_edit_preserves_manual_fields_and_new_entries_are_separate(self):

@@ -5,10 +5,11 @@ from collections import Counter
 from datetime import date
 
 from django.db import transaction
-from django.db.models import F, Max, Q, Sum, Value
-from django.db.models.functions import Replace, TruncMonth, TruncYear
+from django.db.models import Max, Q, Sum
+from django.db.models.functions import TruncMonth, TruncYear
 
 from . import ai_budgets
+from .ai_scope import merchant_match
 from .models import Category, Source, Subcategory, Transaction
 from .views import dollars
 
@@ -72,7 +73,8 @@ For completed months or "how many months this year" end on the last day of the l
 For an explicit current month end today. Use metric=spending and group_by=none. Use exclude_months
 (YYYY-MM array) to take entire months out of any analysis. "The rest" after a single month means give
 the remaining months' subtotal as well as the original full period total. Use the whole period for the
-initial budget plan and let the analyst calculate the remaining amount. Preserve prior explicit exclusions.
+initial budget plan and let the analyst calculate the remaining amount. Carry previous report filters forward
+only for related follow-ups. Never restore a cleared exclusion or repeat a one-time exception.
 Use investigate for open-ended analysis, why questions, what-ifs, arithmetic, averages and percentages,
 including percentage change. An investigation can suggest comparison dates and combine reports. The analyst has access to read-only tools to answer those questions.
 Use clarify for ambiguity and unknown labels, unsupported only for unrelated, unsafe or impossible requests
@@ -120,8 +122,12 @@ def validate(plan):
         raise ValueError("Unexpected baseline")
 
 
-def _scope(plan):
+def _scope(plan, scope):
     rows = Transaction.objects.all()
+    if scope:
+        rows = rows.exclude(scope.omit)
+        if scope.months:
+            rows = rows.alias(chat_month=TruncMonth("date")).exclude(chat_month__in=[m + "-01" for m in scope.months])
     parts = []
     if plan["metric"] == "spending":
         rows = rows.exclude(kind=Transaction.Kind.TRANSFER)
@@ -146,17 +152,7 @@ def _scope(plan):
         rows = rows.filter(subcategory__category=category)
         parts.append(category.name)
     if name := plan["merchant"]:
-        # Accept a punctuation variant of the full name (HEB and H-E-B)
-        # without broadening partial searches across word boundaries.
-        matching = Q(merchant__icontains=name)
-        compact, field = name, F("merchant")
-        for separator in ("-", ".", " ", "'", "’"):
-            compact = compact.replace(separator, "")
-            field = Replace(field, Value(separator), Value(""))
-        if len(compact) >= 3:
-            rows = rows.alias(compact_merchant=field)
-            matching |= Q(compact_merchant__iexact=compact)
-        rows = rows.filter(matching)
+        rows = rows.filter(merchant_match(name))
         parts.append(f'Merchant matches “{name}”')
     if notes := plan["notes"]:
         rows = rows.filter(Q(description__icontains=notes) | Q(comments__icontains=notes))
@@ -290,22 +286,22 @@ def _standout(values, ranked, group_by, comparing):
     return f" {label} had the highest total at {dollars(amount)}."
 
 
-def _budget(plan, today):
+def _budget(plan, today, scope):
     if (plan["metric"] != "spending" or plan["group_by"] not in ("none", "month")
             or any(plan[k] is not None for k in ("merchant", "notes", "source_id", "subcategory_id",
                                                    "min_cents", "max_cents"))):
         return _result("I can check your overall budget or focus on one category. Which would you prefer?", plan,
                        [("Budget unavailable", "This filter doesn’t have its own budget.")])
     result = ai_budgets.analyze(plan["start"], plan["end"], today, category_id=plan["category_id"],
-                                exclude_months=plan["exclude_months"] or [])
+                                exclude_months=plan["exclude_months"] or [], scope=scope)
     return {**result, "context": plan}
 
 
 @transaction.atomic
-def _report(plan, today):
+def _report(plan, today, scope):
     if plan["report"] == "budget":
-        return _budget(plan, today)
-    base, scope = _scope(plan)
+        return _budget(plan, today, scope)
+    base, filters = _scope(plan, scope)
     rows, period = _period(base, plan["start"], plan["end"])
     count = rows.count()
     total = _total(rows, plan["metric"])
@@ -347,8 +343,8 @@ def _report(plan, today):
     if count > plan["limit"]:
         matches = f"{plan['order']} match" if plan["limit"] == 1 else f"{plan['limit']} {plan['order']} matches"
         text += f" I’ve included the {matches} below."
-    if scope:
-        text += "\n\n" + " · ".join(scope)
+    if filters:
+        text += "\n\n" + " · ".join(filters)
     sources = Source.objects.all()
     if plan["source_id"]:
         sources = sources.filter(pk=plan["source_id"])
@@ -359,7 +355,7 @@ def _report(plan, today):
     return {**_result(text, plan, pairs, _details(rows, plan, facts)), "facts": facts}
 
 
-def execute(plan, context, today):
+def execute(plan, context, today, *, scope=None):
     """Run only a validated read-only plan, using the date supplied to Astra."""
     validate(plan)
     if plan["report"] == "investigate":
@@ -370,6 +366,6 @@ def execute(plan, context, today):
         return _result("I can help you explore your transactions, check a budget or test a spending scenario. "
                        "What would you like to look at?", context)
     try:
-        return _report(plan, today)
+        return _report(plan, today, scope)
     except (Source.DoesNotExist, Category.DoesNotExist, Subcategory.DoesNotExist) as exc:
         raise ValueError("Unknown or changed selection") from exc

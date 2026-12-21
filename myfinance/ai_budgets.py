@@ -25,7 +25,7 @@ def _last(day):
     return day.replace(day=monthrange(day.year, day.month)[1])
 
 
-def _records(start, end, today, category_id):
+def _records(start, end, today, category_id, scope):
     # Aggregate plans and purchases separately. Joining the two would multiply their totals.
     plans = MonthlyBudget.objects.filter(month__range=(start, end)).order_by()
     ledger = Transaction.objects.filter(date__lte=today).exclude(kind=Transaction.Kind.TRANSFER)
@@ -33,7 +33,8 @@ def _records(start, end, today, category_id):
     latest = max(by_source.values(), default=None)
     activity = ledger.filter(date__range=(start, end)).order_by()
     category = None
-    scope = None
+    # Exclusions change actuals only. Keep the original plans and evidence of ledger coverage.
+    included = ~scope.omit if scope and scope.omit else Q()
     if category_id is not None:
         if type(category_id) is not int or not 0 < category_id < 2**63:
             raise ValueError("Invalid budget category")
@@ -42,14 +43,14 @@ def _records(start, end, today, category_id):
             raise ValueError("Unknown budget category")
         plans = plans.filter(category_id=category_id)
         # Keep evidence of ledger activity even when this category had no purchases.
-        scope = Q(subcategory__category_id=category_id)
+        included &= Q(subcategory__category_id=category_id)
     budgets, historical = {}, set()
     for month, total, categories in plans.values_list("month").annotate(Sum("amount_cents"), Count("category_id")):
         budgets[month] = total
         if not categories:
             historical.add(month)
     spending = Counter()
-    grouped = activity.values_list(TruncMonth("date"), "kind").annotate(total=Sum("amount_cents", filter=scope))
+    grouped = activity.values_list(TruncMonth("date"), "kind").annotate(total=Sum("amount_cents", filter=included))
     for month, kind, total in grouped:
         spending[month] += (total or 0) * (-1 if kind == Transaction.Kind.REFUND else 1)
     return category, budgets, historical, spending, latest, by_source
@@ -155,7 +156,7 @@ def _caveat(reason, names, category, latest):
 
 
 @transaction.atomic
-def analyze(start, end, today, *, category_id=None, exclude_months=()):
+def analyze(start, end, today, *, category_id=None, exclude_months=(), scope=None):
     """Compare month by month, keeping tentative results out of closed-month totals."""
     start, requested_end, today = map(_date, (start, end, today))
     end = min(requested_end, today)
@@ -169,7 +170,12 @@ def analyze(start, end, today, *, category_id=None, exclude_months=()):
             or len(set(exclude_months)) != len(exclude_months)):
         raise ValueError("Exclude distinct YYYY-MM months within the period and leave at least one month")
 
-    category, plans, historical, spending, latest, by_source = _records(start, end, today, category_id)
+    if scope and scope.months:
+        dates = {key: day for key, day in dates.items() if key not in scope.months}
+        exclude_months = set(exclude_months).intersection(dates)
+        if len(dates) == len(exclude_months):
+            return {"clarification": "That leaves no months to compare. Should I include the excluded months this time?"}
+    category, plans, historical, spending, latest, by_source = _records(start, end, today, category_id, scope)
     months, rows = [], []
     single = len(dates) - len(exclude_months) == 1
     skipped = defaultdict(list)

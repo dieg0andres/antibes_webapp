@@ -20,6 +20,9 @@ from .forms import TransactionForm
 from .models import Source, Subcategory
 from .views import duplicate_token
 
+REQUESTS_PER_MINUTE = 18
+AI_SECONDS = 88
+
 
 def _admit():
     # One shared Antibes login and one key. Serialize the file cache across workers.
@@ -28,13 +31,10 @@ def _admit():
         now = time.time()
         key = "myfinance-ai-requests"
         recent = [t for t in cache.get(key, []) if t > now - 60]
-        if len(recent) >= 12:
+        if len(recent) >= REQUESTS_PER_MINUTE:
             return max(1, math.ceil(min(recent) + 60 - now))
         cache.set(key, [*recent, now], 60)
         return 0
-
-
-AI_SECONDS = 88
 
 
 def _reply(message, prior, expected, multipart):
@@ -72,7 +72,7 @@ def _reply(message, prior, expected, multipart):
         form = TransactionForm(data=draft)
         if not form.is_valid():
             if not draft["question"]:
-                draft["question"] = "Open Edit details to check the required fields before saving."
+                draft["question"] = "Could you check the missing details under Edit details before saving?"
             continue
         item = form.instance
         draft["duplicate"] = duplicate_token(item)
@@ -120,6 +120,6 @@ def assistant(request):
     except client.AIError as exc:
         return JsonResponse({"error": str(exc)}, status=503)
     except (ValueError, RecursionError):
-        return JsonResponse({"error": "I couldn’t verify the request. Check the dates and filters, or clarify your message."},
+        return JsonResponse({"error": "I couldn’t verify that request. Could you check the dates and filters or rephrase it?"},
                             status=422)
     return JsonResponse(result)

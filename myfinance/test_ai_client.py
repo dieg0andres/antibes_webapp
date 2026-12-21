@@ -106,6 +106,21 @@ class SharedAITests(SimpleTestCase):
                             "output": json.dumps({"amount": 100 * i})} for i in indices)
         self.assertEqual([c.kwargs["timeout"] for c in self.sdk.OpenAI.call_args_list], [88, 68, 58])
 
+    def test_finance_tool_limit_counts_individual_calls_across_rounds(self):
+        from .ai_analysis import MAX_TOOL_CALLS
+
+        first = tool_reply(*(function_call(f"first_{i}") for i in range(9)))
+        second = tool_reply(*(function_call(f"next_{i}") for i in range(9)))
+        self.create.side_effect = [first, second, self.reply]
+        self.assertEqual(self.run_tools(max_calls=MAX_TOOL_CALLS), {"result": 2})
+        self.assertEqual(self.execute.call_count, 18)
+        self.assertEqual(self.create.call_args.kwargs["tool_choice"], "none")
+        self.execute.reset_mock()
+        self.create.side_effect = [first, second, tool_reply(function_call("nineteen"))]
+        with self.assertRaises(client.AIError):
+            self.run_tools(max_calls=MAX_TOOL_CALLS)
+        self.assertEqual(self.execute.call_count, 18)
+
     def test_disallow_hosted_tools_ambiguous_names_and_loose_schemas(self):
         for tools in [[{"type": "web_search"}], self.tools * 2, [{**self.tools[0], "strict": False}]]:
             with self.subTest(tools=tools), self.assertRaises(client.AIError):
