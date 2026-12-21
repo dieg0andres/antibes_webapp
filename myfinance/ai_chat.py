@@ -1,10 +1,11 @@
-"""One structured decision per turn or list segment. No model access to the ledger."""
+"""Route each message once, keeping analysis separate from draft entry."""
 
 import re
 
+from django.core import signing
 from django.utils import timezone
 
-from . import ai_entry, ai_questions
+from . import ai_analysis, ai_entry, ai_questions
 
 MAX_MESSAGE = 4000  # Per HTTP request. Long lists are divided before sending.
 CONTEXT_ROWS = 12  # Only relevant drafts need to travel with a follow-up.
@@ -54,11 +55,39 @@ def _previous(context, options):
     return previous
 
 
+HISTORY_SALT = "myfinance.reports.v1"
+
+
+def _history(token):
+    # Store only compact report summaries in this tab. Never trust a browser's
+    # amounts or feed a previous answer back to the calculator as an operand.
+    if token == "":
+        return []
+    if not isinstance(token, str) or len(token) > 64000:
+        raise ValueError
+    try:
+        return signing.loads(token, salt=HISTORY_SALT)
+    except signing.BadSignature:
+        raise ValueError from None
+
+
+def _remember(turns, question, report):
+    turn = {"question": question[:1200], "answer": report["text"][:1400],
+            "rows": [{"label": r["label"][:100], "value": r["value"][:100]} for r in report["rows"][:8]],
+            "filters": report["context"]}
+    history = [*turns[-5:], turn]
+    while len(token := signing.dumps(history, salt=HISTORY_SALT, compress=True)) > 64000:
+        history.pop(0)
+    return token
+
+
 def _context(context, options):
-    if not isinstance(context, dict) or context.keys() - {"drafts", "filters", "last", "total", "unresolved"}:
+    if not isinstance(context, dict) or context.keys() - {"drafts", "filters", "last", "total", "unresolved", "history"}:
         raise ValueError
     filters = context.get("filters", {})
     if filters != {}:
+        if isinstance(filters, dict):
+            filters = {"exclude_months": None, **filters}  # Pre-upgrade tab
         ai_questions.validate(filters)
     previous = _previous(context, options)
     total = context.get("total", len(previous))
@@ -71,11 +100,12 @@ def _context(context, options):
         if pending.keys() != {"message", "question"} or any(
                 not isinstance(v, str) or len(v) > MAX_MESSAGE for v in pending.values()):
             raise ValueError
-    return previous, {"previous_filters": filters, "last_action": last, "open_count": total, "unresolved": pending}
+    return previous, {"history": _history(context.get("history", "")), "previous_filters": filters,
+                      "last_action": last, "open_count": total, "unresolved": pending}
 
 
-def respond(message, context, ask, lookup=None, *, expected=0, multipart=False):
-    """Interpret, validate and dispatch a single read-only report, draft change or clarification."""
+def respond(message, context, ask, lookup=None, *, expected=0, multipart=False, deadline=None):
+    """Interpret the request before giving the analyst access to read-only functions."""
     if (not isinstance(message, str) or not message.strip() or len(message) > MAX_MESSAGE or "\0" in message
             or type(expected) is not int or not 0 <= expected <= ai_entry.MAX_ROWS_PER_RESPONSE
             or (multipart and not expected)):
@@ -91,7 +121,8 @@ def respond(message, context, ask, lookup=None, *, expected=0, multipart=False):
     }
     prices = re.findall(r"(?<![\w./-])\$?\d+(?:,\d{3})*(?:\.\d+)?(?![\w./-])", message)
     complex_query = re.search(
-        r"compar|\bvs\b|versus|why|breakdown|trend|chang|increas|decreas|budget|drivers|drove|more than|less than",
+        r"compar|\bvs\b|versus|why|breakdown|trend|chang|increas|decreas|budget|drivers|drove|more than|"
+        r"less than|what if|exclud|percent|average|investigat",
         message, re.I,
     )
     effort = "high" if multipart or expected > 1 or len(prices) > 1 or complex_query else "medium"
@@ -102,8 +133,21 @@ def respond(message, context, ask, lookup=None, *, expected=0, multipart=False):
     if multipart and result.get("action") != "add":
         raise ValueError  # Never answer a question using only part of a message.
     if result.keys() == {"plan"}:
-        report = ai_questions.execute(result["plan"], prior["previous_filters"], data["today"])
-        return {"action": "report", **report}
+        plan = result["plan"]
+        ai_questions.validate(plan)
+        if plan["report"] == "investigate":
+            report = ai_analysis.analyze(data, suggested=plan, deadline=deadline)
+        else:
+            report = ai_questions.execute(plan, prior["previous_filters"], data["today"])
+            if (plan["report"] == "budget" and report.get("facts", {}).get("comparable_months")
+                    and len(report["facts"]["months"]) > 1):
+                report = ai_analysis.analyze(data, initial=report, deadline=deadline)
+        if "clarification" in report:
+            return {"action": "clarify", "text": report["clarification"]}
+        report.pop("facts", None)
+        report.pop("coverage", None)
+        report.pop("caveats", None)
+        return {"action": "report", **report, "history": _remember(prior["history"], message, report)}
     if result.keys() == {"clarification"}:
         text = result["clarification"]
         if not isinstance(text, str) or not text.strip().endswith("?") or len(text) > 400:

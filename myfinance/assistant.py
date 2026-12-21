@@ -34,16 +34,22 @@ def _admit():
         return 0
 
 
+AI_SECONDS = 88
+
+
 def _reply(message, prior, expected, multipart):
-    # Leave room for local validation and rendering inside the web request.
-    deadline = time.monotonic() + 26
+    # One shared allowance for routing, analysis and optional merchant research.
+    deadline = time.monotonic() + AI_SECONDS
     first_call = True
 
     def ask(*args, **kwargs):
         nonlocal first_call
         if first_call:
             first_call = False
-            return client.ask(*args, **kwargs)
+            result = client.ask(*args, timeout=max(0.1, deadline - time.monotonic()), **kwargs)
+            if time.monotonic() >= deadline:
+                raise client.AIError("The request took too long. Try a narrower question.")
+            return result
         remaining = deadline - time.monotonic()
         if remaining >= 2:
             try:
@@ -58,7 +64,7 @@ def _reply(message, prior, expected, multipart):
             return client.lookup(merchant, city, timeout=min(remaining, 12))
         return None
 
-    result = ai_chat.respond(message, prior, ask, lookup, expected=expected, multipart=multipart)
+    result = ai_chat.respond(message, prior, ask, lookup, expected=expected, multipart=multipart, deadline=deadline)
     if "drafts" not in result:
         return result
     seen = set()
@@ -114,6 +120,6 @@ def assistant(request):
     except client.AIError as exc:
         return JsonResponse({"error": str(exc)}, status=503)
     except (ValueError, RecursionError):
-        return JsonResponse({"error": "I couldn’t verify all the details. Check your message and put each purchase on its own line."},
+        return JsonResponse({"error": "I couldn’t verify the request. Check the dates and filters, or clarify your message."},
                             status=422)
     return JsonResponse(result)
