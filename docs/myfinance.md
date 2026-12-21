@@ -50,6 +50,14 @@ amount, source, type and classification of each suggestion.
   a 15% cut in travel spending have saved?” Check the dates and filters.
   Totals cover all matching saved transactions. The breakdown or transaction
   preview shows up to 50 matches, usually eight.
+- To keep a rule across questions, try “For the rest of this chat, leave out
+  home improvements of $5,000 or more.” A report shows what was excluded.
+  Try “Include everything for this answer only” or “Clear my exclusions.”
+  You can exclude whole months, categories, subcategories, merchants or
+  accounts. An optional minimum amount applies to individual entries,
+  including refunds. Exclusions affect spending, while monthly allocations
+  and the dates used to check account coverage stay the same. Drafts and
+  saved transactions are unchanged.
 - Budget questions use the plan saved for each month. Each historical total
   applies to the entire month. When a month has category allocations, the
   overall budget is their sum. Spending is expenses less refunds and excludes
@@ -60,9 +68,9 @@ amount, source, type and classification of each suggestion.
   recorded spending date stay out of completed-month totals. Single-month
   results can show a provisional difference. Check the latest activity for
   each account. Transaction dates alone cannot verify complete statements.
-- **New chat** clears the conversation. Reloading or closing the page loses
-  unsaved drafts and conversation history. No financial information is queued
-  for offline use.
+- **New chat**, reloading or closing the page clears the conversation,
+  exclusions and unsaved drafts. No financial information is queued for
+  offline use.
 
 ### Data and configuration
 
@@ -70,7 +78,8 @@ The Antibes Python client uses the OpenAI Responses API with GPT-6.3 Astra,
 structured outputs and `store=False`. One interpretation call per message
 or list segment routes it to drafting, a report, an investigation or a
 clarification. Basic reports are answered directly by Django. For multi-month
-budgets and investigations Astra can request up to eight read-only tool calls.
+budgets and investigations Astra can request up to 18 read-only tool calls
+per investigation. Each call in a parallel group counts separately.
 These cover ledger searches and comparisons, monthly budgets, account coverage
 and calculations. Django supplies the amounts, counts and percentages used in
 investigation answers. Check which evidence and assumptions the model selected.
@@ -78,11 +87,14 @@ Tool results never grant permission to modify the ledger. Ordinary messages
 use medium reasoning. Lists and complex questions use high.
 The browser submits groups of up to six entries and 4,000 characters in
 sequence. The private login shares one ledger, API key and allowance of
-12 chat requests per minute. When throttled the browser waits before retrying.
+18 chat requests per rolling minute. When throttled the browser waits before retrying.
 
-The browser keeps up to six signed summaries of recent reports, including
-the question, answer, filters and up to eight result rows per report. The
-model can use them to understand follow-ups. New calculations read the ledger
+The active tab keeps up to 18 recent report summaries, including the question,
+answer, filters and up to eight result rows per report. Django signs the
+summaries and the current chat exclusions together. If the signed data would
+exceed 64,000 characters, the oldest reports drop out first. Chat exclusions
+survive this trimming. There is no chat database or browser storage.
+The model can use the summaries to understand follow-ups. New calculations read the ledger
 again. An investigation may send aggregate results and selected transaction
 details (merchant, amount, date, category and source) to Astra. The tools do
 not return descriptions or comments. They have no web search access.
