@@ -1,0 +1,1 @@
+"""Shared Antibes AI integrations."""
