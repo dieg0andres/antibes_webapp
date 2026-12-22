@@ -82,18 +82,31 @@ amount, source, type and classification of each suggestion.
 ### Apple Card statements (local prototype)
 
 With MyFinance AI enabled, select **+ PDF** in the same composer on a phone
-or computer. Choose one unlocked digital Apple Card statement and press
-**Send**. A note is optional. The ledger needs an active **Apple Card**
-source and active classifications. The reader expects USD, at most 8 MiB,
-40 pages and 1,000 activity entries. There is no CSV step.
+or computer. Choose one unlocked Apple Card statement and press **Send to
+Astra**. A note is optional. The ledger needs an active **Apple Card**
+source and active classifications. The upload limit is 8 MiB. MyFinance
+accepts USD reports with up to 40 pages and 1,000 activity entries.
+
+Each attempt uploads the **full PDF**, including any personal information,
+once to OpenAI. Two billable Astra calls read that file separately. The
+verifier sees the original without the first answer. Neither receives
+the ledger, chat, optional note or tools. The client requests deletion
+of the file afterward, with a one-hour expiry requested at upload in case
+cleanup fails. Provider retention policies still apply.
+
+There is no local PDF parser. Each read identifies pages, rows, dates,
+cardholders, signed amounts and printed controls by meaning. MyFinance
+compares both reports, preserves identical occurrences and recalculates
+the totals in cents. A layout change can still confuse both reads in the
+same way. Check the original when something looks wrong.
 
 - **Reconciled** means that page numbering, recognized controls, cardholder
   charges, payments, zero interest and the balance calculation agree. Check the
   totals under **Statement totals and file**. Daily Cash is a separate check.
   **Rows checked only** allows one manually verified entry per save when controls
-  are absent. A discrepancy blocks all saves. Re-export a complete statement
-  and check it before retrying. A different bank, scans, uncertain currency and
-  unrecognized layouts may need a different reader. Nonzero interest currently
+  or page numbers are absent. Unreadable pages, conflicting reads or totals
+  block all saves. Discard the disputed review and attach a complete, legible
+  statement to start over. Nonzero interest currently
   pauses approval. Photos, bank checking statements and split charges are future work.
 - Check **Needs review** first. Open any row to see its original text, amount, date,
   page and cardholder. A date before the cycle stays in its original budget month.
@@ -112,8 +125,8 @@ source and active classifications. The reader expects USD, at most 8 MiB,
   or a correction such as “Both book purchases were gifts.” The upload note stays
   local until included in an explicit request. The shared client sends merchant
   labels, amounts, transaction types, active categories and relevant aggregate history.
-  A correction also uses dates, current selections and the note. Extraction has
-  no tools or model calls. The original PDF and cardholder fields stay local.
+  A correction also uses dates, current selections and the note. The PDF is
+  never uploaded again for a correction.
   **Apply to drafts** changes the review only.
 - Filter to **Ready**, select a subset or all visible entries, check **Net spending**
   and press **Save**. Selection is cleared when filters change. Each selection uses
@@ -123,33 +136,42 @@ source and active classifications. The reader expects USD, at most 8 MiB,
 - Resume under **MyFinance AI** or submit the identical PDF again. Re-uploading
   an existing import keeps the original decisions and note. Discarding after a
   partial save closes the import, preserves the saved rows and marks outstanding
-  drafts excluded. Discarding before any save allows a fresh upload.
+  drafts excluded. Discarding before any save allows a fresh upload. Earlier
+  local reads stay available for reference. Only an explicit new submission
+  sends those statements to Astra.
 
 #### Local testing and retention
 
 Use an isolated worktree, an environment with the pinned requirements, its blank
 database, the local AI flag and fictional records. Migration
 `0004_statement_imports` adds separate batch, occurrence and approval receipt
-tables. Run `python manage.py test myfinance.test_statement_reader
+tables. Migration `0005_astra_statement_jobs` allows unknown statement dates
+while a job is running and separates earlier local reads from Astra reviews.
+Run `python manage.py test myfinance.test_ai_client myfinance.test_statement_astra
 myfinance.test_statement_suggestions myfinance.test_statement_import` and
 `python tools/check_js_tests.py --run`. The synthetic PDF builder is
 `myfinance.statement_fixtures.apple_pdf`. Its default sample closes at $169.50
 with two identical $24 purchases, a prior-month $4.50 purchase, a $70 charge,
-a $3 refund and a $50 payment. Try `shifted=True`, `missing=True` and
-`controls=False` independently. No live AI call is needed. For new layouts,
-add an independently checked synthetic row list and test indented, reordered,
-missing and repeated rows before widening recognition. Keep bank-specific
-parsing and balance checks separate from the shared review and ledger.
+a $3 refund and a $50 payment. Offline tests simulate both Astra responses,
+including disagreements that leave the closing balance unchanged. They
+check the workflow and verification logic without measuring live model accuracy.
 
-A bounded child process reads the entire file before publishing a resumable
-review. Interrupted reads can be retried from the same PDF. There is no separate
-queue or background extraction worker. Private originals use random names under
+Run `python manage.py process_finance_imports` in a separate process with the
+same worktree database and key configuration. The SQLite batch is the queue.
+The worker claims one PDF at a time and releases the database lock before
+calling Astra. You can close the tab while it runs. A stopped attempt becomes
+retryable after 15 minutes without progress when the worker is running again.
+**Retry with Astra** sends a fresh upload and can incur new charges. Only
+an explicit retry restarts a failed attempt. Discarding a running import
+prevents late results from reopening it. An in-flight call may still be billed.
+
+Private originals use random names under
 `data_store/finance_imports/`, outside public media. Completion and discard remove
 the file and note. An unfinished file expires seven days after upload or last
 review change. Structured entries remain reviewable after file expiry.
-Run `python manage.py cleanup_finance_imports` hourly while serving imports.
-Uploads also sweep expired files. Before any deployment, review the private
-writable directory, schedule cleanup independently of the browser, check proxy
+The worker sweeps expired files hourly. Uploads also trigger cleanup, which
+can be run directly with `python manage.py cleanup_finance_imports`.
+Before any deployment, review the private writable directory, supervise the worker, check proxy
 upload and timeout limits, and follow the separate migration approval and
 backup procedure. No production scheduler is installed by this change.
 
@@ -198,7 +220,7 @@ environment. Use an owner-only regular file at `secret_store/openai.key`
 (mode 600 or 400) with the single Antibes service-account key. For local
 worktrees, `OPENAI_KEY_FILE` can point to the existing absolute path on the
 Mac. Never place the key itself in source, the browser, logs or a command.
-No new database tables or dedicated worker are required. Configure the
+Ordinary text chat runs without the statement worker. Configure the
 Pi separately for an approved deployment. A missing key or an API outage
 leaves manual entry and the existing reports available.
 

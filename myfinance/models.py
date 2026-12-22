@@ -236,8 +236,9 @@ class ImportBatch(models.Model):
     source = models.ForeignKey(Source, on_delete=models.PROTECT)
     fingerprint = models.CharField(max_length=64)
     reader = models.CharField(max_length=48)
-    start = models.DateField()
-    end = models.DateField()
+    # A queued statement has no known cycle until the two reads finish.
+    start = models.DateField(null=True)
+    end = models.DateField(null=True)
     verification = models.CharField(max_length=16)
     summary = models.JSONField()
     note = models.CharField(max_length=1000, blank=True)
@@ -248,8 +249,8 @@ class ImportBatch(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["source", "fingerprint"], condition=~Q(state="discarded"),
-                                    name="unique_live_statement"),
+            models.UniqueConstraint(fields=["source", "reader", "fingerprint"],
+                                    condition=~Q(state="discarded"), name="unique_live_statement"),
         ]
 
 

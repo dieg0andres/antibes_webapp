@@ -96,3 +96,34 @@ def apple_pages(*, shifted=False, missing=False, controls=True):
 
 def apple_pdf(**options):
     return make_pdf(apple_pages(**options))
+
+
+def astra_report():
+    """Fictional transcription for mocked reads. No PDF library or bank data required."""
+    def row(day, description, cents, rewards, kind="expense", holder="Alex Test"):
+        return dict(date="2026-" + day, posting_date="", description=description, cents=cents,
+                    rewards=rewards, kind=kind, holder=holder)
+
+    return {
+        "bank": "apple_card", "currency": "USD", "complete": True,
+        "start": "2026-04-01", "end": "2026-04-30", "page_count": 4,
+        "opening": 10000, "closing": 16950, "payments": -5000, "charges": 11950,
+        "interest": 0, "rewards": 174,
+        "holders": [
+            dict(name="Alex Test", charges=5250, rewards=105),
+            dict(name="Blair Sample", charges=6700, rewards=69),
+        ],
+        "pages": [
+            dict(number=1, readable=True, rows=[]),
+            dict(number=2, readable=True, rows=[
+                row("04-12", "ACH Deposit", -5000, None, "payment"),
+                row("03-31", "Blue Cafe", 450, 9),
+                row("04-08", "Book Shop", 2400, 48),
+            ]),
+            dict(number=3, readable=True, rows=[row("04-08", "Book Shop", 2400, 48)]),
+            dict(number=4, readable=True, rows=[
+                row("04-21", "New Market New Town USA", 7000, 72, holder="Blair Sample"),
+                row("04-22", "New Market refund", -300, -3, "refund", "Blair Sample"),
+            ]),
+        ],
+    }

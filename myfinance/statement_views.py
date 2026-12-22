@@ -1,4 +1,4 @@
-"""Private PDF intake and explicit review actions. Uploaded files are never AI inputs."""
+"""Private PDF intake and explicit review actions. Only explicit Astra submissions enter the queue."""
 
 import hashlib
 import json
@@ -18,9 +18,10 @@ from main.private_access import private_view
 
 from .assistant import _admit
 from .models import ImportBatch, Source
+from .statement_astra import MAX_BYTES, READER
 from .statement_files import expire_files
-from .statement_process import MAX_BYTES, UnreadablePDF, extract
-from .statement_review import SOURCES, STALE, Review, ReviewError, create_import, update
+from .statement_jobs import enqueue
+from .statement_review import SOURCES, STALE, Review, ReviewError, update
 
 
 def _enabled():
@@ -38,6 +39,9 @@ def _error(message, status=422):
 @sensitive_variables()
 def upload(request):
     _enabled()
+    # A cached composer from the local-only prototype did not disclose a PDF upload to OpenAI.
+    if request.POST.get("reader") != "astra":
+        return _error("Reload MyFinance AI to review how the PDF is shared with Astra.", 409)
     files = request.FILES.getlist("file")
     if len(files) != 1 or len(request.FILES) != 1:
         return _error("Choose one Apple Card statement PDF.")
@@ -54,24 +58,24 @@ def upload(request):
     if not source:
         return _error("Add or activate the Apple Card source first.")
     data = file.read(MAX_BYTES + 1)
+    if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-1024:] or b"startxref" not in data[-1024:]:
+        return _error("Choose a complete PDF statement.")
     fingerprint = hashlib.sha256(data).hexdigest()
-    prior = ImportBatch.objects.filter(source=source, fingerprint=fingerprint).exclude(state="discarded")
+    prior = ImportBatch.objects.filter(source=source, reader=READER, fingerprint=fingerprint).exclude(state="discarded")
     try:
         expire_files()
         batch = prior.first()
         if batch is None:
-            doc = extract(data)
-            if doc["bank"] != "apple_card" or doc["currency"] != "USD" or not doc["rows"]:
-                return _error("Choose a supported Apple Card statement in USD.")
+            if wait := _admit():
+                return JsonResponse({"error": "Wait a moment before uploading another statement."},
+                                    status=429, headers={"Retry-After": str(wait)})
             try:
-                batch = create_import(source, fingerprint, doc, note, data)
+                batch = enqueue(source, fingerprint, note, data)
             except IntegrityError:
                 # A concurrent tab can finish reading this same file first.
                 batch = prior.first()
                 if batch is None:
                     raise
-    except UnreadablePDF as exc:
-        return _error(str(exc))
     except (OSError, OperationalError, IntegrityError):
         return _error("Could not open this import. Please retry.", 503)
     return JsonResponse({"url": reverse("myfinance_import_review", args=[batch.pk])})
@@ -107,7 +111,8 @@ def data(request, batch_id):
                 return _error("Invalid review action.", 400)
             if payload.get("action") == "suggest":
                 review = _snapshot(batch_id)
-                if review.batch.state != "open" or review.batch.revision != payload.get("revision"):
+                if (review.batch.reader != READER or review.batch.state != "open"
+                        or review.batch.revision != payload.get("revision")):
                     raise ReviewError(STALE)
                 if wait := _admit():
                     return JsonResponse({"error": "Please wait before asking Astra again."},

@@ -13,8 +13,8 @@ const expiry = date => date ? "Original PDF expires " +
 export function jobStatus({state, expires_at}) {
   const running = {
     queued:"Waiting for Astra",
-    reading:"Astra is reading the statement twice",
-    verifying:"MyFinance is checking the results",
+    reading:"Astra is reading the statement",
+    verifying:"A second Astra read is verifying the statement",
   };
   if (Object.hasOwn(running, state)) {
     return {title:running[state], poll:true, retry:false, discard:true,
@@ -24,7 +24,7 @@ export function jobStatus({state, expires_at}) {
     const retry = Boolean(expires_at);
     return {title:"Import failed", poll:false, retry, discard:true, hint:retry ?
       "Retrying sends the full PDF to OpenAI again for two independent Astra reads. New API charges may apply." :
-      "The original PDF is unavailable. Attach it again in MyFinance AI to start over."};
+      "The original PDF is unavailable. Discard this import and attach the file again in MyFinance AI."};
   }
   if (state === "discarded") {
     return {title:"Import discarded", poll:false, retry:false, discard:false,
@@ -307,7 +307,8 @@ function init() {
     $("pages").textContent = data.pages + (data.pages === 1 ? " page" : " pages") + " · " + data.currency;
     $("issues").replaceChildren(...data.issues.map(issue => el("p", "", issue)));
     if (canReview(data) && data.verification === "rows_only") $("issues").append(el("p", "", "Verify and save each entry individually."));
-    if (data.verification === "discrepancy") $("issues").append(el("p", "", "Saving is paused. Check the source PDF."));
+    if (data.verification === "discrepancy") $("issues").append(el("p", "",
+      "Saving is paused. Check the source PDF. To start over, discard this import and attach the PDF again."));
     $("controls").replaceChildren();
     for (const [name, cents] of [["Opening balance", data.opening], ...Object.entries(data.totals),
       ["Closing balance", data.closing]]) {

@@ -96,7 +96,8 @@ def assistant(request):
     if not settings.MYFINANCE_AI_ENABLED:
         raise Http404
     if request.method != "POST":
-        imports = ImportBatch.objects.filter(state="open").select_related("source").order_by("-updated_at")
+        imports = (ImportBatch.objects.exclude(state__in=("complete", "discarded"))
+                   .select_related("source").order_by("-updated_at"))
         return render(request, "myfinance/assistant.html", {"open_imports": imports})
 
     message = request.POST.get("message", "").strip()

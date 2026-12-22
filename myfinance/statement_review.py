@@ -14,7 +14,8 @@ from django.utils import timezone
 
 from .forms import TransactionForm
 from .models import ImportBatch, ImportReceipt, ImportRow, Subcategory, Transaction
-from .statement_files import RETENTION, remove_after_commit, store
+from .statement_astra import READER
+from .statement_files import RETENTION, remove_after_commit
 from .statement_suggestions import local_suggestions, merchant_key, propose
 
 
@@ -38,16 +39,10 @@ class ReviewError(Exception):
     pass
 
 
-def create_import(source, fingerprint, document, note, data):
-    """The parser and merchant history run before taking the SQLite write lock."""
+def prepare_rows(batch, document):
+    """Build draft suggestions only after the two PDF calls have returned."""
     entries = [dict(item, id=i) for i, item in enumerate(document["rows"], 1)]
     drafts = {item["id"]: item for item in local_suggestions(entries)}
-    summary = {key: document[key] for key in ("pages", "currency", "opening", "closing", "totals", "issues")}
-    batch = ImportBatch(
-        source=source, fingerprint=fingerprint, start=document["start"], end=document["end"],
-        verification=document["verification"], reader=document["bank"] + "/1",
-        summary=summary, note=note, expires_at=timezone.now() + RETENTION,
-    )
     rows = []
     for entry in entries:
         draft = drafts.get(entry["id"], {})
@@ -57,16 +52,7 @@ def create_import(source, fingerprint, document, note, data):
             merchant=draft.get("merchant", "Card payment"), proposed_subcategory=draft.get("subcategory"),
             reason="Payment included in the balance only." if payment else draft["reason"],
         ))
-    if all(row.decision for row in rows):
-        batch.state = "complete"
-        batch.note = ""
-        batch.expires_at = None
-    with transaction.atomic():
-        batch.save(force_insert=True)
-        ImportRow.objects.bulk_create(rows)
-        if batch.expires_at:
-            store(batch.pk, data)
-    return batch
+    return rows
 
 
 def _dates(entry):
@@ -107,6 +93,8 @@ class Review:
 
     def __init__(self, batch):
         self.batch = batch
+        if batch.state not in ("open", "complete"):
+            return
         self.subs = {s.pk: s for s in Subcategory.objects.select_related("category").filter(
             active=True, category__active=True,
         )}
@@ -151,8 +139,12 @@ class Review:
 
     def payload(self):
         b = self.batch
+        if b.state not in ("open", "complete"):
+            return {"revision": b.revision, "state": b.state, "source": b.source.name,
+                    "error": b.summary.get("error", ""), "expires_at": b.expires_at}
         return {
-            **b.summary, "revision": b.revision, "state": b.state, "start": b.start, "end": b.end,
+            **b.summary, "astra": b.reader == READER, "revision": b.revision, "state": b.state,
+            "start": b.start, "end": b.end,
             "expires_at": b.expires_at, "source": b.source.name, "verification": b.verification,
             "note": b.note, "categories": [{"id": pk, "name": str(s)} for pk, s in self.subs.items()],
             "rows": [self.details(row) for row in self.rows.values()],
@@ -266,9 +258,18 @@ def update(batch_id, data):
     revision, action = data.get("revision"), data.get("action")
     if type(revision) is not int or not 1 <= revision < 2**31:
         raise ReviewError(STALE)
-    claimed = ImportBatch.objects.filter(pk=batch_id, state="open", revision=revision).update(
-        revision=F("revision") + 1,
-    )
+    current = ImportBatch.objects.filter(pk=batch_id, revision=revision)
+    if action == "retry":
+        if not current.filter(reader=READER, state="failed", expires_at__gt=timezone.now()).update(
+            state="queued", summary={}, updated_at=timezone.now(), revision=F("revision") + 1,
+        ):
+            raise ReviewError(STALE)
+        return
+    if action == "discard":
+        current = current.exclude(state__in=("complete", "discarded"))
+    else:
+        current = current.filter(state="open", reader=READER)
+    claimed = current.update(revision=F("revision") + 1)
     if action == "save":
         numbers = selection(data)
         try:
@@ -292,7 +293,7 @@ def update(batch_id, data):
             batch.state = "complete"
         else:
             batch.rows.all().delete()
-            batch.summary = {**batch.summary, "totals": {}, "issues": []}
+            batch.summary = {}
             batch.state = "discarded"
     else:
         source = SOURCES.get(batch.reader.partition("/")[0])
@@ -307,7 +308,7 @@ def update(batch_id, data):
             review.change(data)
         else:
             raise ReviewError("Unknown review action.")
-        if not batch.rows.filter(decision="").exists():
+        if batch.verification != "discrepancy" and not batch.rows.filter(decision="").exists():
             batch.state = "complete"
     batch.revision += 1
     now = timezone.now()
