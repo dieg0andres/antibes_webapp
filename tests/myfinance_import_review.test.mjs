@@ -19,18 +19,18 @@ const rows = [
 const batch = {state:"open", astra:true, verification:"reconciled", revision:4, rows};
 const selected = new Set(rows.map(row => row.id));
 
-test("only a composer with the Astra disclosure can send the PDF and optional note", () => {
+test("the upload form requires disclosure that the full PDF goes to OpenAI twice", () => {
   const file = new File(["%PDF-test"], "example.pdf", {type:"application/pdf"});
-  for (const stale of [undefined, false, "legacy"]) assert.throws(() => statementUpload(file, "", stale), /Reload/);
+  for (const stale of [undefined, false, "legacy", "astra"]) assert.throws(() => statementUpload(file, "", stale), /Reload/);
   for (const message of ["", "Two coffees"]) {
-    const body = statementUpload(file, message, "astra");
+    const body = statementUpload(file, message, "astra-inline");
     assert.deepEqual([...body.keys()].sort(), ["file", "message", "reader"]);
-    assert.equal(body.get("reader"), "astra");
+    assert.equal(body.get("reader"), "astra-inline");
     assert.equal(body.get("file").name, "example.pdf");
     assert.equal(body.get("message"), message);
   }
-  assert.throws(() => statementUpload(file, "x".repeat(1001), "astra"), /Shorten/);
-  assert.throws(() => statementUpload({size:8 * 1024 * 1024 + 1}, "", "astra"), /8 MB/);
+  assert.throws(() => statementUpload(file, "x".repeat(1001), "astra-inline"), /Shorten/);
+  assert.throws(() => statementUpload({size:8 * 1024 * 1024 + 1}, "", "astra-inline"), /8 MB/);
 });
 
 test("poll only queued or running jobs and offer no automatic paid retry", () => {
@@ -49,7 +49,7 @@ test("only failed jobs with an original can start a new paid attempt", () => {
   const failed = {state:"failed", expires_at:"2027-01-11T10:00:00Z"};
   const retryable = jobStatus(failed);
   assert.equal(retryable.retry, true);
-  assert.match(retryable.hint, /OpenAI.*API charges/);
+  assert.match(retryable.hint, /full PDF to OpenAI twice, once per independent Astra read.*API charges/);
   for (const expires_at of [failed.expires_at, null]) {
     const job = jobStatus({...failed, expires_at});
     assert.equal(job.poll, false);

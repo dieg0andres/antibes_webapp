@@ -23,7 +23,7 @@ export function jobStatus({state, expires_at}) {
   if (state === "failed") {
     const retry = Boolean(expires_at);
     return {title:"Import failed", poll:false, retry, discard:true, hint:retry ?
-      "Retrying sends the full PDF to OpenAI again for two independent Astra reads. New API charges may apply." :
+      "Retrying sends the full PDF to OpenAI twice, once per independent Astra read. New API charges may apply." :
       "The original PDF is unavailable. Discard this import and attach the file again in MyFinance AI."};
   }
   if (state === "discarded") {
@@ -348,8 +348,9 @@ function init() {
   $("close-entry").onclick = () => dialog.close();
   dialog.oncancel = event => { if (busy) event.preventDefault(); };
   $("retry-read").onclick = () => {
-    if (jobStatus(batch)?.retry && confirm("Send the full PDF to OpenAI again for two Astra reads? New API charges may apply.")) {
-      change("retry", {}, "");
+    const job = jobStatus(batch);
+    if (job?.retry && confirm(job.hint + "\n\nRetry with Astra?")) {
+      change("retry", {reader:"astra-inline"}, "");
     }
   };
   $("discard-job").onclick = $("discard").onclick = () => {

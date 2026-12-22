@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}MyFinance AI{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=8">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=9"></script>{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=10"></script>{% endblock %}
 {% block content %}
 <section class="assistant" aria-labelledby="ai-title">
   <header class="heading">
@@ -38,7 +38,7 @@
       <div id="attachment" hidden>
         <button type="button" id="remove-file" class="icon-btn" aria-label="Remove attachment"><svg class="icon"><use href="#close"/></svg></button>
         <strong></strong>
-        <small id="pdf-disclosure" data-reader="astra">MyFinance sends the full PDF to OpenAI once for two independent Astra reads.
+        <small id="pdf-disclosure" data-reader="astra-inline">MyFinance sends the full PDF to OpenAI twice, once per independent Astra read.
           API charges may apply. Your optional note stays local unless you use it in a correction.</small>
       </div>
       <textarea aria-label="Message MyFinance AI" name="message" rows="2" required
