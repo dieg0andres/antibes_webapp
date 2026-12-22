@@ -1,6 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { batchDefaults, matches, transactionState } from "../myfinance/static/myfinance/transactions.js";
+import { selectionState } from "../myfinance/static/myfinance/transaction_selection.js";
+
+test("page selection distinguishes none, some and all without rounding transaction IDs", () => {
+  const boxes = [{value:"9007199254740993", checked:false}, {value:"12", checked:false}];
+  const none = {ids:[], all:false, partial:false};
+  assert.deepEqual(selectionState([]), none);
+  assert.deepEqual(selectionState(boxes), none);
+  boxes[0].checked = true;
+  assert.deepEqual(selectionState(boxes), {ids:["9007199254740993"], all:false, partial:true});
+  boxes[1].checked = true;
+  assert.deepEqual(selectionState(boxes), {ids:["9007199254740993", "12"], all:true, partial:false});
+  assert.deepEqual(selectionState([{value:"8", checked:false}]), none);
+});
 
 test("merchant suggestions prioritize prefixes, retaining recency within groups", () => {
   const earlier = {name: "River Market", category: 5, subcategory: 11, source: 8};

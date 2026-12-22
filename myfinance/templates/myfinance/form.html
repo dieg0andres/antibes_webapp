@@ -41,6 +41,9 @@
     </div>
   {% endif %}
   <div class="buttons">
+    {% if selection %}
+      <button type="button" class="btn danger" data-delete="{{ form.instance.pk }}" data-selection="{{ selection }}" hidden>Delete</button>
+    {% endif %}
     <a class="cancel" href="{% url 'myfinance_transactions' %}" data-cancel>Cancel</a>
     {% if not stale %}
       <button class="btn primary">{% if editing %}Save changes{% else %}Save{% endif %}</button>

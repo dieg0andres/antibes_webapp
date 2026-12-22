@@ -2,22 +2,27 @@ from collections import Counter
 from typing import NamedTuple
 
 from django.contrib import messages
+from django.core import signing
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import OperationalError, transaction
 from django.db.models import BigIntegerField, Case, F, Func, Value, When
 from django.db.models.functions import Coalesce, NullIf
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST
 
 from main.private_access import private_view
 
 from .forms import Filters, TransactionForm
 from .models import Transaction
 
+
+PAGE_SIZE = 25
+SELECTION_SALT = "myfinance.selection"
+DELETE_SALT = "myfinance.delete"
 
 SYMBOLS = {
     "food and drinks": "food", "food": "food", "transportation": "car", "travel": "plane",
@@ -116,6 +121,12 @@ def order_transactions(rows, option):
     return rows.order_by(order, "-date", "-pk")
 
 
+def selection_token(items):
+    # Bind selection to one rendered page (or one editor) and its exact versions.
+    versions = {str(item.pk): item.updated_at.isoformat() for item in items}
+    return signing.dumps(versions, salt=SELECTION_SALT, compress=True)
+
+
 @require_http_methods(["GET", "HEAD", "POST"])
 @private_view
 def transactions(request):
@@ -126,7 +137,7 @@ def transactions(request):
         sort = "recent"
     order = SORT_OPTIONS[sort]
     rows = order_transactions(filters.results(), order)
-    page = Paginator(rows, 25).get_page(request.POST.get("page", 1))
+    page = Paginator(rows, PAGE_SIZE).get_page(request.POST.get("page", 1))
     for item in page:
         item.amount = dollars(item.amount_cents)
         item.symbol = SYMBOLS.get(item.category.name.casefold(), "card") if item.category else "card"
@@ -135,7 +146,57 @@ def transactions(request):
     return render(request, f"myfinance/{template}.html", {
         "headers": transaction_headers(sort), "sort_options": SORT_OPTIONS, "sort_column": order.column,
         "filters": filters, "sort": sort, "page": page, "net": dollars(rows.spending_cents()),
+        "selection": selection_token(page) if page else "",
         "count": f"{page.paginator.count:,}", "filtered": any(field.value() for field in filters), "fragment": fragment,
+    })
+
+
+def deletion_versions(data):
+    # Only the review can issue a confirmation. Never combine it with new IDs.
+    if "confirm" in data:
+        if len(data.getlist("confirm")) != 1 or "selection" in data or "id" in data:
+            raise ValueError
+        return signing.loads(data["confirm"], salt=DELETE_SALT)
+
+    ids = data.getlist("id")
+    if len(data.getlist("selection")) != 1 or not 1 <= len(ids) <= PAGE_SIZE or len(set(ids)) != len(ids):
+        raise ValueError
+    page = signing.loads(data["selection"], salt=SELECTION_SALT)
+    if not set(ids).issubset(page):
+        raise ValueError
+    return {key: page[key] for key in ids}
+
+
+@require_POST
+@private_view
+def delete_transactions(request):
+    try:
+        versions = deletion_versions(request.POST)
+    except (signing.BadSignature, ValueError):
+        return HttpResponse("Select transactions again from the current page.", status=400)
+
+    conflict = "A selected transaction changed or was removed. Nothing was deleted. Reload and review your selection."
+    try:
+        # Read and delete in the same SQLite transaction. A simultaneous write
+        # can invalidate this snapshot, in which case the entire batch rolls back.
+        with transaction.atomic():
+            rows = Transaction.objects.filter(pk__in=versions.keys()).select_related("source")
+            saved = {str(item.pk): item for item in rows}
+            if {key: item.updated_at.isoformat() for key, item in saved.items()} != versions:
+                return HttpResponse(conflict, status=409)
+            if "confirm" in request.POST:
+                rows.delete()
+                return HttpResponse(status=204)
+    except OperationalError as error:
+        if "locked" not in str(error).lower():
+            raise
+        return HttpResponse("The ledger is busy. Nothing was deleted. Please try again.", status=409)
+
+    items = [saved[key] for key in versions]
+    for item in items:
+        item.amount = dollars(item.amount_cents)
+    return render(request, "myfinance/delete_review.html", {
+        "items": items, "confirm": signing.dumps(versions, salt=DELETE_SALT, compress=True),
     })
 
 
@@ -199,4 +260,5 @@ def editor(request, pk=None):
     return render(request, f"myfinance/{template}.html", {
         "form": form, "editing": bool(pk), "version": "" if stale else version, "duplicate": duplicate, "batch": batch,
         "stale": stale, "merchants": merchant_history(), "fragment": fragment,
+        "selection": selection_token([item]) if pk and not stale else "",
     }, status=409 if stale else 200)

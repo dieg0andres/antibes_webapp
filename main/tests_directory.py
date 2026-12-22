@@ -243,7 +243,7 @@ class DirectoryTests(SimpleTestCase):
         actions = {row["name"]: row["note"] for row in response.context["groups"]["Remote actions"]}
         bridge = ("start", "cancel", "pair", "rename", "rename_remote", "remove", "command", "poll", "disconnect")
         names = [f"bridge_remote_{action}" for action in bridge]
-        names.extend(["myfinance_unlock", "mytodoist_push", "fleet_push", "fleet_report"])
+        names.extend(["myfinance_unlock", "myfinance_delete", "mytodoist_push", "fleet_push", "fleet_report"])
         for name in names:
             url = reverse(name)
             self.assertEqual(actions[name], "POST only")

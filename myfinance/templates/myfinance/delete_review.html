@@ -1,0 +1,15 @@
+<input type="hidden" name="confirm" value="{{ confirm }}">
+<ul aria-label="Saved transactions to delete">
+  {% for item in items %}
+    <li>
+      <div>
+        <strong>{{ item.merchant|default:item.get_kind_display }}</strong>
+        <small>{{ item.date|date:"M j, Y" }} · {{ item.source }}</small>
+      </div>
+      <div class="number {{ item.kind }}">
+        <strong>{% if item.kind == "refund" %}−{% endif %}{{ item.amount }}</strong>
+        {% if item.kind != "expense" %}<small>{{ item.get_kind_display }}</small>{% endif %}
+      </div>
+    </li>
+  {% endfor %}
+</ul>

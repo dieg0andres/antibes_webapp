@@ -1,3 +1,5 @@
+import {attachDeletion, attachSelection} from "./transaction_selection.js?v=1";
+
 const headers = {"X-MyFinance": "fragment"};
 const sourceKey = "myfinance.lastSource";
 
@@ -151,10 +153,22 @@ function init() {
   const discard = document.getElementById("discard-transaction");
   const filters = document.querySelector("#filters");
   const results = document.querySelector("#results");
+  const resultsError = document.querySelector("#results-error");
   const notice = document.querySelector("#notice");
-  let pending, opening, timer, currentPage = 1;
+  let pending, opening, timer;
   let changed = () => false;
   let leaving = false;
+  const currentPage = () => Number(results.querySelector("[data-page]").dataset.page);
+  const deletion = attachDeletion(headers, () => changed(), message => {
+    changed = () => false;
+    if (!results) {
+      location.replace(document.querySelector("#editor [data-cancel]").href);
+      return;
+    }
+    if (dialog.open) dialog.close();
+    announce(message);
+    refresh(currentPage());
+  });
 
   function guard(proceed) {
     if (discard.open || dialog?.querySelector("[aria-busy]")) return;
@@ -181,6 +195,7 @@ function init() {
   }
 
   async function refresh(page = 1, scroll = false) {
+    selection.suspend();
     pending?.abort();
     const controller = new AbortController();
     pending = controller;
@@ -190,18 +205,27 @@ function init() {
     try {
       const response = await request(filters.action, {method: "POST", body: data, signal: controller.signal});
       const html = await response.text();
-      if (pending !== controller) return;
+      if (controller.signal.aborted) return;
       const headerFocused = results.querySelector("thead button:focus");
       results.innerHTML = html;
+      results.hidden = false;
+      resultsError.hidden = true;
       if (headerFocused) results.querySelector("th[aria-sort] button")?.focus({preventScroll:true});
       const months = results.querySelector("#months").content.querySelector("select");
       const month = filters.elements["filter-month"];
       month.replaceChildren(...months.options);
       month.value = data.get("filter-month");
-      currentPage = page;
+      selection.ready();
       if (scroll) filters.scrollIntoView({block: "start"});
     } catch (error) {
-      if (error.name !== "AbortError") announce(error.message);
+      if (controller.signal.aborted) return;
+      // The last mutation may already be committed. Don't offer stale rows
+      // for editing or repeat the mutation when retrying the list request.
+      results.hidden = true;
+      resultsError.hidden = false;
+      resultsError.querySelector("p").textContent = error instanceof TypeError
+        ? "Couldn’t refresh transactions. Check your connection and try again." : error.message;
+      resultsError.querySelector("button").onclick = () => refresh(page, scroll);
     } finally {
       if (pending === controller) results.removeAttribute("aria-busy");
     }
@@ -209,6 +233,11 @@ function init() {
 
   function attachEditor(form, batch) {
     const {category, subcategory, source, kind, merchant, version} = form.elements;
+    const remove = form.querySelector("[data-delete]");
+    if (remove) {
+      remove.hidden = false;
+      remove.addEventListener("click", () => deletion.review(remove.dataset.selection, [remove.dataset.delete]));
+    }
     if (batch) {
       form.dataset.batch = "";
       for (const [name, value] of Object.entries(batch)) form.elements[name].value = value;
@@ -250,7 +279,7 @@ function init() {
         changed = () => false;
         dialog.close();
         announce(version ? "Transaction updated" : "Transaction saved");
-        refresh(version ? currentPage : 1);
+        refresh(version ? currentPage() : 1);
         if (another) await openEditor(form.action, another);
       } catch (error) {
         form.querySelector("#form-error").textContent = error.message;
@@ -281,7 +310,7 @@ function init() {
     try {
       const response = await request(url, {signal: controller.signal});
       const html = await response.text();
-      if (opening === controller) displayForm(html, batch);
+      if (!controller.signal.aborted) displayForm(html, batch);
     } catch (error) {
       if (error.name !== "AbortError") announce(error.message);
     }
@@ -304,7 +333,7 @@ function init() {
       leave(link.href);
     });
     document.addEventListener("keydown", event => {
-      if (event.key === "Escape" && !event.defaultPrevented && !discard.open &&
+      if (event.key === "Escape" && !event.defaultPrevented && !discard.open && !deletion.open &&
           !document.querySelector(":popover-open")) {
         event.preventDefault();
         leave(form.querySelector("[data-cancel]").href);
@@ -312,6 +341,7 @@ function init() {
     });
     return;
   }
+  const selection = attachSelection(results, deletion.review, () => opening?.abort());
   const toggle = filters.querySelector(".toggle");
   const count = filters.querySelector("#active-count");
   const selects = [...filters.querySelectorAll("select")];
@@ -329,6 +359,8 @@ function init() {
   narrow.addEventListener("change", updateHint);
   updateHint();
   search.addEventListener("input", () => {
+    selection.suspend();
+    pending?.abort();
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => refresh(), 230);
   });
@@ -356,6 +388,7 @@ function init() {
     if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (link.hasAttribute("data-editor")) {
       event.preventDefault();
+      selection.cancel();
       guard(() => openEditor(link.href));
     } else if (link.hasAttribute("data-cancel")) {
       event.preventDefault();
@@ -380,9 +413,9 @@ function init() {
       dialog.replaceChildren();
     }
   });
-  window.addEventListener("pageshow", event => { if (event.persisted) refresh(currentPage); });
+  window.addEventListener("pageshow", event => { if (event.persisted && !deletion.open) refresh(currentPage()); });
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && !dialog.open) refresh(currentPage);
+    if (!document.hidden && !dialog.open && !deletion.open && !selection.active) refresh(currentPage());
   });
 }
 

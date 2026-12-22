@@ -446,6 +446,18 @@ uses the Antibes private password and shares SQLite records with Django admin.
 - Select a transaction to edit it. Saving updates the list with its existing
   filters. An older draft cannot overwrite a more recent save. If a conflict
   appears, review the newer version before trying again.
+- Anyone who can edit transactions can also permanently delete them from the
+  shared ledger. For one transaction, open it and choose **Delete**. The
+  review shows the saved details. Cancel to keep editing or confirm to remove
+  the transaction and discard any unsaved changes.
+- For several transactions, choose **Select**, then tap the rows you want or
+  use **Select this page** for up to 25 rows. Changing the search, filters,
+  sort order or page clears the selection. Choose **Delete**, review the
+  entries, then confirm. If any selected transaction has changed or disappeared,
+  the whole deletion stops. Reload and review the entries again.
+- Deleting a transaction changes spending totals and leaves budget amounts
+  and statement review history intact. Uploading the same reviewed PDF again
+  won’t restore a deleted purchase.
 
 ## Monthly budgets
 
@@ -494,7 +506,7 @@ unlocking the directory.
 Open `/admin/myfinance/` with a Django staff account that has MyFinance
 permissions. Each of the five models uses Django's view, add, change and
 delete permissions. The Antibes directory password alone gives no admin access.
-Bulk deletion is disabled. The superuser database preview omits amounts,
+Bulk deletion is disabled in Django admin. The superuser database preview omits amounts,
 merchant names, account names and free text.
 
 The initial schema creates five empty tables in the configured SQLite database.
