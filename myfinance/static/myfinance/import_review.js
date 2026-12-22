@@ -6,6 +6,32 @@ const statuses = {review:"Needs review", ready:"Ready", matched:"Already recorde
 const checks = {reconciled:"Reconciled", rows_only:"Rows checked only", discrepancy:"Check statement"};
 const amount = cents => money(cents == null ? null : BigInt(cents));
 const editable = row => ["ready", "review"].includes(row.status) && ["expense", "refund"].includes(row.kind);
+const canReview = batch => batch.state === "open" && batch.astra === true;
+const expiry = date => date ? "Original PDF expires " +
+  new Date(date).toLocaleDateString("en-US", {dateStyle:"medium"}) + "." : "Original PDF removed.";
+
+export function jobStatus({state, expires_at}) {
+  const running = {
+    queued:"Waiting for Astra",
+    reading:"Astra is reading the statement twice",
+    verifying:"MyFinance is checking the results",
+  };
+  if (Object.hasOwn(running, state)) {
+    return {title:running[state], poll:true, retry:false, discard:true,
+      hint:"You can close this page and resume the import later from MyFinance AI. Nothing goes into your ledger until you approve."};
+  }
+  if (state === "failed") {
+    const retry = Boolean(expires_at);
+    return {title:"Import failed", poll:false, retry, discard:true, hint:retry ?
+      "Retrying sends the full PDF to OpenAI again for two independent Astra reads. New API charges may apply." :
+      "The original PDF is unavailable. Attach it again in MyFinance AI to start over."};
+  }
+  if (state === "discarded") {
+    return {title:"Import discarded", poll:false, retry:false, discard:false,
+      hint:"Previously saved transactions stay in your ledger."};
+  }
+  return null;
+}
 
 export function filterRows(rows, status, query) {
   const text = query.trim().toLowerCase();
@@ -16,7 +42,7 @@ export function filterRows(rows, status, query) {
 
 // Only selected, visible drafts qualify. Never use a balance or a statement subtotal for this preview.
 export function selection(batch, visible, selected) {
-  const rows = batch.state === "open" ? visible.filter(row => selected.has(row.id) && editable(row)) : [];
+  const rows = canReview(batch) ? visible.filter(row => selected.has(row.id) && editable(row)) : [];
   const ready = rows.length > 0 && rows.every(row => row.status === "ready");
   const verified = batch.verification === "reconciled" ||
     (batch.verification === "rows_only" && rows.length === 1);
@@ -36,7 +62,8 @@ function init() {
   const body = $("review-body"), dialog = $("detail"), content = $("detail-content");
   const filter = $("filter"), search = $("find"), entries = $("rows"), all = $("pick-all");
   const selected = new Set();
-  let batch, categories, visible, busy = false;
+  const processing = $("processing");
+  let batch, categories, visible, pollTimer, busy = false;
 
   function show(title, ...children) {
     $("detail-title").textContent = title;
@@ -49,7 +76,8 @@ function init() {
   // An ambiguous save result can only be retried with the identical selection, revision and request ID.
   async function request(payload, message, done) {
     if (busy) return;
-    busy = body.inert = content.inert = $("close-entry").disabled = true;
+    clearTimeout(pollTimer);
+    busy = body.inert = processing.inert = content.inert = $("close-entry").disabled = true;
     $("retry").hidden = true;
     const progress = dialog.open ? $("detail-progress") : $("feedback");
     const error = dialog.open ? $("detail-error") : $("review-error");
@@ -85,7 +113,7 @@ function init() {
       }
     } finally {
       if (progress.textContent === message) progress.textContent = "";
-      busy = content.inert = $("close-entry").disabled = false;
+      busy = processing.inert = content.inert = $("close-entry").disabled = false;
       body.inert = retry;
       if (error.textContent) error.scrollIntoView({block:"center"});
     }
@@ -126,7 +154,7 @@ function init() {
       content.append(el("p", "reason", "Another entry has the same date and amount. Check both before saving."));
     }
     if (row.reason) content.append(el("p", "reason", row.reason));
-    if (batch.state !== "open" || kind === "payment" || status === "saved") return;
+    if (!canReview(batch) || kind === "payment" || status === "saved") return;
     if (status === "matched" || status === "excluded") {
       content.append(button("btn", () => change("reopen", {id}, "Entry reopened."), "Reopen draft"));
       return;
@@ -182,7 +210,7 @@ function init() {
     show("Ask Astra",
       el("p", "meta", "Entries " + ids.map(id => "#" + id).join(", ")),
       el("label", "", "What should Astra know?", note),
-      el("p", "meta", "Astra receives merchant labels, amounts, relevant category history and choices. Corrections also include dates and your note. The PDF stays private."),
+      el("p", "meta", "Astra receives merchant labels, amounts, relevant category history and choices. Corrections also include dates and your note. This step does not resend the PDF."),
       button("btn primary", () => request({action:"suggest", revision:batch.revision, ids, message:note.value.trim()},
         "Asking Astra…", preview), "Preview suggestions"));
   }
@@ -193,7 +221,7 @@ function init() {
     const selectable = visible.filter(editable).length;
     all.checked = count > 0 && count === selectable;
     all.indeterminate = count > 0 && count < selectable;
-    $("pick").hidden = batch.state !== "open" || !selectable;
+    $("pick").hidden = !canReview(batch) || !selectable;
     $("pick").querySelector("span").textContent = "Select all " + selectable;
     $("first").hidden = selectable <= 12;
     $("selection").hidden = !count;
@@ -211,7 +239,7 @@ function init() {
     entries.replaceChildren();
     for (const row of visible) {
       const line = el("div", "entry");
-      if (batch.state === "open" && editable(row)) {
+      if (canReview(batch) && editable(row)) {
         const box = el("input", "");
         box.type = "checkbox";
         box.setAttribute("aria-label", "Select entry #" + row.id);
@@ -240,17 +268,45 @@ function init() {
     updateSelection();
   }
 
+  function poll() {
+    clearTimeout(pollTimer);
+    if (!document.hidden && batch && jobStatus(batch)?.poll) request(null, "", render);
+  }
+  document.addEventListener("visibilitychange", poll);
+
+  function showJob(data, job) {
+    $("job-source").textContent = data.source;
+    if ($("job-title").textContent !== job.title) $("job-title").textContent = job.title;
+    $("job-steps").hidden = !job.poll;
+    for (const step of $("job-steps").children) {
+      if (step.dataset.step === data.state) step.setAttribute("aria-current", "step");
+      else step.removeAttribute("aria-current");
+    }
+    $("job-error").textContent = data.error || "";
+    $("job-hint").textContent = job.hint;
+    $("job-retention").textContent = expiry(data.expires_at);
+    $("retry-read").hidden = !job.retry;
+    $("discard-job").hidden = !job.discard;
+    if (job.poll && !document.hidden) pollTimer = setTimeout(poll, 3000);
+  }
+
   function render(data) {
     batch = data;
+    const job = jobStatus(data);
+    processing.hidden = !job;
+    body.hidden = Boolean(job);
+    if (job) return showJob(data, job);
     categories = new Map(data.categories.map(item => [item.id, item.name]));
-    body.hidden = false;
     $("source").textContent = data.source;
     $("period").textContent = day(data.start) + " – " + day(data.end);
+    $("reader").textContent = data.astra ? "Two independent Astra reads" :
+      "Earlier local review. Upload the PDF again from MyFinance AI for two Astra reads. Your earlier decisions stay here.";
+    $("save-hint").hidden = !canReview(data) || data.verification === "discrepancy";
     $("verified").textContent = checks[data.verification];
     $("verified").className = data.verification;
     $("pages").textContent = data.pages + (data.pages === 1 ? " page" : " pages") + " · " + data.currency;
     $("issues").replaceChildren(...data.issues.map(issue => el("p", "", issue)));
-    if (data.verification === "rows_only") $("issues").append(el("p", "", "Verify and save each entry individually."));
+    if (canReview(data) && data.verification === "rows_only") $("issues").append(el("p", "", "Verify and save each entry individually."));
     if (data.verification === "discrepancy") $("issues").append(el("p", "", "Saving is paused. Check the source PDF."));
     $("controls").replaceChildren();
     for (const [name, cents] of [["Opening balance", data.opening], ...Object.entries(data.totals),
@@ -259,8 +315,7 @@ function init() {
     }
     $("note").hidden = !data.note;
     $("note").querySelector("p").textContent = data.note;
-    $("retention").textContent = data.expires_at ? "Original PDF expires " +
-      new Date(data.expires_at).toLocaleDateString("en-US", {dateStyle:"medium"}) + "." : "Original PDF removed.";
+    $("retention").textContent = expiry(data.expires_at);
     $("discard").hidden = data.state !== "open";
     $("entry-count").textContent = data.state === "open" ? data.rows.length + " entries" :
       data.state === "complete" ? "Import complete" : "Import discarded";
@@ -291,10 +346,16 @@ function init() {
   search.oninput = list;
   $("close-entry").onclick = () => dialog.close();
   dialog.oncancel = event => { if (busy) event.preventDefault(); };
-  $("discard").onclick = () => {
-    if (confirm("Discard remaining drafts and remove the original PDF? Previously saved transactions stay in your ledger.")) {
-      change("discard", {});
+  $("retry-read").onclick = () => {
+    if (jobStatus(batch)?.retry && confirm("Send the full PDF to OpenAI again for two Astra reads? New API charges may apply.")) {
+      change("retry", {}, "");
     }
+  };
+  $("discard-job").onclick = $("discard").onclick = () => {
+    const prompt = jobStatus(batch)?.poll ?
+      "Discard this import and remove the local PDF? Astra reads already started may still incur charges." :
+      "Discard remaining drafts and remove the local PDF? Previously saved transactions stay in your ledger.";
+    if (confirm(prompt)) change("discard", {});
   };
   $("save").onclick = () => change("save", approval(batch, visible, selected));
   $("suggest").onclick = () => suggest(selection(batch, visible, selected).rows);

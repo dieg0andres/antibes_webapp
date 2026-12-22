@@ -34,7 +34,8 @@
 }
 .compose-row { justify-content:space-between; margin-top:10px; }
 #attachment { padding:8px 10px; background:var(--tint); border-radius:10px; margin-bottom:12px; }
-#attachment small { display:block; color:var(--secondary); font-size:13px; }
+#attachment small, .imports small { display:block; color:var(--secondary); font-size:13px; margin-top:4px; }
+#attachment small { max-width:68ch; }
 #remove-file { float:right; }
 .assistant .imports { padding-inline:16px; border:1px solid var(--rim); }
 .assistant .imports summary { color:var(--accent); }

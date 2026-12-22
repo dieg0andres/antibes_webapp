@@ -1,8 +1,8 @@
 {% extends "myfinance/base.html" %}
 {% load static %}
 {% block title %}MyFinance AI{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=6">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=7"></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=7">{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=8"></script>{% endblock %}
 {% block content %}
 <section class="assistant" aria-labelledby="ai-title">
   <header class="heading">
@@ -14,7 +14,10 @@
       <summary>Resume an import <strong>{{ open_imports|length }}</strong></summary>
       {% for item in open_imports %}
         <a href="{% url 'myfinance_import_review' item.pk %}">
-          <span>{{ item.source.name }} · {{ item.start|date:"M j, Y" }} – {{ item.end|date:"M j, Y" }}</span>
+          <span>
+            {{ item.source.name }} · {% if item.start and item.end %}{{ item.start|date:"M j, Y" }} – {{ item.end|date:"M j, Y" }}{% else %}{{ item.updated_at|date:"M j, Y · g:i A" }}{% endif %}
+            <small>{% if item.reader == 'apple_card/1' %}Earlier local review · Read only{% elif item.state == 'open' %}Ready for review{% else %}Astra · {{ item.state|capfirst }}{% endif %}</small>
+          </span>
           <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg>
         </a>
       {% endfor %}
@@ -35,7 +38,8 @@
       <div id="attachment" hidden>
         <button type="button" id="remove-file" class="icon-btn" aria-label="Remove attachment"><svg class="icon"><use href="#close"/></svg></button>
         <strong></strong>
-        <small>Apple Card PDF · Up to 8 MB. The optional note stays with this import.</small>
+        <small id="pdf-disclosure" data-reader="astra">MyFinance sends the full PDF to OpenAI once for two independent Astra reads.
+          API charges may apply. Your optional note stays local unless you use it in a correction.</small>
       </div>
       <textarea aria-label="Message MyFinance AI" name="message" rows="2" required
                 placeholder="Describe a transaction or ask about your finances…"></textarea>

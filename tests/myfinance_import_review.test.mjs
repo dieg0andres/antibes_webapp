@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {approval, filterRows, selection} from "../myfinance/static/myfinance/import_review.js";
+import {statementUpload} from "../myfinance/static/myfinance/assistant.js";
+import {approval, filterRows, jobStatus, selection} from "../myfinance/static/myfinance/import_review.js";
 
 const purchase = {date:"2026-03-31", cents:275, holder:"A. Sample", merchant:"Village Coffee",
   description:"BRANCH 017", kind:"expense", status:"ready"};
@@ -15,8 +16,58 @@ const rows = [
   {...purchase, id:8, status:"pending"},
   {...purchase, id:9, status:"review", kind:"review"},
 ];
-const batch = {state:"open", verification:"reconciled", revision:4, rows};
+const batch = {state:"open", astra:true, verification:"reconciled", revision:4, rows};
 const selected = new Set(rows.map(row => row.id));
+
+test("only a composer with the Astra disclosure can send the PDF and optional note", () => {
+  const file = new File(["%PDF-test"], "example.pdf", {type:"application/pdf"});
+  for (const stale of [undefined, false, "legacy"]) assert.throws(() => statementUpload(file, "", stale), /Reload/);
+  for (const message of ["", "Two coffees"]) {
+    const body = statementUpload(file, message, "astra");
+    assert.deepEqual([...body.keys()].sort(), ["file", "message", "reader"]);
+    assert.equal(body.get("reader"), "astra");
+    assert.equal(body.get("file").name, "example.pdf");
+    assert.equal(body.get("message"), message);
+  }
+  assert.throws(() => statementUpload(file, "x".repeat(1001), "astra"), /Shorten/);
+  assert.throws(() => statementUpload({size:8 * 1024 * 1024 + 1}, "", "astra"), /8 MB/);
+});
+
+test("poll only queued or running jobs and offer no automatic paid retry", () => {
+  for (const state of ["queued", "reading", "verifying"]) {
+    const job = jobStatus({state});
+    assert.equal(job.poll, true);
+    assert.equal(job.retry, false);
+    assert.equal(job.discard, true);
+  }
+  for (const state of ["open", "complete"]) assert.equal(jobStatus({state}), null);
+  const discarded = jobStatus({state:"discarded"});
+  assert.equal(discarded.poll || discarded.retry || discarded.discard, false);
+});
+
+test("only failed jobs with an original can start a new paid attempt", () => {
+  const failed = {state:"failed", expires_at:"2027-01-11T10:00:00Z"};
+  const retryable = jobStatus(failed);
+  assert.equal(retryable.retry, true);
+  assert.match(retryable.hint, /OpenAI.*API charges/);
+  for (const expires_at of [failed.expires_at, null]) {
+    const job = jobStatus({...failed, expires_at});
+    assert.equal(job.poll, false);
+    assert.equal(job.discard, true);
+    assert.equal(job.retry, Boolean(expires_at));
+  }
+});
+
+test("earlier local reviews stay read-only even for reconciled, ready entries", () => {
+  const ready = filterRows(rows, "ready", "");
+  for (const astra of [false, undefined]) {
+    const earlier = {...batch, astra};
+    const result = selection(earlier, ready, selected);
+    assert.deepEqual(result.rows, []);
+    assert.equal(result.suggest, false);
+    assert.throws(() => approval(earlier, ready, selected));
+  }
+});
 
 test("filter by status and trace an entry by number, holder, amount or original description", () => {
   const ids = (query, status = "ready") => filterRows(rows, status, query).map(row => row.id);
