@@ -159,6 +159,18 @@ class SharedAITests(SimpleTestCase):
         files.delete.assert_not_called()
         self.create.assert_not_called()
 
+    def test_missing_file_permissions_report_actionable_error_without_upload_details(self):
+        files = self.files()
+        for status, scope in ((401, "api.files.write"), (403, "api.files.read")):
+            failure = RuntimeError(f"Missing scopes: {scope}. Private file-test")
+            failure.status_code = status
+            files.create.side_effect = failure
+            with self.assertRaisesRegex(client.FileAccessError, "Files permissions") as error:
+                self.pdf()
+            self.assertNotIn("file-test", str(error.exception))
+            self.assertIsNone(error.exception.__context__)
+        self.create.assert_not_called()
+
     def test_pdf_rejects_unsafe_file_references_and_custom_headers(self):
         files = self.files()
         with patch.dict(os.environ, {"OPENAI_CUSTOM_HEADERS": "X-Test: private"}), self.assertRaises(client.AIError):

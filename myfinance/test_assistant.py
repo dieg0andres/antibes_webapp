@@ -178,7 +178,10 @@ class AssistantTests(FinanceTestCase):
 
     def test_unified_page_and_single_interpretation_for_each_turn(self):
         self.assertContains(self.page, "How can I help?")
-        self.assertContains(self.page, "Send")
+        self.assertContains(self.page, 'href="#plus"/></svg>Upload')
+        self.assertContains(self.page, 'type="submit" disabled>Send</button>')
+        self.assertContains(self.page, 'accept=".pdf,application/pdf"')
+        self.assertContains(self.page, 'id="pdf-disclosure"')
         for text in ("data-task", "Describe up to", "USD · Houston", "GPT-6.3 Astra", 'maxlength="4000"',
                      'class="spark"', 'id="examples"', 'name="research"', "Look up unknown merchants"):
             self.assertNotContains(self.page, text)

@@ -81,9 +81,9 @@ amount, source, type and classification of each suggestion.
 
 ### Apple Card statements (local prototype)
 
-With MyFinance AI enabled, select **+ PDF** in the same composer on a phone
-or computer. Choose one unlocked Apple Card statement and press **Send to
-Astra**. A note is optional. The ledger needs an active **Apple Card**
+With MyFinance AI enabled, select **+ Upload** in the composer on a phone
+or computer. Choose one unlocked Apple Card PDF and press **Send**.
+A note is optional. The ledger needs an active **Apple Card**
 source and active classifications. The upload limit is 8 MiB. MyFinance
 accepts USD reports with up to 40 pages and 1,000 activity entries.
 
@@ -92,7 +92,9 @@ once to OpenAI. Two billable Astra calls read that file separately. The
 verifier sees the original without the first answer. Neither receives
 the ledger, chat, optional note or tools. The client requests deletion
 of the file afterward, with a one-hour expiry requested at upload in case
-cleanup fails. Provider retention policies still apply.
+cleanup fails. Provider retention policies still apply. The shared key
+needs Files read and write access in addition to Responses access. Check
+these permissions before retrying a failed upload.
 
 There is no local PDF parser. Each read identifies pages, rows, dates,
 cardholders, signed amounts and printed controls by meaning. MyFinance

@@ -26,6 +26,10 @@ class AIError(Exception):
     """Safe to show to the user, without SDK errors, credentials or prompt data."""
 
 
+class FileAccessError(AIError):
+    """The configured project cannot upload or use a statement file."""
+
+
 @sensitive_variables()
 def _key():
     path = getattr(settings, "OPENAI_KEY_FILE", None)
@@ -49,8 +53,10 @@ def _provider_call(call):
     """Raise outside the except block so the SDK exception cannot reveal private data."""
     try:
         return call()
-    except Exception:
-        pass
+    except Exception as exc:
+        file_access = getattr(exc, "status_code", None) in (401, 403) and "api.files." in str(exc)
+    if file_access:
+        raise FileAccessError("OpenAI denied access to files. Check the Antibes key’s Files permissions before retrying.")
     raise AIError("Could not reach Astra. Please try again in a moment.")
 
 
