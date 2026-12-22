@@ -15,6 +15,7 @@ from django.utils import timezone
 from .forms import TransactionForm
 from .models import ImportBatch, ImportReceipt, ImportRow, Subcategory, Transaction
 from .statement_astra import READER
+from .statement_checking import READER as CHECKING
 from .statement_files import RETENTION, remove_after_commit
 from .statement_suggestions import local_suggestions, merchant_key, propose
 
@@ -24,7 +25,13 @@ SIGNING_SALT = "myfinance.import.classifications"
 WINDOW = timedelta(days=3)
 SPENDING = ("expense", "refund")
 # Additional bank readers can share review and saving without sharing a bank's debit convention.
-SOURCES = {"apple_card": "Apple Card"}
+SOURCES = {"apple_card": "Apple Card", "boa_checking": "BoA Checking"}
+READERS = {"apple_card": READER, "boa_checking": CHECKING}
+BALANCE_ONLY = {
+    "payment": ("Card payment", "Payment included in the balance only."),
+    "deposit": ("Deposit", "Deposit included in the balance only."),
+    "transfer": ("Transfer", "Internal transfer included in the balance only."),
+}
 
 
 def spending_amount(entry):
@@ -59,16 +66,21 @@ def _edit_notes(row, data):
 def prepare_rows(batch, document):
     """Build draft suggestions only after the two PDF calls have returned."""
     entries = [dict(item, id=i) for i, item in enumerate(document["rows"], 1)]
-    drafts = {item["id"]: item for item in local_suggestions(entries, before=document["start"])}
+    candidates = [{**item, "description": item.get("payee", item["description"])}
+                  for item in entries if item["kind"] not in BALANCE_ONLY]
+    drafts = {item["id"]: item for item in local_suggestions(candidates, before=document["start"])}
     rows = []
     for entry in entries:
         draft = drafts.get(entry["id"], {})
-        payment = entry["kind"] == "payment"
+        excluded = BALANCE_ONLY.get(entry["kind"])
+        merchant, reason = excluded or (draft["merchant"], draft["reason"])
+        if excluded and entry.get("payee"):
+            merchant = entry["payee"]
         rows.append(ImportRow(
-            batch=batch, number=entry["id"], evidence=entry, decision="excluded" if payment else "",
-            merchant=draft.get("merchant", "Card payment"), proposed_subcategory=draft.get("subcategory"),
+            batch=batch, number=entry["id"], evidence=entry, decision="excluded" if excluded else "",
+            merchant=merchant, proposed_subcategory=draft.get("subcategory"),
             category_source="history" if draft.get("subcategory") else "",
-            reason="Payment included in the balance only." if payment else draft["reason"],
+            reason=reason,
         ))
     return rows
 
@@ -141,8 +153,9 @@ class Review:
         check = sha256(repr((row.number, repeat, matches)).encode()).hexdigest()
         confirmed = bool(row.confirmation and row.confirmation == check)
         category = row.proposed_subcategory if row.proposed_subcategory in self.subs else None
+        caution = evidence.get("caution") if not row.manual else None
         uncertain = bool(not row.decision and evidence["kind"] in SPENDING
-                         and (row.category_review or category is None or not row.merchant))
+                         and (caution or row.category_review or category is None or not row.merchant))
         ready = (not uncertain and evidence["kind"] in SPENDING and (confirmed or not (matches or repeat)))
         if row.proposed_subcategory is not None and category is None:
             reason = "This classification is no longer active. Choose a category."
@@ -153,6 +166,7 @@ class Review:
         saved = row.transaction if row.decision == "saved" else None
         return {
             **evidence, "merchant": row.merchant, "reason": reason, "manual": row.manual,
+            "caution": caution, "balance_only": evidence["kind"] in BALANCE_ONLY,
             "draft_description": saved.description if saved else row.draft_description,
             "draft_comments": saved.comments if saved else row.draft_comments,
             "bank_cents": evidence["cents"], "cents": cents,
@@ -168,7 +182,8 @@ class Review:
             return {"revision": b.revision, "state": b.state, "source": b.source.name,
                     "error": b.summary.get("error", ""), "expires_at": b.expires_at}
         return {
-            **b.summary, "astra": b.reader == READER, "revision": b.revision, "state": b.state,
+            **b.summary, "astra": b.reader in READERS.values(), "revision": b.revision, "state": b.state,
+            "review_only": b.reader == CHECKING,
             "start": b.start, "end": b.end,
             "expires_at": b.expires_at, "source": b.source.name, "verification": b.verification,
             "note": b.note, "categories": [{"id": pk, "name": str(s)} for pk, s in self.subs.items()],
@@ -184,7 +199,7 @@ class Review:
         action, number = data["action"], data.get("id")
         if action == "reopen":
             row = self.rows.get(number) if type(number) is int else None
-            if not row or row.decision not in ("excluded", "matched") or row.evidence["kind"] == "payment":
+            if not row or row.decision not in ("excluded", "matched") or row.evidence["kind"] in BALANCE_ONLY:
                 raise ReviewError("This decision cannot be reopened.")
             row.decision, row.transaction, row.linked_id, row.confirmation = "", None, None, ""
         else:
@@ -205,6 +220,8 @@ class Review:
                     raise ReviewError("Choose an available matching transaction.")
                 row.decision, row.transaction_id, row.linked_id = "matched", key, key
             elif action == "edit":
+                if detail["caution"] and data.get("include") is not True:
+                    raise ReviewError("Confirm that you want to count this debit as spending.")
                 name, sub = data.get("merchant"), data.get("subcategory")
                 if not isinstance(name, str) or not name.strip() or len(name) > 255 or not name.isprintable():
                     raise ReviewError("Enter a merchant name up to 255 characters.")
@@ -246,6 +263,8 @@ class Review:
 
     def approve(self, numbers, request_id):
         batch = self.batch
+        if batch.reader == CHECKING:
+            raise ReviewError("Checking is in draft review. Ledger saves are disabled.")
         if batch.verification == "rows_only" and len(numbers) != 1:
             raise ReviewError("No independent totals. Review and save one entry at a time.")
         if batch.verification not in ("reconciled", "rows_only"):
@@ -294,7 +313,7 @@ def update(batch_id, data):
         raise ReviewError(STALE)
     current = ImportBatch.objects.filter(pk=batch_id, revision=revision)
     if action == "retry":
-        if not current.filter(reader=READER, state="failed", expires_at__gt=timezone.now()).update(
+        if not current.filter(reader__in=READERS.values(), state="failed", expires_at__gt=timezone.now()).update(
             state="queued", summary={"categorize": True}, updated_at=timezone.now(), revision=F("revision") + 1,
         ):
             raise ReviewError(STALE)
@@ -302,7 +321,7 @@ def update(batch_id, data):
     if action == "discard":
         current = current.exclude(state__in=("complete", "discarded"))
     else:
-        current = current.filter(state="open", reader=READER)
+        current = current.filter(state="open", reader__in=READERS.values())
     claimed = current.update(revision=F("revision") + 1)
     if action == "save":
         numbers = selection(data)
@@ -342,7 +361,9 @@ def update(batch_id, data):
             review.change(data)
         else:
             raise ReviewError("Unknown review action.")
-        if batch.verification != "discrepancy" and not batch.rows.filter(decision="").exists():
+        # Draft-only reviews remain resumable even after the last exclusion.
+        if (batch.reader != CHECKING and batch.verification != "discrepancy"
+                and not batch.rows.filter(decision="").exists()):
             batch.state = "complete"
     batch.revision += 1
     now = timezone.now()

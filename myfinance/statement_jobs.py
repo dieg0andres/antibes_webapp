@@ -10,17 +10,17 @@ from django.utils import timezone
 
 from ai.client import AIError
 
-from . import statement_categories
+from . import statement_astra, statement_categories, statement_checking
 from .models import ImportBatch, ImportRow
-from .statement_astra import MAX_BYTES, READER, StatementError, read_pdf
+from .statement_astra import MAX_BYTES, StatementError
 from .statement_files import RETENTION, original, remove_after_commit, store
-from .statement_review import SOURCES, prepare_rows
+from .statement_review import READERS, SOURCES, prepare_rows
 
 
 @transaction.atomic
-def enqueue(source, fingerprint, note, data):
+def enqueue(source, fingerprint, note, data, bank):
     batch = ImportBatch.objects.create(
-        source=source, fingerprint=fingerprint, reader=READER, verification="pending", note=note,
+        source=source, fingerprint=fingerprint, reader=READERS[bank], verification="pending", note=note,
         summary={"categorize": True}, state="queued", expires_at=timezone.now() + RETENTION,
     )
     store(batch.pk, data)
@@ -65,7 +65,7 @@ def _categorize(attempt, summary, rows, before):
 
 def _process(batch):
     # The attempt revision prevents a cancelled or expired worker from publishing late results.
-    attempt = ImportBatch.objects.filter(pk=batch.pk, revision=batch.revision, reader=READER)
+    attempt = ImportBatch.objects.filter(pk=batch.pk, revision=batch.revision, reader=batch.reader)
 
     def verifying():
         if not attempt.filter(state="reading", expires_at__gt=timezone.now()).update(
@@ -73,15 +73,23 @@ def _process(batch):
         ):
             raise _Cancelled
 
-    if not batch.source.active or batch.source.name.casefold() != SOURCES["apple_card"].casefold():
-        raise StatementError("Check the Apple Card source before retrying.")
+    bank = batch.reader.partition("/")[0]
+    if not batch.source.active or batch.source.name.casefold() != SOURCES[bank].casefold():
+        raise StatementError(f"Check the {SOURCES[bank]} source before retrying.")
     with original(batch.pk).open("rb") as f:
         data = f.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES or hashlib.sha256(data).hexdigest() != batch.fingerprint:
         raise StatementError("The original file changed. Discard this import and upload the PDF again.")
-    document = read_pdf(data, verifying)
+    reader = statement_checking if batch.reader == statement_checking.READER else statement_astra
+    _stage(batch, attempt, reader.read_pdf(data, verifying))
+
+
+def _stage(batch, attempt, document):
+    if READERS.get(document["bank"]) != batch.reader:
+        raise StatementError("The statement does not match the selected account.")
     rows = prepare_rows(batch, document)
-    complete = document["verification"] == "reconciled" and all(row.decision for row in rows)
+    complete = (batch.reader != statement_checking.READER and document["verification"] == "reconciled"
+                and all(row.decision for row in rows))
     summary = {k: document[k] for k in ("pages", "currency", "opening", "closing", "totals", "issues")}
     pending = []
     if batch.summary.get("categorize") and document["verification"] != "discrepancy":
@@ -107,7 +115,9 @@ def process_next():
     if not settings.MYFINANCE_AI_ENABLED:
         return False
     now = timezone.now()
-    jobs = ImportBatch.objects.filter(reader=READER, state__in=("queued", "reading", "verifying", "categorizing"))
+    jobs = ImportBatch.objects.filter(
+        reader__in=READERS.values(), state__in=("queued", "reading", "verifying", "categorizing"),
+    )
     if not jobs.exists():
         return False
     expired = Q(expires_at__isnull=True) | Q(expires_at__lte=now)

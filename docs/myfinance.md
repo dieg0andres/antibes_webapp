@@ -79,12 +79,12 @@ amount, source, type and classification of each suggestion.
   exclusions and unsaved text drafts. PDF reviews survive. No financial information is queued for
   offline use.
 
-### Apple Card statements (local prototype)
+### Apple Card and Bank of America checking statements (local prototype)
 
 With MyFinance AI enabled, select **+ Upload** in the composer on a phone
-or computer. Choose one unlocked Apple Card PDF and press **Send**.
-A note is optional. The ledger needs an active **Apple Card**
-source and active classifications. The upload limit is 8 MiB. MyFinance
+or computer. Choose one unlocked statement PDF, select the account and press
+**Send**. A note is optional. The ledger needs the corresponding active
+**Apple Card** or **BoA Checking** source and active classifications. The upload limit is 8 MiB. MyFinance
 accepts USD reports with up to 40 pages and 1,000 activity entries.
 
 You attach the statement once. MyFinance sends the **full PDF**, including
@@ -115,14 +115,27 @@ and individual ledger entries stay out of these requests. There is no automatic
 category request for payments, refunds, pending entries, disputed statements
 or purchases already classified by history. Earlier reviews are not rerun.
 
-- **Reconciled** means that page numbering, recognized controls, cardholder
+- **Bank of America checking** supports draft review only. Ledger saves are
+  disabled even for ready rows. Reconciliation checks numbered pages, signed
+  deposits, withdrawals, checks and fees against their printed totals, check
+  count when present, and the opening and closing balance. Check images do
+  not add transactions. Debit amounts are positive for spending, and a refund
+  reduces spending. The detail view keeps the bank sign and the original
+  description, including references. A separate purchase date takes precedence
+  over the bank date. Deposits, card repayments and clear internal transfers
+  stay in **Excluded**. For cash, peer payments, wires, account funding,
+  checks and unclear debits, confirm **Count this debit as spending** or
+  choose **Exclude this entry**. A category suggestion alone cannot confirm
+  these choices. You can reopen your exclusions even after excluding every
+  draft. Only Apple Card currently supports the ledger approval steps below.
+- For **Apple Card**, **Reconciled** means that page numbering, recognized controls, cardholder
   charges, payments, zero interest and the balance calculation agree. Check the
   totals under **Statement totals and file**. Daily Cash is a separate check.
   **Rows checked only** allows one manually verified entry per save when controls
   or page numbers are absent. Unreadable pages, conflicting reads or totals
   block all saves. Discard the disputed review and attach a complete, legible
   statement to start over. Nonzero interest currently
-  pauses approval. Photos, bank checking statements and split charges are future work.
+  pauses approval. Photos and split charges are future work.
 - **Needs review** opens with tentative and missing categories first, followed
   by other checks such as repeated purchases. Open an uncertain entry, review
   the reason, keep or change the suggested category and press **Confirm category**.
@@ -179,7 +192,7 @@ to import rows. Existing choices and ledger transactions are unchanged.
 Migration `0007_statement_draft_notes` adds two initially blank text fields to
 import rows. The ledger already has description and comments fields.
 Run `python manage.py test myfinance.test_ai_client myfinance.test_statement_astra
-myfinance.test_statement_suggestions myfinance.test_statement_categories
+myfinance.test_statement_checking myfinance.test_statement_suggestions myfinance.test_statement_categories
 myfinance.test_statement_import` and
 `python tools/check_js_tests.py --run`. The synthetic PDF builder is
 `myfinance.statement_fixtures.apple_pdf`. Its default sample closes at $169.50

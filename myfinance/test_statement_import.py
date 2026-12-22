@@ -18,7 +18,7 @@ from ai.client import AIError
 
 from .models import ImportBatch, ImportReceipt, Transaction
 from .statement_files import original
-from .statement_fixtures import apple_pdf, astra_report
+from .statement_fixtures import apple_pdf, astra_report, checking_report
 from .statement_jobs import process_next
 from .tests import FinanceTestCase
 
@@ -621,3 +621,62 @@ class ImportTests(FinanceTestCase):
         from .statement_review import spending_amount
         self.assertEqual(spending_amount({"kind": "expense", "cents": -650}), 650)
         self.assertEqual(spending_amount({"kind": "refund", "cents": 650}), -650)
+
+    def test_checking_review_corrects_drafts_but_cannot_write_to_the_ledger(self):
+        self.assertEqual(self.upload(bank="unknown").status_code, 422)
+        self.assertEqual(self.upload(bank="boa_checking").status_code, 422)
+        self.source.name = "BoA Checking"
+        self.source.save()
+        self.report = checking_report()
+        self.begin(bank="boa_checking")
+        self.assertIn("Bank of America", self.pdf.call_args.args[1])
+        self.assertTrue(self.snapshot["review_only"])
+        self.assertEqual(self.snapshot["verification"], "reconciled")
+        self.assertEqual(self.upload(bank="boa_checking").json()["url"], self.url)
+        self.assertEqual(self.row(2)["cents"], -250)
+        self.assertEqual(self.row(5)["bank_cents"], -300)
+        self.assertEqual(self.row(5)["cents"], 300)
+        self.assertEqual(self.row(6)["status"], "pending")
+        self.assertEqual(self.row(5)["merchant"], "Test Cafe")
+        self.assertEqual(self.row(5)["description"], "Purchase Cafe ref 9010")
+        purchases = self.ask.call_args.args[1]["purchases"]
+        self.assertEqual([(i, cents) for i, _, cents in purchases], [(5, 300), (7, 500), (8, 500), (9, 2000), (10, 100)])
+        self.assertNotIn("9010", str(self.ask.call_args))
+        for number in (1, 3, 4):
+            self.assertEqual(self.row(number)["status"], "excluded")
+            self.assertTrue(self.row(number)["balance_only"])
+            self.post("reopen", 409, id=number)
+        self.edit(5, draft_description="Lunch", draft_comments="Family")
+        self.assertEqual(self.row(5)["status"], "ready")
+        self.post("save", 409, ids=[5], request_id=str(uuid4()))
+        self.assertEqual(self.client.get(self.data_url).json(), self.snapshot)
+        self.assertEqual(self.row(5)["draft_comments"], "Family")
+        self.assertTrue(self.row(7)["repeat"] and self.row(8)["repeat"])
+        self.post("notes", id=7, check=self.row(7)["check"], draft_comments="Check this")
+        self.assertTrue(self.row(7)["caution"])
+        self.post("edit", 409, id=7, check=self.row(7)["check"], merchant="Test", subcategory=self.other.pk)
+        self.edit(7, include=True, confirm=True)
+        self.assertEqual(self.row(7)["status"], "ready")
+        self.assertEqual(self.row(8)["status"], "review")
+        self.assertEqual(self.row(7)["draft_comments"], "Check this")
+        for number in (2, 5, 6, 7, 8, 9, 10):
+            self.post("exclude", id=number)
+        self.assertEqual(self.snapshot["state"], "open")
+        self.assertContains(self.client.get(self.chat), self.url)
+        self.post("reopen", id=8)
+        self.assertEqual(self.row(8)["status"], "review")
+        self.assertFalse(Transaction.objects.exists())
+        self.assertFalse(ImportReceipt.objects.exists())
+
+    def test_checking_incorrect_source_and_discrepancy_do_not_start_categorization(self):
+        self.source.name = "BoA Checking"
+        self.source.save()
+        self.begin(bank="boa_checking")
+        self.assertEqual(self.snapshot["state"], "failed")
+        self.ask.assert_not_called()
+        self.report = checking_report()
+        self.report["summary"]["fees"] = -230
+        self.post("retry", reader="astra-categories")
+        self.assertTrue(process_next())
+        self.assertEqual(self.client.get(self.data_url).json()["verification"], "discrepancy")
+        self.ask.assert_not_called()

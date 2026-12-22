@@ -127,3 +127,36 @@ def astra_report():
             ]),
         ],
     }
+
+
+def checking_report():
+    """Fictional bank register with a check image, repeated debits, a fee and a refund."""
+    def entry(section, activity, cents, description, merchant, purchase=""):
+        return dict(section=section, description=description, merchant=merchant,
+                    date="2026-06-02", purchase_date=purchase, cents=cents, activity=activity)
+
+    entries = [
+        entry("deposits", "deposit", 20000, "Deposit Ref 9001", "Deposit"),
+        entry("deposits", "refund", 250, "Shop refund 9002", "Sample Shop"),
+        entry("withdrawals", "payment", -6000, "Card repayment", "Sample Card"),
+        entry("withdrawals", "transfer", -4000, "Transfer to savings", "Savings"),
+        entry("withdrawals", "expense", -300, "Purchase Cafe ref 9010", "Test Cafe", "2026-05-31"),
+        entry("withdrawals", "pending", -220, "Authorization", "Demo"),
+    ]
+    debit = entry("withdrawals", "funding", -500, "Account funding ref 111", "Demo Fund")
+    totals = {"deposits": 20250, "withdrawals": -11300, "checks": -2000, "fees": -100}
+    return {
+        "bank": "boa_checking", "currency": "USD", "start": "2026-06-01", "end": "2026-06-30",
+        "complete": True, "page_count": 4, "opening": 8000, "closing": 14850,
+        "summary": totals, "subtotals": totals.copy(), "check_count": 1,
+        "pages": [
+            {"number": 1, "readable": True, "rows": []},
+            {"number": 2, "readable": True, "rows": entries},
+            {"number": 3, "readable": True, "rows": [
+                debit, debit.copy(),
+                entry("checks", "check", -2000, "123", "Check"),
+                entry("fees", "fee", -100, "ATM Fee ref 111", "Test Cafe"),
+            ]},
+            {"number": 4, "readable": True, "rows": []},
+        ],
+    }

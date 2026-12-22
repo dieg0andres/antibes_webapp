@@ -3,6 +3,11 @@ import {money} from "./reports.js";
 
 const statuses = {review:"Needs review", ready:"Ready", matched:"Already recorded", saved:"Saved",
   excluded:"Excluded", pending:"Pending", all:"All entries"};
+const activities = {
+  cash:"Cash withdrawal", person:"Peer payment", funding:"Account funding", wire:"Outgoing wire",
+  fee:"Service fee", check:"Check", other:"Unclear debit", payment:"Card payment", transfer:"Internal transfer",
+  deposit:"Deposit", refund:"Refund",
+};
 const checks = {reconciled:"Reconciled", rows_only:"Rows checked only", discrepancy:"Check statement"};
 const amount = cents => money(cents == null ? null : BigInt(cents));
 const editable = row => ["ready", "review"].includes(row.status) && ["expense", "refund"].includes(row.kind);
@@ -45,7 +50,7 @@ export function filterRows(rows, status, query) {
   // Retain statement order within each group, including repeated purchases.
   return rows.filter(row => (status === "all" || status === statusOf(row)) &&
     (!text || [row.merchant, row.holder, row.description, row.draft_description, row.draft_comments,
-      row.date, "#" + row.id, amount(row.cents)]
+      row.date, row.posting_date, activities[row.activity], "#" + row.id, amount(row.cents)]
       .some(value => value?.toLowerCase().includes(text))))
     .sort((a, b) => Number(needsCategory(b)) - Number(needsCategory(a)));
 }
@@ -56,7 +61,7 @@ export function categoryPrompt(row, categories) {
   const label = category ? ["Tentative", category, categorySources[row.category_source]].filter(Boolean).join(" · ") :
     "Missing category";
   const reason = row.reason || (category ? "Does this category fit the purchase?" : "What was this purchase for?");
-  return {label, reason};
+  return {label, reason:row.caution || reason};
 }
 
 function categoryHint(prompt) {
@@ -65,10 +70,11 @@ function categoryHint(prompt) {
 
 function entryHint(row, status, categories) {
   if (status === "pending") return row.reason;
+  if (row.balance_only) return activities[row.kind] || row.kind;
   if (status !== "review") return categories.get(row.subcategory);
   if (row.matches.length) return "Possible match in your ledger";
   if (row.repeat) return "Check repeated purchase";
-  return needsCategory(row) ? row.holder : row.reason;
+  return needsCategory(row) ? activities[row.activity] || row.holder : row.reason;
 }
 
 // Only selected, visible drafts qualify. Never use a balance or a statement subtotal for this preview.
@@ -78,7 +84,7 @@ export function selection(batch, visible, selected) {
   const verified = batch.verification === "reconciled" ||
     (batch.verification === "rows_only" && rows.length === 1);
   const net = rows.reduce((total, row) => total + BigInt(row.cents), 0n);
-  return {rows, net, ready, save:ready && verified, suggest:rows.length > 0 && rows.length <= 12};
+  return {rows, net, ready, save:!batch.review_only && ready && verified, suggest:rows.length > 0 && rows.length <= 12};
 }
 
 export function approval(batch, visible, selected) {
@@ -87,12 +93,13 @@ export function approval(batch, visible, selected) {
   return {action:"save", revision:batch.revision, ids:result.rows.map(row => row.id), request_id:crypto.randomUUID()};
 }
 
-export function draftChanges(row, {merchant, category, separate, description, comments}) {
+export function draftChanges(row, {merchant, category, separate, description, comments, include}) {
   const notes = {id:row.id, check:row.check, draft_description:description.value, draft_comments:comments.value};
   const edit = {...notes, merchant:merchant.value.trim(), subcategory:Number(category.value) || null,
     confirm:separate.required && separate.checked};
+  if (include?.required) edit.include = include.checked;
   const notesChanged = notes.draft_description !== row.draft_description || notes.draft_comments !== row.draft_comments;
-  const onlyNotes = notesChanged && edit.merchant === row.merchant && edit.subcategory === row.subcategory &&
+  const onlyNotes = notesChanged && !edit.include && edit.merchant === row.merchant && edit.subcategory === row.subcategory &&
     edit.confirm === row.confirmed;
   return {notes, edit, onlyNotes};
 }
@@ -186,7 +193,9 @@ function init() {
     show("Entry #" + id,
       el("div", "detail-head", el("h3", "", row.merchant || row.description), el("strong", "price", amount(row.cents))),
       el("p", "meta", [day(row.date), row.holder, "Page " + row.page].filter(Boolean).join(" · ")),
-      el("p", "evidence", el("span", "meta", "On the statement"), row.description),
+      el("p", "evidence", el("span", "meta", row.section ?
+        [activities[row.activity] || "On the statement", amount(row.bank_cents)].join(" · ") : "On the statement"),
+        row.description),
       el("p", "meta", [statuses[status], kind, !prompt && categories.get(row.subcategory),
         !prompt && categorySources[row.category_source],
         transaction_id ? "Transaction #" + transaction_id : ""].filter(Boolean).join(" · ")));
@@ -197,14 +206,16 @@ function init() {
     if (row.repeat && !row.confirmed && status === "review") {
       content.append(el("p", "reason", "Another entry has the same date and amount. Check both before saving."));
     }
-    if (prompt) content.append(categoryHint(prompt));
-    else if (row.reason) content.append(el("p", "reason", row.reason));
+    if (prompt) {
+      content.append(categoryHint(prompt));
+      if (row.caution && row.reason) content.append(el("p", "meta", row.reason));
+    } else if (row.reason) content.append(el("p", "reason", row.reason));
     if (status === "saved") {
       for (const [label, text] of [["Description", row.draft_description], ["Comments", row.draft_comments]]) {
         if (text) content.append(el("p", "saved-note", el("strong", "", label), text));
       }
     }
-    if (!canReview(batch) || kind === "payment" || status === "saved") return;
+    if (!canReview(batch) || row.balance_only || kind === "payment" || status === "saved") return;
     if (status === "matched" || status === "excluded") {
       content.append(button("btn", () => change("reopen", {id}, "Entry reopened."), "Reopen draft"));
       return;
@@ -220,7 +231,11 @@ function init() {
             "Linked to the existing transaction."), "Use existing")));
       }
       const form = $("edit-fields").content.firstElementChild.cloneNode(true);
-      const {merchant, category, separate, description, comments} = form.elements;
+      const {merchant, category, separate, description, comments, include} = form.elements;
+      if (include) {
+        include.required = Boolean(row.caution);
+        include.parentElement.hidden = !include.required;
+      }
       merchant.value = row.merchant;
       description.value = row.draft_description || "";
       comments.value = row.draft_comments || "";
@@ -289,7 +304,9 @@ function init() {
     $("first").hidden = selectable <= 12;
     $("selection").hidden = !count;
     $("selected").textContent = count + " selected";
-    $("effect").textContent = save ? "Net spending " + money(net) : !ready ? "Review before saving" :
+    $("save").hidden = Boolean(batch.review_only);
+    $("effect").textContent = batch.review_only ? (ready ? "Draft spending " + money(net) : "Draft review") :
+      save ? "Net spending " + money(net) : !ready ? "Review before saving" :
       batch.verification === "rows_only" ? "Select one at a time" : "Saving paused";
     $("save").textContent = "Save " + count;
     $("save").disabled = !save;
@@ -366,12 +383,15 @@ function init() {
     $("period").textContent = day(data.start) + " – " + day(data.end);
     $("reader").textContent = data.astra ? "Two independent Astra reads" :
       "Earlier local review. Upload the PDF again from MyFinance AI for two Astra reads. Your earlier decisions stay here.";
-    $("save-hint").hidden = !canReview(data) || data.verification === "discrepancy";
+    if ($("draft-only")) $("draft-only").hidden = !data.review_only;
+    $("save-hint").hidden = data.review_only || !canReview(data) || data.verification === "discrepancy";
     $("verified").textContent = checks[data.verification];
     $("verified").className = data.verification;
     $("pages").textContent = data.pages + (data.pages === 1 ? " page" : " pages") + " · " + data.currency;
     $("issues").replaceChildren(...data.issues.map(issue => el("p", "", issue)));
-    if (canReview(data) && data.verification === "rows_only") $("issues").append(el("p", "", "Verify and save each entry individually."));
+    if (!data.review_only && canReview(data) && data.verification === "rows_only") {
+      $("issues").append(el("p", "", "Verify and save each entry individually."));
+    }
     if (data.verification === "discrepancy") $("issues").append(el("p", "",
       "Saving is paused. Check the source PDF. To start over, discard this import and attach the PDF again."));
     $("controls").replaceChildren();

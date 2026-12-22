@@ -1,8 +1,8 @@
 {% extends "myfinance/base.html" %}
 {% load static %}
 {% block title %}MyFinance AI{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=8">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=11"></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=9">{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=12"></script>{% endblock %}
 {% block content %}
 <section class="assistant" aria-labelledby="ai-title">
   <header class="heading">
@@ -38,6 +38,11 @@
       <div id="attachment" hidden>
         <button type="button" id="remove-file" class="icon-btn" aria-label="Remove attachment"><svg class="icon"><use href="#close"/></svg></button>
         <strong></strong>
+        <label for="statement-bank">Statement account</label>
+        <select id="statement-bank" autocomplete="off">
+          <option value="apple_card">Apple Card</option>
+          <option value="boa_checking">Bank of America checking · Drafts only</option>
+        </select>
         <small id="pdf-disclosure" data-reader="astra-categories">MyFinance sends the full PDF to OpenAI twice, once per independent Astra read.
           To categorize unresolved purchases, additional paid Astra requests send only shortened merchant names, amounts, active categories and relevant history summaries.
           API charges may apply. Your optional note stays local unless you use it in a correction.</small>
@@ -45,7 +50,7 @@
       <textarea aria-label="Message MyFinance AI" name="message" rows="2" required
                 placeholder="Describe a transaction or ask about your finances…"></textarea>
       <div class="compose-row">
-        <button class="btn" id="attach" type="button" aria-label="Upload Apple Card PDF">
+        <button class="btn" id="attach" type="button" aria-label="Upload statement PDF">
           <svg class="icon" aria-hidden="true"><use href="#plus"/></svg>Upload
         </button>
         <button class="btn primary" type="submit" disabled>Send</button>

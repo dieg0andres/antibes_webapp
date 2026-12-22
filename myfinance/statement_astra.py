@@ -114,27 +114,36 @@ def _key(text):
     return " ".join(normalize("NFKC", text).casefold().split())
 
 
-def _check(report):
-    _validate(report, _SCHEMA)
-    _require(report["bank"] == "apple_card" and report["currency"] == "USD",
-             "Both reads must identify an Apple Card statement in USD.")
+def check_pages(report):
+    """Validate physical page order independently of each bank's accounting rules."""
     start, end = _day(report["start"]), _day(report["end"])
     _require(0 <= (end - start).days < 45, "Check the statement period.")
     pages = report["pages"]
     _require(1 <= len(pages) <= 40, "Choose one statement with up to 40 pages.")
     _require(0 < sum(len(p["rows"]) for p in pages) <= 1000, "Check the number of statement entries.")
-    issues, rows, evidence = [], [], {}
+    issues = []
     if not report["complete"] or any(not p["readable"] for p in pages):
         issues.append("One or more pages or entries could not be verified.")
     if report["page_count"] not in (None, len(pages)):
         issues.append("The printed page count does not match the pages read.")
-    charges, rewards = defaultdict(int), defaultdict(int)
-    payments = 0
     missing = report["page_count"] is None
     for page_index, page in enumerate(pages, 1):
         missing |= page["number"] is None
         if page["number"] not in (None, page_index):
             issues.append(f"Check page {page_index} for missing or repeated pages.")
+    return start, end, missing, issues
+
+
+def _check(report):
+    _validate(report, _SCHEMA)
+    _require(report["bank"] == "apple_card" and report["currency"] == "USD",
+             "Both reads must identify an Apple Card statement in USD.")
+    start, end, missing, issues = check_pages(report)
+    rows, evidence = [], {}
+    pages = report["pages"]
+    charges, rewards = defaultdict(int), defaultdict(int)
+    payments = 0
+    for page_index, page in enumerate(pages, 1):
         for n, entry in enumerate(page["rows"], 1):
             kind, cents = entry["kind"], entry["cents"]
             day = _day(entry["date"] or entry["posting_date"])
@@ -188,9 +197,9 @@ def _check(report):
     return summary, evidence, rows, controls, missing, issues
 
 
-def reconcile(first, second):
-    summary, entries, rows, totals, missing, issues = _check(first)
-    audit, other, _, _, _, warnings = _check(second)
+def reconcile(first, second, *, check=_check):
+    summary, entries, rows, totals, missing, issues = check(first)
+    audit, other, _, _, _, warnings = check(second)
     issues.extend(warnings)
     if summary != audit:
         issues.append("The two Astra reads disagree on the statement period, pages or printed controls.")

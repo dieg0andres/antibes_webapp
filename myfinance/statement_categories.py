@@ -118,7 +118,7 @@ def classify(rows, before):
                for key, s in active["subcategories"].items()}
     if not choices:
         raise client.AIError("No active categories.")
-    purchases = [[row.number, _name(row.merchant), row.evidence["cents"]] for row in rows]
+    purchases = [[row.number, _name(row.merchant), abs(row.evidence["cents"])] for row in rows]
     data = {
         "active_subcategories": choices,
         "history_columns": ["prior_merchant", "subcategory_id", "frequency", "min_cents",

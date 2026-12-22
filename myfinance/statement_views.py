@@ -18,10 +18,10 @@ from main.private_access import private_view
 
 from .assistant import _admit
 from .models import ImportBatch, Source
-from .statement_astra import MAX_BYTES, READER
+from .statement_astra import MAX_BYTES
 from .statement_files import expire_files
 from .statement_jobs import enqueue
-from .statement_review import SOURCES, STALE, Review, ReviewError, update
+from .statement_review import READERS, SOURCES, STALE, Review, ReviewError, update
 
 
 # Reject cached screens that described a different way of sharing the PDF.
@@ -47,24 +47,30 @@ def upload(request):
         return _error("Reload MyFinance AI to review how the PDF is shared with Astra.", 409)
     files = request.FILES.getlist("file")
     if len(files) != 1 or len(request.FILES) != 1:
-        return _error("Choose one Apple Card statement PDF.")
+        return _error("Choose one statement PDF.")
     file = files[0]
     if (not file.name.lower().endswith(".pdf") or file.size > MAX_BYTES
             or file.content_type not in ("application/pdf", "application/octet-stream", "")):
-        return _error("Choose an Apple Card PDF up to 8 MB.")
+        return _error("Choose a PDF up to 8 MB.")
     note = request.POST.get("message", "").strip()
     if len(note) > 1000 or "\0" in note:
         return _error("Use a note up to 1,000 characters.")
-    if re.search(r"\b(?:checking statement|bank of america statement|boa statement)\b", note, re.I):
-        return _error("This reader is for Apple Card. Check the selected statement and note.")
-    source = Source.objects.filter(active=True, name__iexact=SOURCES["apple_card"]).first()
+    bank = request.POST.get("bank", "apple_card")
+    if bank not in READERS:
+        return _error("Choose Apple Card or Bank of America checking.")
+    if ((bank == "apple_card" and re.search(r"\b(?:checking|bank of america|boa) statement\b", note, re.I))
+            or (bank == "boa_checking" and re.search(r"\bapple card statement\b", note, re.I))):
+        return _error("Check the selected statement account and note.")
+    source = Source.objects.filter(active=True, name__iexact=SOURCES[bank]).first()
     if not source:
-        return _error("Add or activate the Apple Card source first.")
+        return _error(f"Add or activate the {SOURCES[bank]} source first.")
     data = file.read(MAX_BYTES + 1)
     if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-1024:] or b"startxref" not in data[-1024:]:
         return _error("Choose a complete PDF statement.")
     fingerprint = hashlib.sha256(data).hexdigest()
-    prior = ImportBatch.objects.filter(source=source, reader=READER, fingerprint=fingerprint).exclude(state="discarded")
+    prior = ImportBatch.objects.filter(
+        source=source, reader=READERS[bank], fingerprint=fingerprint,
+    ).exclude(state="discarded")
     try:
         expire_files()
         batch = prior.first()
@@ -73,7 +79,7 @@ def upload(request):
                 return JsonResponse({"error": "Wait a moment before uploading another statement."},
                                     status=429, headers={"Retry-After": str(wait)})
             try:
-                batch = enqueue(source, fingerprint, note, data)
+                batch = enqueue(source, fingerprint, note, data, bank)
             except IntegrityError:
                 # A concurrent tab can finish reading this same file first.
                 batch = prior.first()
@@ -116,7 +122,7 @@ def data(request, batch_id):
                 return _error("Reload this review to see how the PDF is shared before retrying.", 409)
             if payload.get("action") == "suggest":
                 review = _snapshot(batch_id)
-                if (review.batch.reader != READER or review.batch.state != "open"
+                if (review.batch.reader not in READERS.values() or review.batch.state != "open"
                         or review.batch.revision != payload.get("revision")):
                     raise ReviewError(STALE)
                 if wait := _admit():

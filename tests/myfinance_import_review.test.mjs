@@ -179,3 +179,29 @@ test("Astra can suggest changes only for small groups of editable drafts", () =>
   assert.equal(selection(batch, many, new Set(many.map(row => row.id))).suggest, false);
   assert.equal(selection(batch, many, new Set(many.slice(0,12).map(row => row.id))).suggest, true);
 });
+
+test("checking selects the correct reader and allows drafts without ledger approval", () => {
+  const file = new File(["%PDF-test"], "example.pdf", {type:"application/pdf"});
+  assert.equal(statementUpload(file, "", "astra-categories", "boa_checking").get("bank"), "boa_checking");
+  assert.throws(() => statementUpload(file, "", "astra-categories", "wrong"));
+  const checking = {...batch, review_only:true};
+  const ready = filterRows(rows, "ready", "");
+  assert.equal(selection(checking, ready, selected).suggest, true);
+  assert.equal(selection(checking, ready, selected).save, false);
+  assert.throws(() => approval(checking, ready, selected));
+});
+
+test("spending confirmation is independent of draft notes and repeated debits", () => {
+  const row = {...rows[5], activity:"wire", posting_date:"2026-04-01", confirmed:false,
+    uncertain:true, caution:"Check the transfer", reason:"Suggestion", subcategory:1, draft_description:""};
+  const controls = {merchant:{value:row.merchant}, category:{value:"1"}, separate:{required:true,checked:false},
+    description:{value:"Bank note"}, comments:{value:""}, include:{required:true,checked:false}};
+  assert.equal(draftChanges(row, controls).onlyNotes, true);
+  controls.include.checked = true;
+  const changes = draftChanges(row, controls);
+  assert.equal(changes.edit.include, true);
+  assert.equal(changes.edit.confirm, false);
+  assert.equal(changes.onlyNotes, false);
+  assert.equal(categoryPrompt(row, new Map()).reason, row.caution);
+  for (const query of ["Wire", "2026-04-01"]) assert.deepEqual(filterRows([row], "review", query), [row]);
+});
