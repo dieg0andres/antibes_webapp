@@ -76,7 +76,9 @@
 .draft-summary h3 { font-size:17px; }
 .draft-top { gap:12px; }
 /* Let the label wrap first, then move the entire price to its own line if needed. */
-.draft-amount, .match strong {
+.matches { margin-top:14px; }
+.answer-amount { display:inline-block; vertical-align:bottom; }
+.draft-amount, .match strong, .answer-amount {
   flex:none;
   margin-left:auto;
   white-space:nowrap;

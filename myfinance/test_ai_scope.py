@@ -46,7 +46,7 @@ class ChatScopeTests(FinanceTestCase):
         for i in range(20):
             reply = self.turn(f"January total {i}", plan(**self.jan))
             self.assertIn("$10.00", reply["text"])
-            self.assertEqual(len(reply["transactions"]), 2)
+            self.assertEqual(reply["transactions"], [])
         state = ai_chat._state(reply["history"])
         self.assertEqual(len(state["history"]), 18)
         self.assertEqual(state["chat_exclusions"], rules)
@@ -94,7 +94,7 @@ class ChatScopeTests(FinanceTestCase):
 
     def test_excluded_activity_does_not_turn_a_recorded_month_into_missing_data(self):
         self.turn("Leave out my card", duration="chat", exclusions=[rule(source_id=self.source.pk)])
-        reply = self.turn("January budget?", plan(report="budget", **self.jan))
+        reply = self.turn("Show January spending and budget.", plan(report="budget", answer_type="breakdown", **self.jan))
         self.assertIn("$0.00", reply["text"])
         self.assertIn("$12.00 under", reply["text"])
         self.assertNotIn("No spending records", reply["text"])
@@ -111,7 +111,7 @@ class ChatScopeTests(FinanceTestCase):
 
         self.tools.side_effect = timeout
         result = self.turn("Q1 budget?", plan(report="budget", start="2025-01-01", end="2025-03-31"))
-        self.assertIn("$14.00 under", str(result["rows"]))
+        self.assertIn("within budget in both months", result["text"])
         self.assertIn("January 2025", result["rows"][0]["value"])
 
     def test_merchant_matching_and_comparisons_apply_to_both_periods(self):
@@ -120,7 +120,7 @@ class ChatScopeTests(FinanceTestCase):
         report = self.turn("February vs January?", plan(report="compare", start="2025-02-01", end="2025-02-28",
                            compare_start="2025-01-01", compare_end="2025-01-31"))
         self.assertIn("$23.00 lower", report["text"])
-        self.assertEqual(len(report["transactions"]), 1)
+        self.assertEqual(report["transactions"], [])
         self.assertIn("$15.00 over", self.turn("January budget?", plan(report="budget", **self.jan))["text"])
 
     def test_rejects_invalid_exclusions_and_unsigned_changes(self):

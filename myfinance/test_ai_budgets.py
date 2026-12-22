@@ -52,11 +52,11 @@ class BudgetAnalysisTests(FinanceTestCase):
         self.allocate(2, 1500)
         self.purchase(date=date(2024, 1, 31), amount_cents=3521127)
         self.purchase(date=date(2024, 2, 29), amount_cents=1500)
-        january = analyze("2024-01-01", "2024-01-31", "2024-03-01")
+        january = analyze("2024-01-01", "2024-01-31", "2024-03-01", answer_type="breakdown")
         self.assertTrue(january["text"].startswith("You finished January 2024 $211.27 over budget."))
         self.assertIn("$35,211.27", january["text"])
         self.assertIn("$35,000.00", january["text"])
-        february = analyze("2024-02-01", "2024-02-29", "2024-03-01", category_id=self.food.pk)
+        february = analyze("2024-02-01", "2024-02-29", "2024-03-01", category_id=self.food.pk, answer_type="breakdown")
         self.assertIn("right on your Food budget", february["text"])
         self.assertIn("$15.00", february["text"])
 

@@ -161,11 +161,23 @@ class AnalystCases(TestCase):
                   r"72\.40%", period=MAR, baseline=FEB, calculation=("change_percent", None)),
         }
 
-    def assert_answer(self, case, reply):
-        text = reply["text"] + " " + " ".join(f"{row['label']} {row['value']}" for row in reply.get("rows", []))
-        if case.filters.get("limit") == 1 and case.filters.get("group_by") is None:
-            text += " " + " ".join(f"{t['merchant']} {t['amount']}" for t in reply.get("transactions", []))
-        # Match complete dollar amounts. A transaction preview must never satisfy an aggregate.
+    def assert_answer(self, case, reply, *, reference=False):
+        # Only requested breakdowns can answer via rows. Independent math checks can inspect
+        # the raw budget and calculation evidence, which must stay private in ordinary replies.
+        breakdown = case.filters.get("group_by") and case.filters.get("limit") != 1
+        text = reply["text"]
+        self.assertFalse(reply.get("transactions"))
+        self.assertNotIn("Latest entry", str(reply.get("rows")))
+        if breakdown or reference:
+            text += " " + " ".join(f"{row['label']} {row['value']}" for row in reply.get("rows", []))
+        else:
+            self.assertFalse(reply.get("rows"))
+        self.assertNotRegex(text, r"recorded transactions|latest matches|Merchant matches|Latest entry")
+        monthly_variance = (case.filters.get("report") == "budget"
+                            and case.filters["start"][:7] == case.filters["end"][:7]
+                            and any(isinstance(value, int) for value in case.expected))
+        if case.filters.get("limit") == 1 or (monthly_variance and not reference):
+            self.assertEqual(text.count("$"), 1)
         text = text.lower().replace(",", "")
         self.assertNotIn("which part of your saved activity", text)
         for expected in case.expected:
@@ -180,7 +192,13 @@ class AnalystCases(TestCase):
         """Run each calculation directly with the same independent answer key as live runs."""
         for number, case in self.cases().items():
             with self.subTest(case=number, prompt=case.prompt):
+                single = case.filters.get("limit") == 1 and not case.filters.get("group_by")
+                kind = "transaction" if single else "count" if number == 25 else "answer"
+                if case.filters.get("group_by") and case.filters.get("limit") != 1:
+                    kind = "breakdown"
                 plan = {**dict.fromkeys(ai_questions.PLAN_SCHEMA["properties"]), "report": "summary",
+                        "answer_type": kind,
+                        "fields": [], "rank": 1 if single else None,
                         "metric": "spending", "order": "latest", "group_by": "none", "limit": 8, **case.filters}
                 reply = ai_questions.execute(plan, {}, TODAY)
                 if case.calculation:
@@ -195,7 +213,10 @@ class AnalystCases(TestCase):
                     })
                     self.assertIn("refs", result)
                     reply["rows"].extend(investigation.calculations)
-                self.assert_answer(case, reply)
+                reference = case.filters.get("report") == "budget" or bool(case.calculation)
+                if not reference:
+                    reply = ai_questions.present(reply, plan)
+                self.assert_answer(case, reply, reference=reference)
 
     @skipUnless(os.environ.get("MYFINANCE_EVAL_LIVE") == "1", "Opt in to billed Astra evaluations")
     def test_live_questions(self):

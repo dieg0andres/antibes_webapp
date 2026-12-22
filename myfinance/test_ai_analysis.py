@@ -88,6 +88,8 @@ class AnalystTests(FinanceTestCase):
         self.tools.side_effect = scenario
         reply = self.turn("Exclude February, then reduce it by 15%.", report="investigate")
         self.assertIn("$17.00", reply["text"])
+        self.assertEqual(reply["transactions"], [])
+        self.assertEqual(reply["rows"], [])
         self.assertEqual(reply["context"]["exclude_months"], ["2025-02"])
         self.assertEqual(Transaction.objects.count(), 4)
 
@@ -97,7 +99,7 @@ class AnalystTests(FinanceTestCase):
 
         def comparison(instructions, data, tools, execute, schema, **kwargs):
             filters = dict(data["suggested_filters"], report="compare", details=False)
-            execute("activity", filters)
+            execute("activity", dict(filters, details=True))
             execute("calculate", {"operation": "change_percent", "refs": ["r1.total_cents", "r1.previous_cents"],
                                   "parameter": None})
             return {"primary": 1, "answer": "Spending increased by {{calc1}}."}
@@ -106,6 +108,12 @@ class AnalystTests(FinanceTestCase):
         result = self.turn("Percentage increase?", report="investigate", start="2025-03-01",
                            end="2025-03-31", compare_start="2025-02-01", compare_end="2025-02-28")
         self.assertEqual(result["text"], "Spending increased by 72.40%.")
+        self.assertEqual(result["transactions"], [])
+        self.assertEqual(result["rows"], [])
+        shown = self.turn("Show the math", report="investigate", answer_type="calculation",
+                          start="2025-03-01", end="2025-03-31", compare_start="2025-02-01", compare_end="2025-02-28")
+        self.assertEqual(shown["rows"], [{"label": "Change percent", "value": "72.40%"}])
+        self.assertEqual(shown["transactions"], [])
 
     def test_history_is_tab_scoped_bounded_and_tampering_rejected(self):
         self.purchase()
@@ -121,6 +129,17 @@ class AnalystTests(FinanceTestCase):
         self.prior = {}
         self.turn("New chat")
         self.assertEqual(self.route.call_args.args[1]["history"], [])
+
+    def test_verified_quarter_in_prose_is_allowed_but_invented_numbers_are_not(self):
+        inquiry = ai_analysis.Investigation("2026-01-01")
+        inquiry.add({"context": plan(start="2025-01-01", end="2025-03-31"), "facts": {"total_cents": 425},
+                     "rows": [], "text": "Summary", "transactions": []})
+        for label in ("Q1 2025", "the first quarter of 2025"):
+            answer = inquiry.finish({"primary": 1, "answer": f"In {label} you spent {{{{r1.total_cents}}}}."})
+            self.assertIn("$4.25", answer["text"])
+        for invalid in ("Q2 2025", "the first quarter of 2024", "$2025", "2025 purchases", "Q1 2025.99"):
+            with self.subTest(label=invalid), self.assertRaises(ValueError):
+                inquiry.finish({"primary": 1, "answer": invalid + " and {{r1.total_cents}}."})
 
     def test_malformed_arguments_unverified_numbers_and_invalid_tool_are_not_answers(self):
         inquiry = ai_analysis.Investigation("2026-12-21")
@@ -160,8 +179,8 @@ class AnalystTests(FinanceTestCase):
         reply = self.turn("Add up the rest", report="budget", start="2025-01-01", end="2025-02-28")
         self.assertIn("2025-01-01 to 2025-02-28", reply["text"])
         self.assertIn("$8.00", reply["text"])
-        self.assertIn("excluding 2025-01", reply["rows"][0]["label"])
-        self.assertEqual(reply["rows"][0]["value"], "$2.00")
+        self.assertIn("excluding 2025-01 came to $2.00", reply["text"])
+        self.assertEqual(reply["rows"], [])
 
     def test_empty_and_provisional_months_are_not_zero_valued_operands(self):
         self.purchase(date=date(2025, 2, 10))
@@ -184,7 +203,8 @@ class AnalystTests(FinanceTestCase):
         self.purchase(source=Source.objects.create(name="Other card"), date=date(2025, 3, 1))
         MonthlyBudget.objects.create(month=date(2025, 2, 1), category=self.food, amount_cents=1000)
         reply = self.turn("Was I over?", report="budget", start="2025-02-01", end="2025-02-28")
-        self.assertIn("Latest spending on Test account was 2025-02-10", reply["text"])
+        self.assertIn("totals may be incomplete", reply["text"])
+        self.assertNotIn("Test account", reply["text"])
 
     def test_88_seconds_shared_across_interpretation_and_tools(self):
         self.tools.return_value = {"primary": 0, "answer": "Which category?"}

@@ -103,7 +103,8 @@ def _context(context, options):
     filters = context.get("filters", {})
     if filters != {}:
         if isinstance(filters, dict):
-            filters = {"exclude_months": None, **filters}  # Pre-upgrade tab
+            filters = {"exclude_months": None, "answer_type": "answer", "rank": None, "fields": [],
+                       **filters}  # Pre-upgrade tab
         ai_questions.validate(filters)
     previous = _previous(context, options)
     total = context.get("total", len(previous))
@@ -150,6 +151,7 @@ def _report(result, data, deadline):
             report = ai_analysis.analyze(data, initial=report, deadline=deadline, scope=scope)
     if "clarification" in report:
         return {"action": "clarify", "text": report["clarification"]}
+    report = ai_questions.present(report, plan)
     if duration or scope:
         if scope:
             label = "Excluded this time" if duration == "once" else "Excluded in this chat"
@@ -158,8 +160,6 @@ def _report(result, data, deadline):
             label = "Chat exclusions"
             value = "Paused for this answer" if duration == "once" else "Cleared"
         report["rows"].insert(0, {"label": label, "value": value})
-    for key in ("facts", "coverage", "caveats"):
-        report.pop(key, None)
     return {"action": "report", **report,
             "history": _remember(data["history"], standing, data["message"], report)}
 

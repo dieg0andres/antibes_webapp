@@ -48,8 +48,15 @@ amount, source, type and classification of each suggestion.
   merchants, categories and accounts. Try “How many months this year was I
   over budget?” followed by “Exclude April. What changes?” or “What would
   a 15% cut in travel spending have saved?” Check the dates and filters.
-  Totals cover all matching saved transactions. The breakdown or transaction
-  preview shows up to 50 matches, usually eight.
+  Totals cover all matching saved transactions. Ask “What was my second
+  largest restaurant purchase, when and how much?” to see one purchase.
+  “Show the two largest restaurant purchases” lists both. Each purchase
+  counts separately, with newer purchases first for equal amounts.
+- Regular answers omit account dates, transaction previews and intermediate
+  calculations. Ask for a list, a breakdown or the math to see those details.
+  Lists and breakdowns show up to 50 matches, usually eight. Ask “How up to
+  date is each account?” to check coverage. A gap that may affect the answer
+  can still trigger a short warning.
 - To keep a rule across questions, try “For the rest of this chat, leave out
   home improvements of $5,000 or more.” A report shows what was excluded.
   Try “Include everything for this answer only” or “Clear my exclusions.”
@@ -141,7 +148,7 @@ API and incurs charges. It creates its own Django test database. Set
 ```sh
 source .venv/bin/activate
 unset SQLITE_PATH
-MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_cases
+MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_cases myfinance.test_ai_restaurants
 ```
 
 ## Dashboard

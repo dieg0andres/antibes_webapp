@@ -153,7 +153,8 @@ class AssistantTests(FinanceTestCase):
         self.assertIn("$7.25", result["text"])
         result2 = self.post("And refunds?", context=json.dumps({"filters": result["context"]})).json()
         self.assertIn("$3.00", result2["text"])
-        self.assertEqual(len(result2["transactions"]), 1)
+        self.assertEqual(result2["transactions"], [])
+        self.assertEqual(result2["rows"], [])
         self.assertEqual(Transaction.objects.count(), 3)
         self.search.assert_not_called()
 

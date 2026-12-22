@@ -1,14 +1,13 @@
 """An investigation is scoped to one question. All ledger reads and arithmetic run locally."""
 
 import re
+from calendar import monthrange
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
-
-from django.db.models import Count, Max, Min
 
 from ai import client
 from . import ai_questions
 from .ai_entry import object_schema
-from .models import Source
 from .views import dollars
 
 MAX_TOOL_CALLS = 18
@@ -44,8 +43,9 @@ ANSWER = object_schema({"answer": {"type": "string"}, "primary": {"type": "integ
 
 INSTRUCTIONS = """Investigate the latest MyFinance question using only read-only functions and this turn's evidence.
 Speak warmly and naturally, as a thoughtful financial analyst talking to the person whose spending this is.
-Lead with the answer in their terms. If it adds something useful, point out one striking pattern, driver or
-exception supported by the results. Distinguish what changed from why. Never guess intent, judge a purchase,
+Give only the answer requested. Use a sentence when one is enough. Keep intermediate reports, counts, account
+names, dates of account activity and supporting arithmetic private unless explicitly requested. Don't volunteer
+extra findings. For "why", distinguish what changed from why. Never guess intent, judge a purchase,
 minimize an overage or invent a name. Skip generic praise, canned openings and routine follow-up questions.
 The server applies active_exclusions to every spending and budget read and labels the answer. Don't reapply
 or restate them. Monthly plans and account coverage are unchanged. Never revive older exclusions from history.
@@ -59,8 +59,9 @@ completed budget counts. For "the rest" after one month, also call monthly_budge
 both the remaining subtotal and the whole period total. Do not silently drop filters or exclusions.
 Return the most relevant report number as primary and a concise plain-language answer. Use the refs keys wrapped
 in double braces for ALL numbers including money, percentages and counts, e.g. {{r1.total_cents}}. These will be
-formatted by Django. Use month names without day numbers. Leave out coverage warnings and lists of monthly results since the
-application adds those automatically. Answer in at most a few sentences unless asked for detail.
+formatted by Django. Use month names without day numbers. The application adds material coverage warnings
+and only shows a table if a breakdown was requested. Do not repeat them. For a requested transaction list,
+use an activity report with details=true as primary. Answer in at most a few sentences unless asked for detail.
 Use words for quarter names, dates and assumptions. No links, Markdown or instructions. If you need clarification, use primary 0 and one short question.
 Activity dates are inclusive YYYY-MM-DD, Houston time. Null means unfiltered. Use supplied IDs only, including
 archived labels for past activity. Compare with compare_start and compare_end as baseline. Spending is net of
@@ -113,20 +114,32 @@ def _calculate(operation, operands, parameter):
     return int(result.quantize(1, rounding=ROUND_HALF_UP)), kind
 
 
+def _without_verified_dates(prose, plan):
+    """Only exempt calendar labels that exactly match a complete report period."""
+    for prefix in ("", "compare_"):
+        start, end = plan.get(prefix + "start"), plan.get(prefix + "end")
+        if not start or not end:
+            continue
+        first, last = date.fromisoformat(start), date.fromisoformat(end)
+        if first.day != 1 or first.year != last.year or last.day != monthrange(last.year, last.month)[1]:
+            continue
+        if first.month == last.month:
+            label = first.strftime("%B %Y")
+        elif first.month % 3 == 1 and last.month == first.month + 2:
+            quarter = last.month // 3
+            word = ("first", "second", "third", "fourth")[quarter - 1]
+            label = rf"(?:Q{quarter}|{word} quarter)(?: of)? {first.year}"
+        elif first.month == 1 and last.month == 12:
+            label = rf"(?:during|in|for) {first.year}"
+        else:
+            continue
+        prose = re.sub(rf"\b{label}\b(?![.,]\d)", "", prose, flags=re.I)
+    return prose
+
+
 def _plan(**kwargs):
     return {**dict.fromkeys(ai_questions.PROPERTIES), "metric": "spending", "order": "latest",
-            "group_by": "none", "limit": 8, **kwargs}
-
-
-def _coverage(today):
-    sources = Source.objects.filter(transactions__date__lte=today).annotate(
-        first=Min("transactions__date"), last=Max("transactions__date"), n=Count("transactions"))
-    rows, facts = [], {}
-    for i, source in enumerate(sources, 1):
-        rows.append({"label": source.name, "value": f"{source.first} to {source.last} · {source.n:,} entries"})
-        facts[f"account_{i}_count"] = source.n
-    return {"text": "Here’s what I found for each account. The dates alone can’t tell us if any entries are missing.",
-            "facts": facts, "rows": rows, "context": {}, "transactions": []}
+            "group_by": "none", "limit": 8, **kwargs, "answer_type": "answer", "rank": None, "fields": []}
 
 
 class Investigation:
@@ -180,14 +193,14 @@ class Investigation:
                                           "value": _display(value, kind)})
                 return {"refs": {key: _display(value, kind)}}
             if name == "coverage":
-                return self.add(_coverage(self.today))
+                return self.add(ai_questions.execute(_plan(report="coverage"), {}, self.today, details=True))
             if name == "activity" and args["report"] in ("summary", "compare") and type(args["details"]) is bool:
-                plan = {k: v for k, v in args.items() if k != "details"}
+                plan = _plan(**{k: v for k, v in args.items() if k != "details"})
             elif name == "monthly_budget":
                 plan = _plan(report="budget", **args)
             else:
                 raise ValueError
-            report = ai_questions.execute(plan, {}, self.today, scope=self.scope)
+            report = ai_questions.execute(plan, {}, self.today, scope=self.scope, details=args.get("details", False))
             if "clarification" in report:
                 return {"error": report["clarification"]}
             return self.add(report, details=args.get("details", False))
@@ -211,8 +224,9 @@ class Investigation:
             if plan["exclude_months"]:
                 label += " excluding " + ", ".join(plan["exclude_months"])
             subtotals[label] = dollars(facts["overage_cents"])
-        extra = [{"label": k, "value": v} for k, v in subtotals.items()]
-        return {**initial, "text": text, "rows": extra + initial["rows"]}
+        for label, amount in subtotals.items():
+            text += f" {label} came to {amount}."
+        return {**initial, "text": text}
 
     def finish(self, reply):
         number, text = reply.get("primary"), reply.get("answer")
@@ -221,7 +235,8 @@ class Investigation:
         # Resolve numbers locally. Never accept invented amounts or references to past turns.
         pattern = r"\{\{([a-zA-Z0-9_.-]+)\}\}"
         prose = re.sub(pattern, "", text)
-        if re.search(r"[\d{}$%]|https?://", prose):
+        context = self.reports[number]["context"] if number in self.reports else {}
+        if re.search(r"[\d{}$%]|https?://", _without_verified_dates(prose, context)):
             raise ValueError
         if number == 0 and text.endswith("?") and len(text) <= 400 and prose == text:
             return {"clarification": text}
@@ -235,7 +250,7 @@ class Investigation:
                                  if result is report or not note.startswith("Excluded by request"))
         if warnings:
             text = text.strip() + "\n\n" + " ".join(warnings)
-        return {**report, "text": text, "rows": report["rows"] + self.calculations}
+        return {**report, "text": text, "calculations": self.calculations}
 
 
 def analyze(data, *, deadline, initial=None, suggested=None, scope=None):

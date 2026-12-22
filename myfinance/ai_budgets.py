@@ -94,7 +94,7 @@ def _position(delta, budget):
     return f"{_variance(delta)} {budget}" if delta else f"right on {budget}"
 
 
-def _month_answer(name, item, budget, current):
+def _month_answer(name, item, budget, current, detailed):
     # The plan doesn't say whether the user asked "over?" or "under?".
     # Give the direction and amount first so either question gets a direct answer.
     actual, plan, delta = item["spending_cents"], item["budget_cents"], item["delta_cents"]
@@ -111,6 +111,8 @@ def _month_answer(name, item, budget, current):
         answer = f"Based on the entries I have for {name}, you were {position}."
     else:
         answer = f"You finished {name} {position}."
+    if not detailed:
+        return answer
     if not delta:
         verb = "matches" if current else "matched"
         return f"{answer} Your net spending {verb} your plan of {dollars(plan)}."
@@ -156,7 +158,7 @@ def _caveat(reason, names, category, latest):
 
 
 @transaction.atomic
-def analyze(start, end, today, *, category_id=None, exclude_months=(), scope=None):
+def analyze(start, end, today, *, category_id=None, exclude_months=(), scope=None, answer_type="answer"):
     """Compare month by month, keeping tentative results out of closed-month totals."""
     start, requested_end, today = map(_date, (start, end, today))
     end = min(requested_end, today)
@@ -176,6 +178,14 @@ def analyze(start, end, today, *, category_id=None, exclude_months=(), scope=Non
         if len(dates) == len(exclude_months):
             return {"clarification": "That leaves no months to compare. Should I include the excluded months this time?"}
     category, plans, historical, spending, latest, by_source = _records(start, end, today, category_id, scope)
+    if answer_type == "budget_amount":
+        if (requested_end.year, requested_end.month) != (start.year, start.month):
+            return {"clarification": "Which month’s budget would you like to check?"}
+        plan = plans.get(start)
+        label = f"{category} budget" if category else "budget"
+        text = (f"Your {label} for {start:%B %Y} was {dollars(plan)}." if plan is not None
+                else f"I couldn’t find a {label} for {start:%B %Y}.")
+        return {"text": text, "rows": [], "transactions": [], "facts": {"budget_cents": plan}}
     months, rows = [], []
     single = len(dates) - len(exclude_months) == 1
     skipped = defaultdict(list)
@@ -217,7 +227,8 @@ def analyze(start, end, today, *, category_id=None, exclude_months=(), scope=Non
         facts.update(spending_cents=actual, budget_cents=plan, delta_cents=delta)
         label = "Historical monthly total" if day in historical else "Monthly budget"
         rows.append({"label": label, "value": dollars(plan) if plan is not None else "No allocation on file"})
-        text = _month_answer(name, item, budget, day == today.replace(day=1))
+        text = _month_answer(name, item, budget, day == today.replace(day=1),
+                             answer_type in ("breakdown", "calculation"))
         if delta is not None:
             rows.append({"label": "Over budget" if delta > 0 else "Remaining", "value": dollars(abs(delta))})
     else:
@@ -228,13 +239,11 @@ def analyze(start, end, today, *, category_id=None, exclude_months=(), scope=Non
             {"label": "Net after savings", "value": _variance(facts["net_cents"])},
         ]
     caveats = [_caveat(reason, names, category, latest) for reason, names in skipped.items()]
-    # An inactive card may simply be unused. Surface stale account dates as
-    # evidence without declaring an import incomplete based on inactivity alone.
+    # Flag possible gaps without listing each account or declaring an import incomplete.
     if count:
         through = max(_last(dates[m["month"]]) for m in months if m["status"] == "included")
-        for source, last in by_source.items():
-            if last < through:
-                caveats.append(f"Latest spending on {source} was {last}.")
+        if any(last < through for last in by_source.values()):
+            caveats.append("Some accounts have no recent entries, so these totals may be incomplete.")
     if requested_end > today:
         caveats.append(f"I left out future dates after {today}.")
     coverage = " ".join(caveats)
