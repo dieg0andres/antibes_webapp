@@ -105,7 +105,7 @@ def astra_report():
                     rewards=rewards, kind=kind, holder=holder)
 
     return {
-        "bank": "apple_card", "currency": "USD", "complete": True,
+        "institution": "Apple Card", "account_type": "credit_card", "currency": "USD", "complete": True,
         "start": "2026-04-01", "end": "2026-04-30", "page_count": 4,
         "opening": 10000, "closing": 16950, "payments": -5000, "charges": 11950,
         "interest": 0, "rewards": 174,
@@ -146,7 +146,8 @@ def checking_report():
     debit = entry("withdrawals", "funding", -500, "Account funding ref 111", "Demo Fund")
     totals = {"deposits": 20250, "withdrawals": -11300, "checks": -2000, "fees": -100}
     return {
-        "bank": "boa_checking", "currency": "USD", "start": "2026-06-01", "end": "2026-06-30",
+        "institution": "Bank of America", "account_type": "checking", "currency": "USD",
+        "start": "2026-06-01", "end": "2026-06-30",
         "complete": True, "page_count": 4, "opening": 8000, "closing": 14850,
         "summary": totals, "subtotals": totals.copy(), "check_count": 1,
         "check_images": [dict(page=4, number="123", cents=2000, payee="Sample Studio", memo="Art lessons")],
@@ -159,5 +160,118 @@ def checking_report():
                 entry("fees", "fee", -100, "ATM Fee ref 111", "Test Cafe"),
             ]},
             {"number": 4, "readable": True, "rows": []},
+        ],
+    }
+
+
+def checking_pdf():
+    """Grouped activity, a continuation page and a non-negotiable check facsimile."""
+    pages = [[
+        [(36, "Bank of America"), (218, "Advantage Plus Banking - Checking"), (505, f"Page {n} of 4")],
+        [(36, "June 1 - June 30, 2026"), (218, "Fictional statement"), (505, "USD")],
+        [],
+    ] for n in range(1, 5)]
+    pages[0].extend([
+        [(36, "Account summary")],
+        [(36, "Beginning balance"), (505, "$80.00")],
+        [(36, "Deposits and other additions"), (505, "$202.50")],
+        [(36, "Withdrawals and other subtractions"), (505, "-$113.00")],
+        [(36, "Checks"), (505, "-$20.00")],
+        [(36, "Service fees"), (505, "-$1.00")],
+        [(36, "Ending balance"), (505, "$148.50")],
+    ])
+    heading = [(36, "Date"), (120, "Description"), (266, "Payee")]
+    amount = (505, "Amount")
+    pages[1].extend([
+        [(36, "Deposits and other additions")], [*heading, amount],
+        [(36, "06/02/26"), (120, "Deposit Ref 9001"), (266, "Deposit"), (505, "$200.00")],
+        [(36, "06/02/26"), (120, "Shop refund 9002"), (266, "Sample Shop"), (505, "$2.50")],
+        [(36, "Total deposits and other additions"), (505, "$202.50")],
+        [],
+        [(36, "Withdrawals and other subtractions")],
+        [*heading, (344, "Purchase date"), (433, "Status"), amount],
+        [(36, "06/02/26"), (120, "Card repayment"), (266, "Sample Card"), (505, "-$60.00")],
+        [(36, "06/02/26"), (120, "Transfer to savings"), (266, "Savings"), (505, "-$40.00")],
+        [(36, "06/02/26"), (120, "Purchase Cafe ref 9010"), (266, "Test Cafe"), (344, "05/31/26"), (505, "-$3.00")],
+        [(36, "06/02/26"), (120, "Authorization"), (266, "Demo"), (433, "Pending"), (505, "-$2.20")],
+        [(36, "Continued on next page")],
+    ])
+    pages[2].extend([
+        [(36, "Withdrawals and other subtractions (continued)")], [*heading, amount],
+        [(36, "06/02/26"), (120, "Account funding ref 111"), (266, "Demo Fund"), (505, "-$5.00")],
+        [(36, "06/02/26"), (120, "Account funding ref 111"), (266, "Demo Fund"), (505, "-$5.00")],
+        [(36, "Total withdrawals and other subtractions (posted only)"), (505, "-$113.00")],
+        [],
+        [(36, "Checks")],
+        [(36, "Date"), (120, "Check number"), (505, "Amount")],
+        [(36, "06/02/26"), (120, "123"), (505, "-$20.00")],
+        [(36, "Total checks"), (120, "1 check"), (505, "-$20.00")],
+        [],
+        [(36, "Service fees")], [*heading, amount],
+        [(36, "06/02/26"), (120, "ATM Fee ref 111"), (266, "Test Cafe"), (505, "-$1.00")],
+        [(36, "Total service fees"), (505, "-$1.00")],
+    ])
+    pages[3].extend([
+        [(36, "Check images"), (120, "Check 123"), (505, "$20.00")],
+        [],
+        [(76, "SAMPLE - VOID"), (410, "June 1, 2026"), (505, "No. 123")],
+        [],
+        [(76, "Pay to the order of"), (180, "Sample Studio"), (505, "$20.00")],
+        [(76, "Twenty and 00/100 dollars")],
+        [],
+        [(76, "Memo"), (180, "Art lessons"), (410, "NON-NEGOTIABLE")],
+    ])
+    return make_pdf(pages)
+
+
+def third_pdf():
+    """An unfamiliar chronological ledger. Print all controls independently of the mock."""
+    pages = [[
+        [(36, "Harbor Community Bank"), (212, "Everyday Checking"), (424, "July 1 - July 31, 2026")],
+        [(36, "Fictional statement"), (212, "USD"), (424, f"Page {n} of 2")],
+        [],
+        [(36, "Posted"), (104, "Purchased"), (174, "Activity"), (374, "Out"), (440, "In"), (512, "Balance")],
+    ] for n in (1, 2)]
+    pages[0].extend([
+        [(174, "Opening balance"), (512, "$300.00")],
+        [(36, "Jul 01"), (174, "Payroll deposit 801"), (440, "$150.00"), (512, "$450.00")],
+        [(36, "Jul 02"), (104, "Jun 30"), (174, "Harbor Books purchase 802"), (374, "$29.75"), (512, "$420.25")],
+        [(36, "Jul 06"), (174, "Harbor Books refund 803"), (440, "$4.25"), (512, "$424.50")],
+    ])
+    pages[1].extend([
+        [(36, "Jul 09"), (174, "Sunset Bakery purchase 804"), (374, "$7.50"), (512, "$417.00")],
+        [(36, "Jul 31"), (174, "Monthly service fee"), (374, "$2.00"), (512, "$415.00")],
+        [(174, "Closing balance"), (512, "$415.00")],
+        [],
+        [(36, "Monthly summary")],
+        [(36, "Deposits and credits"), (174, "Withdrawals"), (310, "Checks"), (440, "Fees")],
+        [(36, "$154.25"), (174, "-$37.25"), (310, "$0.00"), (440, "-$2.00")],
+    ])
+    return make_pdf(pages)
+
+
+def third_report():
+    """Expected two-page transcription of the fictional Harbor Community Bank statement."""
+    def entry(day, section, activity, cents, description, merchant, purchase=""):
+        return dict(date=f"2026-07-{day:02}", purchase_date=purchase, section=section, activity=activity,
+                    cents=cents, description=description, merchant=merchant)
+
+    return {
+        "institution": "Harbor Community Bank", "account_type": "checking", "currency": "USD",
+        "start": "2026-07-01", "end": "2026-07-31", "complete": True, "page_count": 2,
+        "opening": 30000, "closing": 41500,
+        "summary": {"deposits": 15425, "withdrawals": -3725, "checks": 0, "fees": -200},
+        "subtotals": {"deposits": None, "withdrawals": None, "checks": None, "fees": None},
+        "check_count": None, "check_images": [],
+        "pages": [
+            dict(number=1, readable=True, rows=[
+                entry(1, "deposits", "deposit", 15000, "Payroll deposit 801", "Payroll"),
+                entry(2, "withdrawals", "expense", -2975, "Harbor Books purchase 802", "Harbor Books", "2026-06-30"),
+                entry(6, "deposits", "refund", 425, "Harbor Books refund 803", "Harbor Books"),
+            ]),
+            dict(number=2, readable=True, rows=[
+                entry(9, "withdrawals", "expense", -750, "Sunset Bakery purchase 804", "Sunset Bakery"),
+                entry(31, "fees", "fee", -200, "Monthly service fee", "Monthly service fee"),
+            ]),
         ],
     }
