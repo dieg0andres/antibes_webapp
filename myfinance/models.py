@@ -240,6 +240,9 @@ class MonthlyIncome(MoneyRecord):
     month = models.DateField()
     person = models.CharField(max_length=7, choices=INCOME_PEOPLE)
     bucket = models.CharField(max_length=9, choices={"total": "Historical total", **INCOME_BUCKETS})
+    # A manual total may already include any number of the statement's deposits.
+    # NULL keeps pre-existing totals intact and gets the same protection as manual edits.
+    from_statements = models.BooleanField(null=True, blank=True)
 
     class Meta:
         constraints = [
@@ -288,6 +291,9 @@ class ImportRow(models.Model):
     number = models.PositiveIntegerField()
     # Preserve the signed amount, original text, date, page and cardholder independently of edits.
     evidence = models.JSONField()
+    # Only new, eligible checking deposits have an income destination. The original
+    # posting date and amount always stay in evidence, independent of the chosen month.
+    income = models.JSONField(null=True, blank=True)
     merchant = models.CharField(max_length=255, blank=True)
     draft_description = models.TextField(blank=True)
     draft_comments = models.TextField(blank=True)

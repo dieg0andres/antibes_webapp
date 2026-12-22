@@ -18,6 +18,7 @@ from .statement_accounts import LEGACY_CHECKING, READERS, existing, source_valid
 from .statement_astra import READER
 from .statement_categories import DISCLOSURE
 from .statement_files import RETENTION, remove_after_commit
+from .statement_income import DepositReview, destination, initial_income
 from .statement_pages import page_review
 from .statement_suggestions import local_suggestions, merchant_key, propose
 
@@ -75,8 +76,10 @@ def prepare_rows(batch, document):
         merchant, reason = excluded or (draft["merchant"], draft["reason"])
         if excluded and entry.get("payee"):
             merchant = entry["payee"]
+        income = initial_income(document, entry)
         rows.append(ImportRow(
-            batch=batch, number=entry["id"], evidence=entry, decision="excluded" if excluded else "",
+            batch=batch, number=entry["id"], evidence=entry, income=income,
+            decision="excluded" if excluded and not income else "",
             merchant=merchant, proposed_subcategory=draft.get("subcategory"),
             category_source="history" if draft.get("subcategory") else "",
             reason=reason,
@@ -129,6 +132,7 @@ class Review:
             active=True, category__active=True,
         )}
         self.rows = {row.number: row for row in batch.rows.select_related("transaction")}
+        self.deposits = DepositReview(batch, self.rows.values())
         self.page_review = page_review(batch, self.rows.values())
         self.linked = {row.transaction_id for row in self.rows.values() if row.transaction_id}
         self.nearby = _nearby(batch, self.rows.values())
@@ -162,9 +166,10 @@ class Review:
             reason = "This classification is no longer active. Choose a category."
         if evidence.get("pending"):
             reason = "Pending. Wait for the final posted charge."
-        if row.decision in ("saved", "matched") and not row.transaction_id:
+        if row.income is None and row.decision in ("saved", "matched") and not row.transaction_id:
             reason = "The linked transaction was deleted after review. Check your ledger."
         saved = row.transaction if row.decision == "saved" else None
+        deposit = self.deposits.details(row) if row.income is not None else {}
         return {
             **evidence, "merchant": row.merchant, "reason": reason, "manual": row.manual,
             "caution": caution, "balance_only": evidence["kind"] in BALANCE_ONLY,
@@ -175,6 +180,7 @@ class Review:
             "status": row.decision or ("pending" if evidence.get("pending") else "ready" if ready else "review"),
             "matches": matches,
             "transaction_id": row.transaction_id, "repeat": repeat, "confirmed": confirmed, "check": check,
+            **deposit,
         }
 
     def payload(self):
@@ -205,14 +211,32 @@ class Review:
         action, number = data["action"], data.get("id")
         if action == "reopen":
             row = self.rows.get(number) if type(number) is int else None
-            if not row or row.decision not in ("excluded", "matched") or row.evidence["kind"] in BALANCE_ONLY:
+            if (not row or row.decision not in ("excluded", "matched")
+                    or (row.evidence["kind"] in BALANCE_ONLY and row.income is None)):
                 raise ReviewError("This decision cannot be reopened.")
             row.decision, row.transaction, row.linked_id, row.confirmation = "", None, None, ""
         else:
             row = self.open_row(number)
             detail = self.details(row)
             if action == "exclude":
+                # "Already included" relies on the total in another tab still being current.
+                if row.income is not None and "check" in data and (
+                        data["check"] != detail["check"] or not detail["income"]["warning"]):
+                    raise ReviewError("Income changed. Reload and check whether this deposit is already included.")
                 row.decision = "excluded"
+            elif action == "income":
+                tag = destination(data)
+                if row.income is None or not tag:
+                    raise ReviewError("Choose a posted deposit, person, income type and month from January 2027.")
+                if data.get("check") != detail["check"]:
+                    raise ReviewError("Income has changed. Reload and check this deposit again.")
+                if data.get("confirm") is True:
+                    if not detail["income"]["warning"] or destination(detail["income"]) != tag:
+                        raise ReviewError("Check the amount for this person, income type and month before adding it.")
+                    row.confirmation = detail["check"]
+                else:
+                    row.confirmation = ""
+                row.income, row.manual = tag, True
             elif row.evidence["kind"] not in SPENDING:
                 raise ReviewError("Leave this entry for review or exclude it.")
             elif data.get("check") != detail["check"]:
@@ -245,7 +269,10 @@ class Review:
 
     def preview(self, data):
         numbers = selection(data, limit=12)
-        suggestions = propose([self.details(self.open_row(n)) for n in numbers], data.get("message", ""))
+        rows = [self.open_row(n) for n in numbers]
+        if any(row.income is not None for row in rows):
+            raise ReviewError("Choose the person and income type directly on the deposit.")
+        suggestions = propose([self.details(row) for row in rows], data.get("message", ""))
         value = [self.batch.pk.hex, self.batch.revision, suggestions]
         return {"proposals": suggestions, "token": signing.dumps(value, salt=SIGNING_SALT)}
 
@@ -287,7 +314,7 @@ class Review:
     def pages_checked(self):
         return bool(self.page_review and self.page_review["confirmed"] == self.page_review["pages"])
 
-    def approve(self, numbers, request_id, manual_pages):
+    def approve(self, numbers, request_id, manual_pages, income_checks):
         batch = self.batch
         if self.review_only:
             raise ReviewError("This statement was opened for draft review only. Ledger saves are disabled.")
@@ -298,12 +325,19 @@ class Review:
                 raise ReviewError("Resolve the statement discrepancy before saving.")
         elif batch.verification not in ("reconciled", "rows_only") or manual_pages is not None:
             raise ReviewError("Resolve the statement discrepancy before saving.")
-        net, created = 0, []
+        net, created, deposits = 0, [], []
         for number in numbers:
             row = self.open_row(number)
             detail = self.details(row)
             if detail["status"] != "ready":
                 raise ReviewError(f"Review entry {number} again. Its classification or matches may have changed.")
+            if row.income is not None:
+                tag = destination(detail["income"])
+                if (not tag or not initial_income(batch.summary, row.evidence)
+                        or income_checks.get(str(number)) != detail["check"]):
+                    raise ReviewError(f"Income changed. Reload and check entry {number} before saving.")
+                deposits.append((row, tag))
+                continue
             sub = self.subs[row.proposed_subcategory]
             form = TransactionForm({
                 "date": detail["date"], "amount": Decimal(abs(detail["cents"])).scaleb(-2),
@@ -321,6 +355,8 @@ class Review:
             created.append(item.pk)
             net += detail["cents"]
         result = {"count": len(numbers), "net": net, "transactions": created}
+        if deposits:
+            result.update(income_count=len(deposits), income=self.deposits.apply(deposits))
         if self.pages_checked:
             result["manual_pages"] = self.page_review["pages"]
         ImportReceipt.objects.create(request_id=request_id, batch=batch, revision=batch.revision,
@@ -394,6 +430,9 @@ def update(batch_id, data):
     claimed = current.update(revision=F("revision") + 1)
     if action == "save":
         numbers = selection(data)
+        income_checks = data.get("income_checks", {})
+        if not isinstance(income_checks, dict):
+            raise ReviewError("Check the selected income entries again.")
         manual_pages = data.get("manual_pages")
         if manual_pages is not None and (not isinstance(manual_pages, list)
                                          or any(type(page) is not int for page in manual_pages)):
@@ -427,12 +466,12 @@ def update(batch_id, data):
             raise ReviewError("Check the statement account before continuing.")
         review = Review(batch)
         if action == "save":
-            receipt = review.approve(numbers, request_id, manual_pages)
+            receipt = review.approve(numbers, request_id, manual_pages, income_checks)
         elif action == "confirm_page":
             review.confirm_page(data.get("page"), data.get("checked"), data.get("controls_checked"))
         elif action == "apply":
             review.apply(data.get("token"))
-        elif action in ("match", "exclude", "edit", "notes", "reopen"):
+        elif action in ("match", "exclude", "edit", "notes", "reopen", "income"):
             review.change(data)
         else:
             raise ReviewError("Unknown review action.")
