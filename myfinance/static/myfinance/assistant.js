@@ -272,7 +272,6 @@ function init() {
     attachment.querySelector("strong").textContent = file?.name || "";
     input.required = !file;
     submit.disabled = busy || (!file && !input.value.trim());
-    submit.querySelector("span").textContent = file ? "Send to Astra" : "Send";
     if (file) submit.setAttribute("aria-describedby", "pdf-disclosure");
     else submit.removeAttribute("aria-describedby");
     input.placeholder = file ? "Add a note for the review (optional)…" :

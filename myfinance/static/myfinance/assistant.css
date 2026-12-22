@@ -43,7 +43,6 @@
 .imports a { display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-top:1px solid var(--line); }
 .imports a:hover { color:var(--accent); }
 .warning input { margin:0; width:17px; height:17px; flex:none; }
-.compose-row .icon { transform:rotate(180deg); }
 .activity { justify-content:center; }
 #stop, .jump { color:var(--accent); padding:6px; font-weight:550; }
 #stop { margin-bottom:10px; }
@@ -131,6 +130,5 @@
   .answer dd { max-width:40vw; }
 }
 @media(max-width:375px) {
-  .compose-row .primary .icon { display:none; }
   .compose-row button { font-size:12px; }
 }
