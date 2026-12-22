@@ -53,6 +53,7 @@ DATA = {
     "tag2_0_leaderboard": ("Tag 2.0 leaderboard", "GET + POST"),
 }
 ACTION_LABELS = {
+    "myfinance_delete": "Delete MyFinance transactions",
     "myfinance_import_upload": "Import MyFinance statement",
     "myfinance_unlock": "Unlock MyFinance",
     "mytodoist_push": "My Todoist push notifications",

@@ -1,14 +1,17 @@
 {% if fragment %}<template id="months">{{ filters.month }}</template>{% endif %}
-<div class="summary">
-  <div><strong>{{ count }}</strong> transaction{{ page.paginator.count|pluralize }}
+<div class="summary" data-page="{{ page.number }}">
+  <div class="result-count"><strong>{{ count }}</strong> transaction{{ page.paginator.count|pluralize }}
     {% if filtered %}<a href="{% url 'myfinance_transactions' %}" data-clear>Clear filters</a>{% endif %}
   </div>
+  {% if page %}
+    <label class="select-page"><input type="checkbox" id="select-page" autocomplete="off">Select this page</label>
+  {% endif %}
   <div>Net spending <strong>{{ net }}</strong></div>
 </div>
 {% if filters.errors %}
   <p class="empty" role="alert">A filter is no longer available. Clear the filters and try again.</p>
 {% elif page %}
-  <table>
+  <table data-selection="{{ selection }}">
     <thead><tr>
       {% for header in headers %}
         <th scope="col"{% if header.column == 'amount' %} class="number"{% endif %}{% if header.direction %} aria-sort="{{ header.direction }}"{% endif %}>
@@ -26,6 +29,10 @@
       {% for item in page %}
         <tr>
           <td class="merchant">
+            <label class="select-row">
+              <input type="checkbox" value="{{ item.pk }}" autocomplete="off"
+                     aria-label="Select {{ item.merchant|default:item.get_kind_display }}, {{ item.date|date:'M j, Y' }}, {{ item.source }}, {{ item.get_kind_display }} {{ item.amount }}">
+            </label>
             <span class="badge {{ item.symbol }}"><svg class="icon"><use href="#{{ item.symbol }}"/></svg></span>
             <div>
               <a data-editor href="{% url 'myfinance_edit' item.pk %}" aria-label="Edit {{ item.merchant|default:item.get_kind_display }} on {{ item.date|date:'M j, Y' }} for {{ item.amount }}">{{ item.merchant|default:item.get_kind_display }}</a>
@@ -52,6 +59,11 @@
       {% endfor %}
     </tbody>
   </table>
+  <div id="selection-bar">
+    <output id="selection-count"></output>
+    <button type="button" class="btn" data-stop-selecting>Cancel</button>
+    <button type="button" class="btn danger" data-delete-selected disabled>Delete</button>
+  </div>
   {% if page.has_other_pages %}
     <nav class="pages" aria-label="Transaction pages">
       <span>{{ page.start_index }}–{{ page.end_index }} of {{ count }}</span>

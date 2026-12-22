@@ -9,6 +9,7 @@
         {% endfor %}
       </select>
     </label>
+    <button type="button" id="select-transactions" class="btn" aria-controls="results" hidden>Select</button>
     <a class="btn primary" href="{% url 'myfinance_add' %}" data-editor aria-label="Add transaction">
       <svg class="icon"><use href="#plus"/></svg><span>Add<span class="wide"> transaction</span></span>
     </a>
@@ -29,8 +30,12 @@
       </div>
       <button type="submit" class="btn primary apply-filters">Apply filters</button>
     </form>
+    <div id="results-error" class="empty" role="alert" hidden>
+      <p></p>
+      <button type="button" class="btn">Retry</button>
+    </div>
     <div id="results" aria-live="polite">{% include "myfinance/results.html" %}</div>
   </section>
   <dialog id="transaction-dialog" class="glass" aria-labelledby="editor-title"></dialog>
-  {% include "myfinance/discard.html" %}
+  {% include "myfinance/transaction_dialogs.html" %}
 {% endblock %}

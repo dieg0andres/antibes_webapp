@@ -1,0 +1,22 @@
+<dialog class="glass" id="discard-transaction" aria-labelledby="discard-title" aria-describedby="discard-detail">
+  <h2 id="discard-title">Discard unsaved changes?</h2>
+  <p id="discard-detail">Your changes to this transaction will be lost.</p>
+  <form method="dialog">
+    <button class="btn primary" value="keep" autofocus>Keep editing</button>
+    <button class="btn" value="discard">Discard</button>
+  </form>
+</dialog>
+<dialog class="glass" id="delete-transactions" aria-labelledby="delete-title" aria-describedby="delete-warning">
+  <form id="delete-form" method="post" action="{% url 'myfinance_delete' %}">
+    {% csrf_token %}
+    <h2 id="delete-title"></h2>
+    <div id="delete-review" role="region" aria-label="Selected transactions" tabindex="0"></div>
+    <p id="delete-warning">Deletion is permanent for everyone who uses this ledger. You can’t undo it.</p>
+    <p id="delete-unsaved" hidden>Your unsaved edits will also be discarded.</p>
+    <p class="error" role="alert"></p>
+    <div class="buttons">
+      <button type="button" class="btn" autofocus>Cancel</button>
+      <button type="submit" class="btn danger" disabled>Delete</button>
+    </div>
+  </form>
+</dialog>

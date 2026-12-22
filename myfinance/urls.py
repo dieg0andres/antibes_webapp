@@ -15,6 +15,7 @@ urlpatterns = [
     path("data/", dashboard.data, name="myfinance_data"),
     path("transactions/<int:pk>/details/", dashboard.details, name="myfinance_details"),
     path("transactions/", views.transactions, name="myfinance_transactions"),
+    path("transactions/delete/", views.delete_transactions, name="myfinance_delete"),
     path("budgets/", budgets.budgets, name="myfinance_budgets"),
     path("add/", views.editor, name="myfinance_add"),
     path("transactions/<int:pk>/edit/", views.editor, name="myfinance_edit"),
