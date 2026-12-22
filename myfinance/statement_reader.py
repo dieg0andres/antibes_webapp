@@ -36,6 +36,10 @@ def _pages(data):
             for number, page in enumerate(pdf.pages, 1):
                 if len(page.chars) > 30000:
                     raise StatementError("The statement is too complex to read safely.")
+                # A scanned table may still have a perfectly readable header and footer.
+                if any(image["width"] * image["height"] > page.width * page.height / 3
+                       for image in page.images):
+                    raise StatementError(f"Page {number} may include scanned activity. Use a digital PDF.")
                 # Derive rows and columns from text positions, never absolute page coordinates.
                 lines = []
                 for words in cluster_objects(page.extract_words(), "top", 3):
@@ -63,7 +67,7 @@ _DATED = re.compile(r"^(\d{1,2}/\d{1,2}(?:/\d{2}(?:\d{2})?)?)\s+")
 _DOLLARS = r"\$\s*(?:[0-9]{1,3}(?:,[0-9]{3}){1,3}|[0-9]{1,12})\.[0-9]{2}"
 _VALUE = rf"(?:[-−–]?\s*{_DOLLARS}|\({_DOLLARS}\))"
 _AMOUNT = re.compile(rf"\s+({_VALUE})$")
-_REWARD = re.compile(rf"\s+\d+(?:\.\d+)?%\s+({_VALUE})(?=\s|$)")
+_REWARD = re.compile(rf"\s+\d+(?:\.\d+)?\s*%\s+({_VALUE})(?=\s|$)")
 
 
 def _period(pages):
@@ -118,16 +122,15 @@ _SECTION = re.compile(r"(payments|(?:pending )?(?:transactions|purchases))"
 _BALANCES = {"previous total balance": "Opening balance", "opening balance": "Opening balance",
              "beginning balance": "Opening balance", "total balance": "Closing balance",
              "closing balance": "Closing balance", "ending balance": "Closing balance"}
+# Other panels often print unrelated amounts on the same baseline as the account summary.
+_BALANCE = re.compile(rf"\b({'|'.join(_BALANCES)}):?\s+({_VALUE})(?=\s|$)", re.I)
+_CURRENCY = re.compile(r"(?i:(?:(?:account|statement) )?currency):?\s+([A-Z]{3})\b")
 _ACTIVITY = re.compile(r"total (payments|charges credits (?:and|&) returns|transactions|purchases|daily cash|interest)"
                        r"(?:(?: made)? (?:by|for) (.+)| (?:this month|to account))?", re.I)
 
 
 def _control(label, current_holder):
     label = label.replace(",", "").strip(" :")
-    # The account panel may have unrelated text to its left.
-    for key, name in _BALANCES.items():
-        if label.lower() == key or label.lower().endswith(" " + key):
-            return name, ""
     match = _ACTIVITY.fullmatch(label)
     if not match:
         return None
@@ -181,6 +184,9 @@ class AppleCard:
         column = previous = None
         for line in lines:
             text = line.text
+            currency = _CURRENCY.match(text)
+            if currency and currency[1] != "USD":
+                raise StatementError("This reader only supports Apple Card statements in USD.")
             heading = _SECTION.fullmatch(text)
             if heading:
                 section = heading[1].lower()
@@ -202,12 +208,12 @@ class AppleCard:
                     self.issues.append(f"Check the date, columns or amount on page {number}.")
                 continue
 
+            for balance in _BALANCE.finditer(text):
+                self._record((_BALANCES[balance[1].lower()], ""), balance[2], number)
             amount = _AMOUNT.search(text)
             control = _control(text[:amount.start()], holder) if amount else None
             if control:
-                value = _cents(amount[1])
-                if self.controls.setdefault(control, value) != value:
-                    self.issues.append(f"Conflicting {control[0].lower()} totals on page {number}.")
+                self._record(control, amount[1], number)
                 column = previous = None
                 continue
 
@@ -221,6 +227,11 @@ class AppleCard:
                 self.issues.append(f"Unrecognized activity on page {number}.")
             elif previous and abs(line.left - column) < 5:
                 previous["description"] += " " + text
+
+    def _record(self, control, raw, page):
+        value = _cents(raw)
+        if self.controls.setdefault(control, value) != value:
+            self.issues.append(f"Conflicting {control[0].lower()} totals on page {page}.")
 
     def _row(self, page, dated, section, holder):
         day = _row_date(dated[1], self.start, self.end)
@@ -266,8 +277,8 @@ class AppleCard:
             amounts = expected[label]
             actual = amounts.get(holder, 0) if holder else sum(amounts.values())
             if actual != printed:
-                amount = abs(printed - actual) / 100
-                self.issues.append(f"{label} differs from the printed total by ${amount:,.2f}.")
+                dollars, cents = divmod(abs(printed - actual), 100)
+                self.issues.append(f"{label} differs from the printed total by ${dollars:,}.{cents:02}.")
         if opening is not None and closing is not None:
             if opening + sum(self.charges.values()) + sum(self.payments.values()) != closing:
                 self.issues.append("The activity does not explain the closing balance.")

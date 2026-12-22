@@ -41,7 +41,8 @@ class StatementReaderTests(TestCase):
         pages[0][2:4] = [
             [(40, "Minimum Payment"), (350, "Previous Monthly Balance"), (530, "$100.00")],
             [(40, "$25.00"), (350, "Previous Total Balance"), (530, "$100.00")],
-            [(40, "Payment due next month"), (350, "Total Balance"), (530, "$169.50")],
+            [(40, "Payment due next month"), (210, "Total Balance"), (300, "$169.50"),
+             (400, "Minimum Payment $25.00")],
             [(40, "Paying only the minimum"), (300, "5 years"), (530, "$265.00")],
             [(40, "Total payments made by Alex Test"), (530, "-$50.00")],
             [(40, "Total Daily Cash for Alex Test"), (530, "$1.05")],
@@ -62,6 +63,46 @@ class StatementReaderTests(TestCase):
         self.assertEqual(result["verification"], "reconciled", result["issues"])
         self.assertEqual(result["totals"]["Daily Cash"], 174)
         self.assertEqual(len(result["rows"]), 6)
+
+    def test_eleven_pages_with_identical_repeated_charges(self):
+        pages = []
+        for number in range(1, 12):
+            page = [[(40, "Apple Card Customer")], [(450, "Jun 1 — Jun 30, 2026")]]
+            pages.append(page)
+            if number == 1:
+                page.extend([[(40, "Previous Total Balance $1,000.00")], [(40, "Total Balance $1,960.00")]])
+            if number == 2:
+                page.extend([[(40, line)] for line in (
+                    "Total payments for this period -$500.00",
+                    "Total charges, credits, and returns for this period $1,460.00",
+                    "Total Daily Cash to account $29.20", "Total interest for this month $0.00")])
+            if number == 3:
+                page.extend([[(40, line)] for line in (
+                    "Payments made by Alex Test", "Date Description Amount",
+                    "06/05/2026 Payment -$200.00", "06/06/2026 Payment -$300.00")])
+            if 3 <= number <= 9:
+                holder = "Alex Test" if number < 7 else "Blair Sample"
+                page.extend([[(40, f"Transactions by {holder}")],
+                             [(40, "Date"), (120, "Description"), (400, "Daily Cash"), (520, "Amount")]])
+                page.extend([[(40, "06/12/2026"), (120, "Town Bus"), (400, "2% $0.20"), (520, "$10.00")]
+                             for _ in range(20 if number == 3 else 21)])
+                if number in (6, 9):
+                    total = "$830.00" if number == 6 else "$630.00"
+                    page.append([(40, "Total charges, credits and returns"), (520, total)])
+            page.append([(40, f"Page {number} /11")])
+        result = read_statement(make_pdf(pages))
+        self.assertEqual(result["verification"], "reconciled", result["issues"])
+        self.assertEqual(len(result["rows"]), 148)
+        self.assertEqual(result["totals"]["Net charges · Alex Test"], 83000)
+        self.assertEqual(result["totals"]["Net charges · Blair Sample"], 63000)
+
+    def test_mixed_scan_and_non_usd_require_different_reader(self):
+        pages = apple_pages()
+        with self.assertRaisesRegex(StatementError, "Page 3"):
+            read_statement(make_pdf(pages, scanned_page=3))
+        pages[0].append([(40, "Statement currency: CAD")])
+        with self.assertRaisesRegex(StatementError, "USD"):
+            read_statement(make_pdf(pages))
 
     def test_new_year_and_mixed_date_spelling(self):
         pages = apple_pages()

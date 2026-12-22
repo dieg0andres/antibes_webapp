@@ -1,15 +1,18 @@
 """Small fictional statements for offline importer tests. No stored bank PDFs."""
 
 
-def make_pdf(pages):
+def make_pdf(pages, *, scanned_page=None):
     """Write positioned text in a minimal, uncompressed PDF using a standard font."""
     objects = ["<< /Type /Catalog /Pages 2 0 R >>", "",
                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
     refs = []
-    for page in pages:
+    for page_number, page in enumerate(pages, 1):
         number = len(objects) + 1
         refs.append(f"{number} 0 R")
         content = ""
+        if page_number == scanned_page:
+            # A large bitmap with a separate text layer, as on a mixed statement.
+            content = "q 520 0 0 610 36 36 cm BI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID FF>\nEI Q\n"
         for line, cells in enumerate(page):
             for x, value in cells:
                 literal = value.encode("cp1252").hex()
