@@ -1,0 +1,322 @@
+"""Review one occurrence at a time. A reconciled statement is independent of spending."""
+
+from collections import Counter, defaultdict
+from datetime import date, timedelta
+from decimal import Decimal
+from hashlib import sha256
+from uuid import UUID
+
+from django.core import signing
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+
+from .forms import TransactionForm
+from .models import ImportBatch, ImportReceipt, ImportRow, Subcategory, Transaction
+from .statement_files import RETENTION, remove_after_commit, store
+from .statement_suggestions import local_suggestions, merchant_key, propose
+
+
+STALE = "This review has changed. Reload it before continuing."
+SIGNING_SALT = "myfinance.import.classifications"
+WINDOW = timedelta(days=3)
+SPENDING = ("expense", "refund")
+# Additional bank readers can share review and saving without sharing a bank's debit convention.
+SOURCES = {"apple_card": "Apple Card"}
+
+
+def spending_amount(entry):
+    if entry["kind"] == "expense":
+        return abs(entry["cents"])
+    if entry["kind"] == "refund":
+        return -abs(entry["cents"])
+    return entry["cents"]
+
+
+class ReviewError(Exception):
+    pass
+
+
+def create_import(source, fingerprint, document, note, data):
+    """The parser and merchant history run before taking the SQLite write lock."""
+    entries = [dict(item, id=i) for i, item in enumerate(document["rows"], 1)]
+    drafts = {item["id"]: item for item in local_suggestions(entries)}
+    summary = {key: document[key] for key in ("pages", "currency", "opening", "closing", "totals", "issues")}
+    batch = ImportBatch(
+        source=source, fingerprint=fingerprint, start=document["start"], end=document["end"],
+        verification=document["verification"], reader=document["bank"] + "/1",
+        summary=summary, note=note, expires_at=timezone.now() + RETENTION,
+    )
+    rows = []
+    for entry in entries:
+        draft = drafts.get(entry["id"], {})
+        payment = entry["kind"] == "payment"
+        rows.append(ImportRow(
+            batch=batch, number=entry["id"], evidence=entry, decision="excluded" if payment else "",
+            merchant=draft.get("merchant", "Card payment"), proposed_subcategory=draft.get("subcategory"),
+            reason="Payment included in the balance only." if payment else draft["reason"],
+        ))
+    if all(row.decision for row in rows):
+        batch.state = "complete"
+        batch.note = ""
+        batch.expires_at = None
+    with transaction.atomic():
+        batch.save(force_insert=True)
+        ImportRow.objects.bulk_create(rows)
+        if batch.expires_at:
+            store(batch.pk, data)
+    return batch
+
+
+def _dates(entry):
+    return {date.fromisoformat(entry[key]) for key in ("date", "posting_date") if entry.get(key)}
+
+
+def _nearby(batch, rows):
+    """Index once by signed amount. Never use an amount as the identity of a row."""
+    candidates = defaultdict(list)
+    days = [day for row in rows for day in _dates(row.evidence)]
+    if days:
+        items = Transaction.objects.filter(
+            source_id=batch.source_id, date__range=(min(days) - WINDOW, max(days) + WINDOW),
+            kind__in=SPENDING,
+        ).only("pk", "date", "kind", "amount_cents", "merchant", "updated_at", "expensesdb_row")
+        for item in items:
+            signed = -item.amount_cents if item.kind == "refund" else item.amount_cents
+            candidates[signed].append(item)
+    return candidates
+
+
+def _related(row, item):
+    days = _dates(row.evidence)
+    if all(abs(day - item.date) > WINDOW for day in days):
+        return False
+    # Conservative same-day warning, including unfamiliar aliases. Never auto-link.
+    if item.date in days:
+        return True
+    name = merchant_key(item.merchant)
+    return len(name) >= 3 and any(
+        name.startswith(key) or key.startswith(name)
+        for key in (merchant_key(row.merchant), merchant_key(row.evidence["description"])) if len(key) >= 3
+    )
+
+
+class Review:
+    """A snapshot built again under a write lock at approval, never trusted from the client."""
+
+    def __init__(self, batch):
+        self.batch = batch
+        self.subs = {s.pk: s for s in Subcategory.objects.select_related("category").filter(
+            active=True, category__active=True,
+        )}
+        self.rows = {row.number: row for row in batch.rows.all()}
+        self.linked = {row.transaction_id for row in self.rows.values() if row.transaction_id}
+        self.nearby = _nearby(batch, self.rows.values())
+        self.occurrences = Counter(
+            (row.evidence["date"], spending_amount(row.evidence)) for row in self.rows.values()
+            if row.evidence["kind"] in SPENDING
+        )
+
+    def details(self, row):
+        evidence = row.evidence
+        cents = spending_amount(evidence)
+        repeat = self.occurrences[evidence["date"], cents] > 1
+        matches = []
+        reason = row.reason
+        if evidence["kind"] == "payment":
+            if any(t.expensesdb_row and t.date.isoformat() == evidence["date"] for t in self.nearby[abs(cents)]):
+                reason = "Possible historical payment recorded as spending. Check the ledger before making changes."
+        elif not row.decision and evidence["kind"] in SPENDING:
+            for item in self.nearby[cents]:
+                if item.pk not in self.linked and _related(row, item):
+                    matches.append({"id": item.pk, "date": item.date.isoformat(), "merchant": item.merchant,
+                                    "cents": cents, "updated": item.updated_at.isoformat()})
+        check = sha256(repr((row.number, repeat, matches)).encode()).hexdigest()
+        confirmed = bool(row.confirmation and row.confirmation == check)
+        ready = (row.merchant and row.proposed_subcategory in self.subs and evidence["kind"] in SPENDING
+                 and (confirmed or not (matches or repeat)))
+        if evidence.get("pending"):
+            reason = "Pending. Wait for the final posted charge."
+        if row.decision in ("saved", "matched") and not row.transaction_id:
+            reason = "The linked transaction was deleted after review. Check your ledger."
+        return {
+            **evidence, "merchant": row.merchant, "reason": reason, "manual": row.manual,
+            "bank_cents": evidence["cents"], "cents": cents,
+            "subcategory": row.proposed_subcategory if row.proposed_subcategory in self.subs else None,
+            "status": row.decision or ("pending" if evidence.get("pending") else "ready" if ready else "review"),
+            "matches": matches,
+            "transaction_id": row.transaction_id, "repeat": repeat, "confirmed": confirmed, "check": check,
+        }
+
+    def payload(self):
+        b = self.batch
+        return {
+            **b.summary, "revision": b.revision, "state": b.state, "start": b.start, "end": b.end,
+            "expires_at": b.expires_at, "source": b.source.name, "verification": b.verification,
+            "note": b.note, "categories": [{"id": pk, "name": str(s)} for pk, s in self.subs.items()],
+            "rows": [self.details(row) for row in self.rows.values()],
+        }
+
+    def open_row(self, number):
+        if type(number) is not int or number not in self.rows or self.rows[number].decision:
+            raise ReviewError("Choose an open entry.")
+        return self.rows[number]
+
+    def change(self, data):
+        action, number = data["action"], data.get("id")
+        if action == "reopen":
+            row = self.rows.get(number) if type(number) is int else None
+            if not row or row.decision not in ("excluded", "matched") or row.evidence["kind"] == "payment":
+                raise ReviewError("This decision cannot be reopened.")
+            row.decision, row.transaction, row.linked_id, row.confirmation = "", None, None, ""
+        else:
+            row = self.open_row(number)
+            detail = self.details(row)
+            if action == "exclude":
+                row.decision = "excluded"
+            elif row.evidence["kind"] not in SPENDING:
+                raise ReviewError("Leave this entry for review or exclude it.")
+            elif data.get("check") != detail["check"]:
+                raise ReviewError("The possible matches changed. Reload and check this entry again.")
+            elif action == "match":
+                key = data.get("transaction_id")
+                if type(key) is not int or not any(item["id"] == key for item in detail["matches"]):
+                    raise ReviewError("Choose an available matching transaction.")
+                row.decision, row.transaction_id, row.linked_id = "matched", key, key
+            elif action == "edit":
+                name, sub = data.get("merchant"), data.get("subcategory")
+                if not isinstance(name, str) or not name.strip() or len(name) > 255 or not name.isprintable():
+                    raise ReviewError("Enter a merchant name up to 255 characters.")
+                if sub is not None and (type(sub) is not int or sub not in self.subs):
+                    raise ReviewError("Choose an active category.")
+                row.merchant, row.proposed_subcategory = name.strip(), sub
+                row.reason, row.manual = "Reviewed manually.", True
+                # Changing a merchant can reveal candidates absent from the original preview.
+                row.confirmation = detail["check"] if data.get("confirm") is True else ""
+            else:
+                raise ReviewError("Unknown review action.")
+        row.save()
+
+    def preview(self, data):
+        numbers = selection(data, limit=12)
+        suggestions = propose([self.details(self.open_row(n)) for n in numbers], data.get("message", ""))
+        value = [self.batch.pk.hex, self.batch.revision, suggestions]
+        return {"proposals": suggestions, "token": signing.dumps(value, salt=SIGNING_SALT)}
+
+    def apply(self, token):
+        if not isinstance(token, str):
+            raise ReviewError("Review the suggested changes first.")
+        try:
+            key, revision, suggestions = signing.loads(token, salt=SIGNING_SALT, max_age=900)
+        except signing.BadSignature:
+            raise ReviewError("Please preview those suggestions again.") from None
+        if key != self.batch.pk.hex or revision != self.batch.revision or not suggestions:
+            raise ReviewError(STALE)
+        for suggestion in suggestions:
+            row = self.open_row(suggestion["id"])
+            if suggestion["subcategory"] not in self.subs:
+                raise ReviewError("A classification was retired. Review the entries again.")
+            row.proposed_subcategory = suggestion["subcategory"]
+            row.reason = suggestion["reason"]
+            row.save(update_fields=["proposed_subcategory", "reason"])
+
+    def approve(self, numbers, request_id):
+        batch = self.batch
+        if batch.verification == "rows_only" and len(numbers) != 1:
+            raise ReviewError("No independent totals. Review and save one entry at a time.")
+        if batch.verification not in ("reconciled", "rows_only"):
+            raise ReviewError("Resolve the statement discrepancy before saving.")
+        net, created = 0, []
+        for number in numbers:
+            row = self.open_row(number)
+            detail = self.details(row)
+            if detail["status"] != "ready":
+                raise ReviewError(f"Review entry {number} again. Its classification or matches may have changed.")
+            sub = self.subs[row.proposed_subcategory]
+            form = TransactionForm({
+                "date": detail["date"], "amount": Decimal(abs(detail["cents"])).scaleb(-2),
+                "merchant": row.merchant, "kind": detail["kind"], "source": batch.source_id,
+                "category": sub.category_id, "subcategory": sub.pk,
+            })
+            if not form.is_valid():
+                raise ReviewError(f"Check entry {number} and make sure the account and category are active.")
+            item = form.save()
+            row.decision, row.transaction, row.linked_id = "saved", item, item.pk
+            row.save(update_fields=["decision", "transaction", "linked_id"])
+            created.append(item.pk)
+            net += detail["cents"]
+        result = {"count": len(numbers), "net": net, "transactions": created}
+        ImportReceipt.objects.create(request_id=request_id, batch=batch, revision=batch.revision,
+                                     selection=numbers, result=result)
+        return result
+
+
+def selection(data, limit=1000):
+    ids = data.get("ids")
+    if (not isinstance(ids, list) or not 1 <= len(ids) <= limit or any(type(n) is not int for n in ids)
+            or len(set(ids)) != len(ids)):
+        raise ReviewError(f"Select 1 to {limit} distinct entries.")
+    return sorted(ids)
+
+
+@transaction.atomic
+def update(batch_id, data):
+    """Claim first, before SQLite reads. A concurrent retry sees the committed receipt."""
+    revision, action = data.get("revision"), data.get("action")
+    if type(revision) is not int or not 1 <= revision < 2**31:
+        raise ReviewError(STALE)
+    claimed = ImportBatch.objects.filter(pk=batch_id, state="open", revision=revision).update(
+        revision=F("revision") + 1,
+    )
+    if action == "save":
+        numbers = selection(data)
+        try:
+            request_id = UUID(str(data.get("request_id")))
+        except ValueError:
+            raise ReviewError("Invalid approval identifier.") from None
+        receipt = ImportReceipt.objects.filter(request_id=request_id).first()
+        if receipt:
+            if (receipt.batch_id, receipt.revision, receipt.selection) != (batch_id, revision, numbers):
+                raise ReviewError("That approval identifier has already been used.")
+            return receipt.result
+    if not claimed:
+        raise ReviewError(STALE)
+    batch = ImportBatch.objects.select_related("source").get(pk=batch_id)
+    batch.revision = revision
+    receipt = None
+    if action == "discard":
+        if batch.rows.filter(decision="saved").exists():
+            # Keep the fingerprint reserved, even if a saved purchase is later edited or deleted.
+            batch.rows.filter(decision="").update(decision="excluded", reason="Discarded.")
+            batch.state = "complete"
+        else:
+            batch.rows.all().delete()
+            batch.summary = {**batch.summary, "totals": {}, "issues": []}
+            batch.state = "discarded"
+    else:
+        source = SOURCES.get(batch.reader.partition("/")[0])
+        if not batch.source.active or not source or batch.source.name.casefold() != source.casefold():
+            raise ReviewError("Check the statement account before continuing.")
+        review = Review(batch)
+        if action == "save":
+            receipt = review.approve(numbers, request_id)
+        elif action == "apply":
+            review.apply(data.get("token"))
+        elif action in ("match", "exclude", "edit", "reopen"):
+            review.change(data)
+        else:
+            raise ReviewError("Unknown review action.")
+        if not batch.rows.filter(decision="").exists():
+            batch.state = "complete"
+    batch.revision += 1
+    now = timezone.now()
+    if batch.state != "open" or not batch.expires_at or batch.expires_at <= now:
+        batch.expires_at = None
+        remove_after_commit(batch.pk)
+    else:
+        batch.expires_at = now + RETENTION
+    if batch.state != "open":
+        batch.note = ""
+    batch.save(update_fields=["state", "revision", "updated_at", "expires_at", "note", "summary"])
+    return receipt

@@ -43,7 +43,7 @@ amount, source, type and classification of each suggestion.
   warnings before confirming a separate purchase. The assistant cannot save,
   edit existing records or delete transactions. A mixed purchase with an
   unknown split can stay unsaved while you check it. There is no automatic
-  split or permanent inbox.
+  split or permanent inbox for ordinary text drafts.
 - Ask about recorded activity, compare periods or investigate spending across
   merchants, categories and accounts. Try “How many months this year was I
   over budget?” followed by “Exclude April. What changes?” or “What would
@@ -76,8 +76,82 @@ amount, source, type and classification of each suggestion.
   results can show a provisional difference. Check the latest activity for
   each account. Transaction dates alone cannot verify complete statements.
 - **New chat**, reloading or closing the page clears the conversation,
-  exclusions and unsaved drafts. No financial information is queued for
+  exclusions and unsaved text drafts. PDF reviews survive. No financial information is queued for
   offline use.
+
+### Apple Card statements (local prototype)
+
+With MyFinance AI enabled, select **+ PDF** in the same composer on a phone
+or computer. Choose one unlocked digital Apple Card statement and press
+**Send**. A note is optional. The ledger needs an active **Apple Card**
+source and active classifications. The reader expects USD, at most 8 MiB,
+40 pages and 1,000 activity entries. There is no CSV step.
+
+- **Reconciled** means that page numbering, recognized controls, cardholder
+  charges, payments, zero interest and the balance calculation agree. Check the
+  totals under **Statement totals and file**. Daily Cash is a separate check.
+  **Rows checked only** allows one manually verified entry per save when controls
+  are absent. A discrepancy blocks all saves. Re-export a complete statement
+  and check it before retrying. A different bank, scans, uncertain currency and
+  unrecognized layouts may need a different reader. Nonzero interest currently
+  pauses approval. Photos, bank checking statements and split charges are future work.
+- Check **Needs review** first. Open any row to see its original text, amount, date,
+  page and cardholder. A date before the cycle stays in its original budget month.
+  When two dates are printed, use the purchase date and retain the posting date.
+  A single column called Date is preserved as printed. Posted-only rows are labeled.
+  Confirmed refunds reduce spending, payments stay out of spending, and pending
+  or ambiguous activity cannot be saved. Check uncertain items before excluding
+  them. The importer never changes an existing transaction.
+- Compare possible matches and choose **Use existing** or confirm a separate
+  purchase. A saved entry can match only one occurrence in each statement.
+  Candidates share the account, type and exact cents. Same-day entries are shown
+  conservatively. Nearby merchant aliases use a three-day window around either date.
+  Consistent history can suggest active categories. Edit merchant or classification
+  directly. Dates and amounts are immutable evidence in this prototype.
+- Optionally select up to 12 entries and use **Ask Astra** to preview classifications
+  or a correction such as “Both book purchases were gifts.” The upload note stays
+  local until included in an explicit request. The shared client sends merchant
+  labels, amounts, transaction types, active categories and relevant aggregate history.
+  A correction also uses dates, current selections and the note. Extraction has
+  no tools or model calls. The original PDF and cardholder fields stay local.
+  **Apply to drafts** changes the review only.
+- Filter to **Ready**, select a subset or all visible entries, check **Net spending**
+  and press **Save**. Selection is cleared when filters change. Each selection uses
+  standard transaction validation, a batch revision and a single database transaction
+  including an approval receipt. **Retry save** reuses the same identifier after a
+  lost response. On a stale review, reload before deciding again.
+- Resume under **MyFinance AI** or submit the identical PDF again. Re-uploading
+  an existing import keeps the original decisions and note. Discarding after a
+  partial save closes the import, preserves the saved rows and marks outstanding
+  drafts excluded. Discarding before any save allows a fresh upload.
+
+#### Local testing and retention
+
+Use an isolated worktree, an environment with the pinned requirements, its blank
+database, the local AI flag and fictional records. Migration
+`0004_statement_imports` adds separate batch, occurrence and approval receipt
+tables. Run `python manage.py test myfinance.test_statement_reader
+myfinance.test_statement_suggestions myfinance.test_statement_import` and
+`python tools/check_js_tests.py --run`. The synthetic PDF builder is
+`myfinance.statement_fixtures.apple_pdf`. Its default sample closes at $169.50
+with two identical $24 purchases, a prior-month $4.50 purchase, a $70 charge,
+a $3 refund and a $50 payment. Try `shifted=True`, `missing=True` and
+`controls=False` independently. No live AI call is needed. For new layouts,
+add an independently checked synthetic row list and test indented, reordered,
+missing and repeated rows before widening recognition. Keep bank-specific
+parsing and balance checks separate from the shared review and ledger.
+
+A bounded child process reads the entire file before publishing a resumable
+review. Interrupted reads can be retried from the same PDF. There is no separate
+queue or background extraction worker. Private originals use random names under
+`data_store/finance_imports/`, outside public media. Completion and discard remove
+the file and note. An unfinished file expires seven days after upload or last
+review change. Structured entries remain reviewable after file expiry.
+Run `python manage.py cleanup_finance_imports` hourly while serving imports.
+Uploads also sweep expired files. Before any deployment, review the private
+writable directory, schedule cleanup independently of the browser, check proxy
+upload and timeout limits, and follow the separate migration approval and
+backup procedure. No production scheduler is installed by this change.
 
 ### Data and configuration
 

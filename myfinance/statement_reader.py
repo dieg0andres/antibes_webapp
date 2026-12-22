@@ -115,7 +115,8 @@ def _cents(value):
 # Apple Card profile. The section supplies the sign semantics. Descriptions never
 # select a table, authorize an action or override the statement's dollar amount.
 _HEADER = re.compile(
-    r"(?:(?:transaction|purchase) )?date (?:description|merchant|details) "
+    r"(?P<dates>(?:(?:transaction|purchase) )?date(?: post(?:ing|ed)? date)?|"
+    r"post(?:ing|ed)? date(?: (?:transaction|purchase) date)?) (?:description|merchant|details) "
     r"(?:(?:daily cash|rewards|cash back) )?amount(?: \(USD\))?(?: daily cash| rewards| cash back)?", re.I)
 _SECTION = re.compile(r"(payments|(?:pending )?(?:transactions|purchases))"
                       r"(?: (?:made )?by (.+?))?(?: \(continued\))?", re.I)
@@ -193,7 +194,8 @@ class AppleCard:
                 holder = heading[2] or ""
                 column = previous = None
                 continue
-            if section and _HEADER.fullmatch(text):
+            if section and (header := _HEADER.fullmatch(text)):
+                date_labels = header["dates"].lower()
                 # The left edge of the description is also where wrapped text starts.
                 column = next(word["x0"] for word in line.words
                               if word["text"].lower() in ("description", "merchant", "details"))
@@ -203,7 +205,7 @@ class AppleCard:
             if dated:
                 previous = None
                 if column is not None:
-                    previous = self._row(number, dated, section, holder)
+                    previous = self._row(number, dated, section, holder, date_labels)
                 if previous is None:
                     self.issues.append(f"Check the date, columns or amount on page {number}.")
                 continue
@@ -233,9 +235,27 @@ class AppleCard:
         if self.controls.setdefault(control, value) != value:
             self.issues.append(f"Conflicting {control[0].lower()} totals on page {page}.")
 
-    def _row(self, page, dated, section, holder):
+    def _row(self, page, dated, section, holder, date_labels):
         day = _row_date(dated[1], self.start, self.end)
         detail = dated.string[dated.end():]
+        dates = {}
+        if date_labels.count("date") == 2:
+            second = _DATED.match(detail)
+            if not second:
+                return None
+            posted = _row_date(second[1], self.start, self.end)
+            if date_labels.startswith("post"):
+                day, posted = posted, day
+            if not day or not posted or posted < day or posted < self.start.isoformat():
+                return None
+            dates = {"purchase_date": day, "posting_date": posted}
+            detail = detail[second.end():]
+        elif date_labels.startswith("post"):
+            dates = {"posting_date": day}
+        elif date_labels != "date":
+            dates = {"purchase_date": day}
+        if _DATED.match(detail):
+            return None  # Another date column without a recognized meaning.
         # Remove only a paired percentage and reward value. Amount and rewards
         # may switch places. An unexpected extra money column needs review.
         reward = _REWARD.search(detail)
@@ -252,7 +272,7 @@ class AppleCard:
         payments = section == "payments"
         pending = section.startswith("pending ") or bool(re.search(r"\bpending\b", description, re.I))
         kind = _kind(payments, pending, description, cents)
-        row = {"page": page, "holder": holder, "date": day, "description": description,
+        row = {**dates, "page": page, "holder": holder, "date": day, "description": description,
                "raw_amount": amount[1].strip(), "cents": cents, "kind": kind}
         self.rows.append(row)
         if pending:

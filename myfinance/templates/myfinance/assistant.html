@@ -14,7 +14,7 @@
       <summary>Resume an import <strong>{{ open_imports|length }}</strong></summary>
       {% for item in open_imports %}
         <a href="{% url 'myfinance_import_review' item.pk %}">
-          <span>Apple Card · {{ item.start|date:"M j, Y" }} – {{ item.end|date:"M j, Y" }}</span>
+          <span>{{ item.source.name }} · {{ item.start|date:"M j, Y" }} – {{ item.end|date:"M j, Y" }}</span>
           <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg>
         </a>
       {% endfor %}

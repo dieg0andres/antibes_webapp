@@ -1,11 +1,14 @@
 from django.urls import path
 
-from . import assistant, budgets, dashboard, pwa, views
+from . import assistant, budgets, dashboard, pwa, statement_views, views
 
 
 urlpatterns = [
     path("", dashboard.overview, name="myfinance"),
     path("ai/", assistant.assistant, name="myfinance_ai"),
+    path("ai/import/", statement_views.upload, name="myfinance_import_upload"),
+    path("ai/import/<uuid:batch_id>/", statement_views.review, name="myfinance_import_review"),
+    path("ai/import/<uuid:batch_id>/data/", statement_views.data, name="myfinance_import_data"),
     path("manifest.webmanifest", pwa.manifest, name="myfinance_manifest"),
     path("sw.js", pwa.worker, name="myfinance_worker"),
     path("unlock/", pwa.unlock, name="myfinance_unlock"),

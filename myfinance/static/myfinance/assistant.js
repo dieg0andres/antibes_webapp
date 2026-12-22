@@ -415,6 +415,7 @@ function init() {
     if (!reply.url || url.origin !== location.origin) throw Error("Unexpected review link.");
     picker.value = input.value = "";
     if (!drafts.size) {
+      working("");
       location.assign(url);
       return;
     }

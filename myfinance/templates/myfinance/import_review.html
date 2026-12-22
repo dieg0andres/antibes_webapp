@@ -23,12 +23,13 @@
         <div class="verification"><strong id="verified"></strong><span id="pages"></span></div>
         <div id="issues"></div>
         <details>
-          <summary>Statement totals</summary>
+          <summary>Statement totals and file</summary>
+          <p class="meta">Includes payments and purchases already recorded. Select ready entries to see the change in spending.</p>
           <dl id="controls"></dl>
+          <p id="retention"></p>
+          <button id="discard" type="button">Discard remaining drafts</button>
         </details>
         <div id="note" hidden><h3>Your note</h3><p></p></div>
-        <p id="retention"></p>
-        <button id="discard" type="button">Discard remaining drafts</button>
       </aside>
       <section class="entries glass" aria-label="Statement entries">
         <header>
@@ -56,7 +57,7 @@
   </div>
   <dialog id="detail" aria-labelledby="detail-title">
     <header><h2 id="detail-title"></h2>
-      <button class="icon-btn" type="button" id="close" aria-label="Close"><svg class="icon"><use href="#close"/></svg></button>
+      <button class="icon-btn" type="button" id="close-entry" aria-label="Close"><svg class="icon"><use href="#close"/></svg></button>
     </header>
     <div id="detail-content"></div>
     <p id="detail-progress" role="status"></p>

@@ -49,7 +49,7 @@ function init() {
   // An ambiguous save result can only be retried with the identical selection, revision and request ID.
   async function request(payload, message, done) {
     if (busy) return;
-    busy = body.inert = content.inert = $("close").disabled = true;
+    busy = body.inert = content.inert = $("close-entry").disabled = true;
     $("retry").hidden = true;
     const progress = dialog.open ? $("detail-progress") : $("feedback");
     const error = dialog.open ? $("detail-error") : $("review-error");
@@ -67,7 +67,7 @@ function init() {
       if (response.status === 403) throw Error("Access expired. Reload to unlock MyFinance.");
       const data = await response.json();
       if (!response.ok) {
-        if (response.status >= 500) throw Error("Request interrupted.");
+        if (response.status >= 500 && payload?.action === "save") throw Error("Request interrupted.");
         error.textContent = data.error || "Could not apply that change. Reload and try again.";
         return;
       }
@@ -85,7 +85,7 @@ function init() {
       }
     } finally {
       if (progress.textContent === message) progress.textContent = "";
-      busy = content.inert = $("close").disabled = false;
+      busy = content.inert = $("close-entry").disabled = false;
       body.inert = retry;
       if (error.textContent) error.scrollIntoView({block:"center"});
     }
@@ -118,6 +118,13 @@ function init() {
       el("p", "evidence", row.description),
       el("p", "meta", [statuses[status], kind, categories.get(row.subcategory),
         transaction_id ? "Transaction #" + transaction_id : ""].filter(Boolean).join(" · ")));
+    if (row.posting_date) {
+      content.append(el("p", "meta", row.purchase_date ? "Posted " + day(row.posting_date) :
+        "The posting date is used because no purchase date was printed."));
+    }
+    if (row.repeat && !row.confirmed && status === "review") {
+      content.append(el("p", "reason", "Another entry has the same date and amount. Check both before saving."));
+    }
     if (row.reason) content.append(el("p", "reason", row.reason));
     if (batch.state !== "open" || kind === "payment" || status === "saved") return;
     if (status === "matched" || status === "excluded") {
@@ -156,6 +163,10 @@ function init() {
       placeholder:"For example, both coffee purchases were dining."});
     const ids = rows.map(row => row.id);
     const preview = ({proposals, token}) => {
+      if (!proposals.length) {
+        show("No changes suggested", el("p", "", "Try a more specific note or edit the entries directly."));
+        return;
+      }
       show("Review suggestions",
         ...proposals.map(item => {
           const row = rows.find(entry => entry.id === item.id);
@@ -171,7 +182,7 @@ function init() {
     show("Ask Astra",
       el("p", "meta", "Entries " + ids.map(id => "#" + id).join(", ")),
       el("label", "", "What should Astra know?", note),
-      el("p", "meta", "Astra receives the selected merchants, dates, amounts, category choices and this note. The PDF stays private."),
+      el("p", "meta", "Astra receives merchant labels, amounts, relevant category history and choices. Corrections also include dates and your note. The PDF stays private."),
       button("btn primary", () => request({action:"suggest", revision:batch.revision, ids, message:note.value.trim()},
         "Asking Astra…", preview), "Preview suggestions"));
   }
@@ -212,7 +223,9 @@ function init() {
         line.append(el("label", "", box));
       }
       const category = categories.get(row.subcategory);
-      const hint = row.status === "review" ? row.reason || "Check classification" : category;
+      const hint = row.status === "pending" ? row.reason : row.status === "review" ?
+        (row.matches.length ? "Possible match in your ledger" : row.repeat ? "Check repeated purchase" : row.reason) :
+        category;
       line.append(button("open-entry", () => detail(row),
         el("div", "entry-info",
           el("span", "meta", "#" + row.id + " · " + day(row.date)),
@@ -256,8 +269,9 @@ function init() {
       return [status, name + " · " + count, count];
     }).filter(([, , count]) => count);
     $("counts").textContent = counts.filter(([status]) => status !== "all")
-      .map(([status, , count]) => count + " " + statuses[status].toLowerCase()).join("  /  ");
-    const current = counts.find(([status]) => status === filter.value) || counts[0];
+      .map(([status, , count]) => statuses[status] + " " + count).join("  ·  ");
+    const current = counts.find(([status]) => status === filter.value) ||
+      (data.state === "open" ? counts[0] : counts.at(-1));
     options(filter, counts, current?.[0]);
     list();
   }
@@ -275,7 +289,7 @@ function init() {
   $("first").onclick = () => pick(12);
   filter.onchange = list;
   search.oninput = list;
-  $("close").onclick = () => dialog.close();
+  $("close-entry").onclick = () => dialog.close();
   dialog.oncancel = event => { if (busy) event.preventDefault(); };
   $("discard").onclick = () => {
     if (confirm("Discard remaining drafts and remove the original PDF? Previously saved transactions stay in your ledger.")) {

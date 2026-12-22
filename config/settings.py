@@ -39,6 +39,7 @@ environ.Env.read_env(os.path.join(BASE_DIR, '.env'))
 
 # A single Antibes credential. Each app explicitly opts in to paid requests.
 OPENAI_KEY_FILE = BASE_DIR / env("OPENAI_KEY_FILE", default="secret_store/openai.key")
+MYFINANCE_IMPORT_DIR = BASE_DIR / "data_store" / "finance_imports"
 MYFINANCE_AI_ENABLED = env.bool("MYFINANCE_AI_ENABLED", default=False)
 
 # The display server can keep the private album on a separately mounted disk.

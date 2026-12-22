@@ -21,6 +21,8 @@
 #issues:empty, #feedback:empty, #detail-progress:empty { display:none; }
 .overview details, #note { border-top:1px solid var(--rim); padding-top:13px; }
 .overview summary { font-weight:560; }
+#retention, .overview details p { margin-top:12px; }
+.entries { overflow:hidden; }
 #controls { display:grid; gap:9px; grid-template-columns:minmax(0,1fr) auto; font-size:13px; margin-bottom:0; }
 #controls dt { color:var(--secondary); }
 #controls dd { margin:0; text-align:right; font-weight:600; }
@@ -75,9 +77,11 @@
 @media(max-width:800px) {
   .review-columns { grid-template-columns:minmax(0,1fr); gap:12px; }
   .overview { grid-area:auto; padding:14px 16px 8px; }
-  .statement-review .overview > * + * { margin-top:10px; }
+  .statement-review .overview > * + * { margin-top:8px; }
+  .overview summary { min-height:32px; }
+  .overview details { padding-top:9px; }
   .statement-review .heading { gap:4px; margin-bottom:10px; }
-  .statement-review h1 { font-size:23px; }
+  .statement-review h1 { font-size:21px; }
   .entries header { padding:14px; }
   .entry { padding-inline:14px 8px; }
   .entry label { padding-right:12px; }
@@ -86,7 +90,8 @@
   .statement-review :is(select,input:not([type=checkbox]),textarea) { font-size:16px; min-height:44px; width:100%; }
 }
 @media(max-width:530px) {
-  .statement-review .heading { flex-direction:column-reverse; align-items:start; margin-top:0; }
+  .statement-review .heading { margin-top:10px; }
+  #back-chat { font-size:13px; }
   .filters { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; margin-top:10px; }
   .open-entry { flex-wrap:wrap; gap:6px; }
   .open-entry .icon { display:none; }

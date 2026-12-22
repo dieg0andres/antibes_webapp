@@ -182,3 +182,25 @@ class StatementReaderTests(TestCase):
                      make_pdf(apple_pages() + [[]]), make_pdf([[]] * 41)):
             with self.assertRaises(StatementError):
                 read_statement(data)
+
+    def test_optional_posting_dates_are_driven_by_the_headers(self):
+        for header, values in [
+            ("Purchase Date Posting Date", "03/31/2026 04/05/2026"),
+            ("Posted Date Transaction Date", "04/05/2026 03/31/2026"),
+            ("Posting Date", "04/05/2026"),
+        ]:
+            pages = apple_pages()
+            # Make room for both dates, leave other tables alone.
+            for line in pages[1]:
+                if any(text == "Daily Cash" for x, text in line):
+                    line[0], line[1] = (30, header), (205, "Description")
+                if any(text in ("Blue Cafe", "Book Shop") for x, text in line):
+                    line[0] = (30, values if line[1][1] == "Blue Cafe" else
+                               ("04/08/2026 " * header.count("Date")).strip())
+                    line[1] = (205, line[1][1])
+            result = read_statement(make_pdf(pages))
+            self.assertEqual(result["verification"], "reconciled", result["issues"])
+            row = result["rows"][1]
+            self.assertEqual(row["posting_date"], "2026-04-05")
+            self.assertEqual(row["date"], "2026-04-05" if header == "Posting Date" else "2026-03-31")
+            self.assertEqual(row["description"], "Blue Cafe")
