@@ -344,3 +344,6 @@ data_store/
 
 
 # End of https://www.toptal.com/developers/gitignore/api/python,django,macos
+
+# Raw photos and videos
+/raw_media/
