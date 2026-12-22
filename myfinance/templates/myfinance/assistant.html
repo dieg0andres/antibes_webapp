@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}MyFinance AI{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=9">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=12"></script>{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=13"></script>{% endblock %}
 {% block content %}
 <section class="assistant" aria-labelledby="ai-title">
   <header class="heading">
@@ -43,8 +43,10 @@
           <option value="apple_card">Apple Card</option>
           <option value="boa_checking">Bank of America checking · Drafts only</option>
         </select>
-        <small id="pdf-disclosure" data-reader="astra-categories">MyFinance sends the full PDF to OpenAI twice, once per independent Astra read.
-          To categorize unresolved purchases, additional paid Astra requests send only shortened merchant names, amounts, active categories and relevant history summaries.
+        <small id="pdf-disclosure" data-reader="astra-evidence">MyFinance sends the full PDF to OpenAI twice, once per independent Astra read.
+          To categorize unresolved purchases, additional paid Astra requests send full bank descriptions,
+          merchant names, amounts, agreed check payees and memos, active categories and history summaries
+          including exact amount matches. This may include personal details and bank references.
           API charges may apply. Your optional note stays local unless you use it in a correction.</small>
       </div>
       <textarea aria-label="Message MyFinance AI" name="message" rows="2" required

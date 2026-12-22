@@ -106,14 +106,31 @@ It uses history dated before the start of the statement. Duplicate checks
 still include entries from the statement period.
 
 If purchases remain unclassified, Astra suggests categories in one additional
-paid request per group of up to 120 purchases. Each request includes row
-numbers, shortened merchant names, amounts in cents, active categories and
-subcategories, and summaries for potential merchant aliases. Summaries include
-prior names, classification counts, minimum, median and maximum amounts and
-amounts repeated in this group. The PDF, cardholder fields, note, conversation
-and individual ledger entries stay out of these requests. There is no automatic
-category request for payments, refunds, pending entries, disputed statements
-or purchases already classified by history. Earlier reviews are not rerun.
+paid request per group of up to 120 purchases. These requests include full bank
+descriptions, which can contain personal details and bank references. They also
+include row numbers, merchant labels, activity types, amounts, active categories
+and subcategories, relevant history summaries and agreed check text. The PDF,
+images, separate cardholder fields, private draft notes, chat and individual
+historical transactions stay out of these requests. There is no automatic
+category request for deposits, internal transfers, card payments, refunds,
+pending entries, disputed statements or purchases already classified by
+history. Earlier reviews stay unchanged. Jobs queued under the previous
+disclosure skip the expanded category step.
+
+MyFinance summarizes earlier active expense classifications by merchant and
+amount. Each unresolved purchase gets its own exact-cent matches, including
+counts on the same account. When the name differs, a repeated exact amount
+can suggest another merchant label only if all prior matches have the same
+merchant and subcategory and at least two are on this account. Astra must
+also find a compatible merchant or purpose. Equal amounts alone never approve,
+match or merge transactions.
+
+For a check, each read separately looks at the check image. The check number
+and amount must identify one register row and one image in each read, on the
+same image page. Only the payee and purpose words that agree between reads
+are used. They appear separately in the detail view, without changing the
+bank text, date, amount or draft notes. A missing image or conflicting
+handwriting leaves the disputed fields out. The check still needs review.
 
 - **Bank of America checking** supports draft review only. Ledger saves are
   disabled even for ready rows. Reconciliation checks numbered pages, signed

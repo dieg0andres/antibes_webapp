@@ -56,7 +56,7 @@ class ImportTests(FinanceTestCase):
 
     def upload(self, pdf=None, note="", name="demo.pdf", **extra):
         file = SimpleUploadedFile(name, pdf or apple_pdf(), content_type="application/pdf")
-        return self.client.post(self.upload_url, {"file": file, "message": note, "reader": "astra-categories", **extra},
+        return self.client.post(self.upload_url, {"file": file, "message": note, "reader": "astra-evidence", **extra},
                                 HTTP_X_CSRFTOKEN=self.csrf)
 
     def begin(self, *, process=True, **kwargs):
@@ -357,13 +357,14 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(self.upload(reader="").status_code, 409)
         self.assertEqual(self.upload(reader="astra").status_code, 409)
         self.assertEqual(self.upload(reader="astra-inline").status_code, 409)
+        self.assertEqual(self.upload(reader="astra-categories").status_code, 409)
         self.assertFalse(ImportBatch.objects.exists())
         self.begin()
         ImportBatch.objects.update(reader="apple_card/1")
         self.snapshot = self.client.get(self.data_url).json()
         self.assertFalse(self.snapshot["astra"])
         self.post("save", 409, ids=[2], request_id=str(uuid4()))
-        self.post("retry", 409, reader="astra-categories")
+        self.post("retry", 409, reader="astra-evidence")
         self.assertFalse(process_next())
         self.assertNotEqual(self.upload().json()["url"], self.url)
         self.assertEqual(ImportBatch.objects.count(), 2)
@@ -374,7 +375,7 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(self.snapshot["state"], "queued")
         self.assertNotIn("rows", self.snapshot)
         self.assertContains(self.client.get(self.chat), self.url)
-        self.post("retry", 409, reader="astra-categories")
+        self.post("retry", 409, reader="astra-evidence")
         self.post("save", 409, ids=[2], request_id=str(uuid4()))
         with self.settings(MYFINANCE_AI_ENABLED=False):
             self.assertFalse(process_next())
@@ -392,9 +393,10 @@ class ImportTests(FinanceTestCase):
         self.post("retry", 409)
         self.post("retry", 409, reader="astra")
         self.post("retry", 409, reader="astra-inline")
+        self.post("retry", 409, reader="astra-categories")
         self.assertFalse(process_next())
-        self.post("retry", reader="astra-categories")
-        self.post("retry", 409, reader="astra-categories", revision=old)
+        self.post("retry", reader="astra-evidence")
+        self.post("retry", 409, reader="astra-evidence", revision=old)
         self.assertTrue(process_next())
         self.assertEqual(self.client.get(self.data_url).json()["state"], "open")
         self.assertEqual(self.pdf.call_count, 2)
@@ -428,7 +430,7 @@ class ImportTests(FinanceTestCase):
         self.snapshot = self.client.get(self.data_url).json()
         self.assertEqual(self.snapshot["state"], "failed")
         ImportBatch.objects.update(expires_at=timezone.now() - timedelta(hours=1))
-        self.post("retry", 409, reader="astra-categories")
+        self.post("retry", 409, reader="astra-evidence")
         self.pdf.assert_not_called()
 
     def test_expired_during_first_read_stops_before_second(self):
@@ -440,7 +442,7 @@ class ImportTests(FinanceTestCase):
         self.pdf.side_effect = expire
         self.begin()
         self.assertEqual(self.snapshot["state"], "failed")
-        self.post("retry", 409, reader="astra-categories")
+        self.post("retry", 409, reader="astra-evidence")
 
     def test_payments_only_first_read_cannot_close_a_disputed_import(self):
         def disagree(*args, progress):
@@ -564,7 +566,7 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(self.row(2)["status"], "ready")
         self.assertEqual(self.row(5)["status"], "review")
         self.assertFalse(process_next())
-        self.post("retry", 409, reader="astra-categories")
+        self.post("retry", 409, reader="astra-evidence")
         self.pdf.assert_called_once()
         self.assertEqual(self.ask.call_count, 2)
         self.assertFalse(Transaction.objects.exists())
@@ -641,7 +643,14 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(self.row(5)["description"], "Purchase Cafe ref 9010")
         purchases = self.ask.call_args.args[1]["purchases"]
         self.assertEqual([(i, cents) for i, _, cents in purchases], [(5, 300), (7, 500), (8, 500), (9, 2000), (10, 100)])
-        self.assertNotIn("9010", str(self.ask.call_args))
+        evidence = {e["id"]: e for e in self.ask.call_args.args[1]["evidence"]}
+        self.assertEqual(evidence[5]["description"], self.row(5)["description"])
+        self.assertEqual(evidence[9]["check_image"], {"payee": "Sample Studio", "memo": "Art lessons"})
+        self.assertEqual(self.row(9)["merchant"], "Sample Studio")
+        self.assertEqual(self.row(9)["description"], "123")
+        self.assertEqual(self.row(9)["check_image"]["page"], 4)
+        self.assertTrue(self.row(9)["caution"])
+        self.assertNotIn("9001", str(self.ask.call_args))
         for number in (1, 3, 4):
             self.assertEqual(self.row(number)["status"], "excluded")
             self.assertTrue(self.row(number)["balance_only"])
@@ -676,7 +685,14 @@ class ImportTests(FinanceTestCase):
         self.ask.assert_not_called()
         self.report = checking_report()
         self.report["summary"]["fees"] = -230
-        self.post("retry", reader="astra-categories")
+        self.post("retry", reader="astra-evidence")
         self.assertTrue(process_next())
         self.assertEqual(self.client.get(self.data_url).json()["verification"], "discrepancy")
         self.ask.assert_not_called()
+
+    def test_old_category_disclosure_does_not_share_new_fields(self):
+        self.begin(process=False)
+        ImportBatch.objects.update(summary={"categorize": True})
+        self.assertTrue(process_next())
+        self.ask.assert_not_called()
+        self.assertEqual(self.client.get(self.data_url).json()["state"], "open")

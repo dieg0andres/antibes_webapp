@@ -19,13 +19,10 @@ from main.private_access import private_view
 from .assistant import _admit
 from .models import ImportBatch, Source
 from .statement_astra import MAX_BYTES
+from .statement_categories import DISCLOSURE
 from .statement_files import expire_files
 from .statement_jobs import enqueue
 from .statement_review import READERS, SOURCES, STALE, Review, ReviewError, update
-
-
-# Reject cached screens that described a different way of sharing the PDF.
-DISCLOSURE = "astra-categories"
 
 
 def _enabled():

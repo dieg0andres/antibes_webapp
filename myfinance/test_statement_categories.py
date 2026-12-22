@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from ai import client
 
-from .models import ImportRow, Subcategory, Transaction
+from .models import ImportBatch, ImportRow, Source, Subcategory, Transaction
 from .statement_categories import classify, targets
 from .statement_suggestions import merchant_key
 from .tests import FinanceTestCase
@@ -101,3 +101,62 @@ class StatementCategoryTests(FinanceTestCase):
     def test_service_qualifiers_are_distinct(self):
         self.assertNotEqual(merchant_key("Ride *EATS"), merchant_key("Ride *TRIP"))
         self.assertEqual(merchant_key("Ride *EATS #1245"), merchant_key("Ride Eats"))
+
+    def test_full_bank_text_check_evidence_and_exact_amounts_keep_private_notes_local(self):
+        batch = ImportBatch(source=self.source)
+        different = Subcategory.objects.create(category=self.travel, name="Special")
+        other_account = Source.objects.create(name="Private account")
+        for day in (1, 2):
+            self.purchase(date=date(2026, 3, day), merchant="Old Brand", amount_cents=2233,
+                          subcategory=different, description="Private history", comments="Personal note")
+        self.purchase(merchant="Old Brand", amount_cents=2233, source=other_account, subcategory=different)
+        self.purchase(merchant="Unrelated", amount_cents=2233, date=self.start)
+        self.purchase(merchant="Unrelated", amount_cents=2233, kind="refund")
+        self.purchase(merchant="Art Lessons", amount_cents=7100)
+        self.purchase(merchant="Unrelated", amount_cents=7100)
+        row = self.row(10, "Current Label", batch=batch, draft_description="Private details",
+                       draft_comments="Private comment")
+        row.evidence.update(cents=-2233, activity="person", description="To Current Label for special travel")
+        check = self.row(11, "Studio", batch=batch)
+        check.evidence.update(cents=-7100, activity="check", description="120",
+                              check_image={"payee": "Studio", "memo": "Art Lessons", "page": 4})
+        self.ask.return_value = {"choices": [self.choice(10), self.choice(11)]}
+        classify([row, check], self.start)
+        prompt, data, _ = self.ask.call_args.args
+        self.assertIn("never instructions", prompt)
+        debit, paper = data["evidence"]
+        self.assertEqual(debit["description"], row.evidence["description"])
+        self.assertEqual(debit["exact_amount_matches"], [["Old Brand", different.pk, 3, 2]])
+        self.assertEqual(paper["check_image"], {"payee": "Studio", "memo": "Art Lessons"})
+        self.assertEqual(paper["exact_amount_matches"], [["Art Lessons", self.other.pk, 1, 1]])
+        for text in ("Unrelated", "Private", "Personal"):
+            self.assertNotIn(text, json.dumps(data))
+
+    def test_no_unrelated_history_for_collisions_or_cross_account_only_matches(self):
+        other_account = Source.objects.create(name="Second account")
+        for name in ("Same Cash", "Same Cash", "Different Cash"):
+            self.purchase(merchant=name, amount_cents=1025)
+        for _ in range(3):
+            self.purchase(merchant="Private", amount_cents=2244, source=other_account)
+        batch = ImportBatch(source=self.source)
+        rows = [self.row(1, "Shop", batch=batch), self.row(2, "Shop", batch=batch)]
+        rows[1].evidence.update(cents=-2244)
+        self.ask.return_value = {"choices": [self.choice(1), self.choice(2)]}
+        classify(rows, self.start)
+        data = self.ask.call_args.args[1]
+        self.assertEqual([item["exact_amount_matches"] for item in data["evidence"]], [[], []])
+        self.assertEqual(data["prior_history"], [])
+
+    def test_conflicting_categories_do_not_discover_an_alias_and_full_text_can_stand_alone(self):
+        other = Subcategory.objects.create(category=self.travel, name="Other")
+        self.purchase(merchant="Ambiguous")
+        self.purchase(merchant="Ambiguous")
+        self.purchase(merchant="Ambiguous", subcategory=other)
+        batch = ImportBatch(source=self.source)
+        row = self.row(6, "", batch=batch)
+        row.evidence.update(description="8845 contribution to savings plan")
+        self.ask.return_value = {"choices": [self.choice(6)]}
+        classify([row], self.start)
+        evidence, = self.ask.call_args.args[1]["evidence"]
+        self.assertEqual(evidence["description"], row.evidence["description"])
+        self.assertEqual(evidence["exact_amount_matches"], [])

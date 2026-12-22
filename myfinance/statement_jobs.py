@@ -21,7 +21,7 @@ from .statement_review import READERS, SOURCES, prepare_rows
 def enqueue(source, fingerprint, note, data, bank):
     batch = ImportBatch.objects.create(
         source=source, fingerprint=fingerprint, reader=READERS[bank], verification="pending", note=note,
-        summary={"categorize": True}, state="queued", expires_at=timezone.now() + RETENTION,
+        summary={"categorize": statement_categories.DISCLOSURE}, state="queued", expires_at=timezone.now() + RETENTION,
     )
     store(batch.pk, data)
     return batch
@@ -92,7 +92,9 @@ def _stage(batch, attempt, document):
                 and all(row.decision for row in rows))
     summary = {k: document[k] for k in ("pages", "currency", "opening", "closing", "totals", "issues")}
     pending = []
-    if batch.summary.get("categorize") and document["verification"] != "discrepancy":
+    # Older queued jobs disclosed a narrower category request. Leave them for manual review.
+    if (batch.summary.get("categorize") == statement_categories.DISCLOSURE
+            and document["verification"] != "discrepancy"):
         pending = statement_categories.targets(rows)
     # Checkpoint the verified statement and history choices before the optional paid call.
     with transaction.atomic():

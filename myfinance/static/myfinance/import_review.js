@@ -33,8 +33,9 @@ export function jobStatus({state, expires_at}) {
     const retry = Boolean(expires_at);
     return {title:"Import failed", poll:false, retry, discard:true, hint:retry ?
       "Retrying sends the full PDF to OpenAI twice, once per independent Astra read. " +
-      "To categorize unresolved purchases, additional paid Astra requests send only shortened merchant names, " +
-      "amounts, active categories and relevant history summaries. " +
+      "To categorize unresolved purchases, additional paid Astra requests send full bank descriptions, " +
+      "merchant names, amounts, agreed check payees and memos, active categories and history summaries " +
+      "including exact amount matches. This may include personal details and bank references. " +
       "Your note stays local unless you use it in a correction. New API charges may apply." :
       "The original PDF is unavailable. Discard this import and attach the file again in MyFinance AI."};
   }
@@ -50,7 +51,7 @@ export function filterRows(rows, status, query) {
   // Retain statement order within each group, including repeated purchases.
   return rows.filter(row => (status === "all" || status === statusOf(row)) &&
     (!text || [row.merchant, row.holder, row.description, row.draft_description, row.draft_comments,
-      row.date, row.posting_date, activities[row.activity], "#" + row.id, amount(row.cents)]
+      row.check_image?.payee, row.check_image?.memo, row.date, row.posting_date, activities[row.activity], "#" + row.id, amount(row.cents)]
       .some(value => value?.toLowerCase().includes(text))))
     .sort((a, b) => Number(needsCategory(b)) - Number(needsCategory(a)));
 }
@@ -199,6 +200,12 @@ function init() {
       el("p", "meta", [statuses[status], kind, !prompt && categories.get(row.subcategory),
         !prompt && categorySources[row.category_source],
         transaction_id ? "Transaction #" + transaction_id : ""].filter(Boolean).join(" · ")));
+    if (row.check_image) {
+      const {page, payee, memo} = row.check_image;
+      const fields = [payee && "Payable to " + payee, memo && "Memo “" + memo + "”"];
+      content.append(el("p", "evidence", el("span", "meta", "Check image · Page " + page),
+        fields.filter(Boolean).join(" · ")));
+    }
     if (row.posting_date) {
       content.append(el("p", "meta", row.purchase_date ? "Posted " + day(row.posting_date) :
         "The posting date is used because no purchase date was printed."));
@@ -435,7 +442,7 @@ function init() {
   $("retry-read").onclick = () => {
     const job = jobStatus(batch);
     if (job?.retry && confirm(job.hint + "\n\nRetry with Astra?")) {
-      change("retry", {reader:"astra-categories"}, "");
+      change("retry", {reader:"astra-evidence"}, "");
     }
   };
   $("discard-job").onclick = $("discard").onclick = () => {

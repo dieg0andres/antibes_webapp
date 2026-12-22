@@ -1,6 +1,6 @@
 """Bank of America checking. Verify signed bank activity separately from spending."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import timedelta
 
 from ai import client
@@ -32,12 +32,16 @@ _ENTRY = object_schema({
 _PAGE = object_schema({
     "number": _OPTIONAL, "readable": _BOOLEAN, "rows": {"type": "array", "items": _ENTRY},
 })
+_CHECK_IMAGE = object_schema({
+    "page": _INTEGER, "number": _TEXT, "cents": _INTEGER, "payee": _TEXT, "memo": _TEXT,
+})
 _TOTALS = object_schema(dict.fromkeys(SECTIONS, _OPTIONAL))
 _SCHEMA = object_schema({
     "bank": _TEXT, "currency": _TEXT, "start": _TEXT, "end": _TEXT,
     "complete": _BOOLEAN, "page_count": _OPTIONAL, "opening": _OPTIONAL, "closing": _OPTIONAL,
     "summary": _TOTALS, "subtotals": _TOTALS, "check_count": _OPTIONAL,
     "pages": {"type": "array", "items": _PAGE},
+    "check_images": {"type": "array", "items": _CHECK_IMAGE},
 })
 
 _RULES = """
@@ -57,6 +61,14 @@ individual activity exactly once in printed order on its starting page, includin
 Do not duplicate check images, running balances, summaries, or subtotals. Never transcribe signature,
 address, account or routing information from headers or check images.
 
+Read the front of each check image visually, including handwriting. Return only supplemental
+check_images evidence, never another activity row. Use its physical page (1-based), printed
+check number as text and POSITIVE amount in cents from the bank's image caption. Skip images
+without a clear number and amount. Transcribe only the legible payee and memo from the check.
+For memo copy the words describing the purpose verbatim, omitting addresses, codes and dates.
+Use empty text for any uncertain or missing field. Never infer a name, purpose or category.
+Missing images or uncertain handwriting alone do not make the register incomplete.
+
 For each row, date is the bank ledger Date column. purchase_date is empty unless there is a separate
 explicit purchase date (including MMDD in a card PURCHASE description, interpreted within the cycle
 or preceding month). Leave purchase_date empty for ATM withdrawals, checks, wires, fees and ACH.
@@ -64,7 +76,7 @@ Copy the full transaction description verbatim including references, punctuation
 joined with spaces, without the date or amount columns. For a check, description is just the check number.
 Use one line of plain text. merchant is a separate short recognizable payee or business label without
 references, account numbers, contact details, customer names or addresses. For a check use "Check" only.
-Keep a printed recipient for a person payment. Do not guess an identity from a check image.
+Keep a printed recipient for a person payment. Keep check-image text out of register rows.
 
 Classify activity by the following rules in order:
 - pending only for explicitly pending entries. Deposits section: deposit unless explicitly a merchant refund.
@@ -136,12 +148,44 @@ def _check(report):
         missing = True
     elif report["opening"] + sum(amounts.values()) != report["closing"]:
         issues.append("The signed activity does not explain the closing balance.")
-    summary = {**report, "pages": [(p["number"], p["readable"]) for p in report["pages"]]}
+    # Handwriting is optional context. It cannot alter the register or balance checks.
+    summary = {k: v for k, v in report.items() if k not in ("pages", "check_images")}
+    summary["pages"] = [(p["number"], p["readable"]) for p in report["pages"]]
     return summary, evidence, rows, controls, missing, issues
 
 
+def _images(report):
+    by_number = defaultdict(list)
+    for image in report["check_images"]:
+        number = image["number"].strip()
+        if (number.isascii() and number.isdigit() and image["cents"] > 0
+                and 1 <= image["page"] <= len(report["pages"])):
+            by_number[number, image["cents"]].append(image)
+    return by_number
+
+
 def reconcile(first, second):
-    return compare(first, second, check=_check)
+    document = compare(first, second, check=_check)
+    if document["verification"] == "discrepancy":
+        return document
+    images, audit = _images(first), _images(second)
+    checks = defaultdict(list)
+    for row in document["rows"]:
+        if row["activity"] == "check":
+            checks[row["description"].strip(), -row["cents"]].append(row)
+    for key, rows in checks.items():
+        if len(rows) != 1 or len(images[key]) != 1 or len(audit[key]) != 1:
+            continue
+        left, right = images[key][0], audit[key][0]
+        if left["page"] != right["page"]:
+            continue
+        agreed = {field: left[field].strip() for field in ("payee", "memo")
+                  if 0 < len(left[field].strip()) <= 255 and _key(left[field]) == _key(right[field])}
+        if agreed:
+            rows[0]["check_image"] = {"page": left["page"], **agreed}
+            if "payee" in agreed:
+                rows[0]["payee"] = agreed["payee"]
+    return document
 
 
 def read_pdf(data, progress):

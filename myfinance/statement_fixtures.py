@@ -149,6 +149,7 @@ def checking_report():
         "bank": "boa_checking", "currency": "USD", "start": "2026-06-01", "end": "2026-06-30",
         "complete": True, "page_count": 4, "opening": 8000, "closing": 14850,
         "summary": totals, "subtotals": totals.copy(), "check_count": 1,
+        "check_images": [dict(page=4, number="123", cents=2000, payee="Sample Studio", memo="Art lessons")],
         "pages": [
             {"number": 1, "readable": True, "rows": []},
             {"number": 2, "readable": True, "rows": entries},

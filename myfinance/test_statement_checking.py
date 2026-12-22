@@ -76,3 +76,45 @@ class CheckingTests(SimpleTestCase):
         result = reconcile(report, report)
         self.assertEqual(result["verification"], "rows_only")
         self.assertNotIn("Service fees", result["totals"])
+
+    def test_verified_check_image_is_context_only_and_requires_two_reads(self):
+        first = checking_report()
+        audit = deepcopy(first)
+        audit["check_images"][0].update(memo=" ART   LESSONS ")
+        doc = reconcile(first, audit)
+        self.assertEqual(doc["verification"], "reconciled")
+        self.assertEqual(len(doc["rows"]), 10)
+        check = doc["rows"][8]
+        self.assertEqual(check["payee"], "Sample Studio")
+        self.assertEqual(check["check_image"], {"page": 4, "payee": "Sample Studio", "memo": "Art lessons"})
+        self.assertEqual((check["cents"], check["page"], check["description"]), (-2000, 3, "123"))
+        self.assertTrue(check["caution"])
+        audit["check_images"][0].update(payee="Someone Else")
+        check = reconcile(first, audit)["rows"][8]
+        self.assertEqual(check["payee"], "Check")
+        self.assertEqual(check["check_image"], {"page": 4, "memo": "Art lessons"})
+
+    def test_conflicting_missing_or_ambiguous_images_never_affect_totals_or_supply_context(self):
+        for mutate in (
+            lambda images: images.clear(),
+            lambda images: images.append(images[0].copy()),
+            lambda images: images[0].update(number="0123"),
+            lambda images: images[0].update(page=2),
+            lambda images: images[0].update(cents=2001),
+            lambda images: images[0].update(payee="", memo=""),
+        ):
+            audit = checking_report()
+            mutate(audit["check_images"])
+            doc = reconcile(checking_report(), audit)
+            self.assertEqual(doc["verification"], "reconciled")
+            self.assertFalse(any("check_image" in row for row in doc["rows"]))
+        duplicate = checking_report()
+        rows = duplicate["pages"][2]["rows"]
+        rows.append(rows[2].copy())
+        duplicate.update(closing=12850, check_count=2)
+        for section in ("summary", "subtotals"):
+            duplicate[section]["checks"] = -4000
+        doc = reconcile(duplicate, duplicate)
+        self.assertEqual(doc["verification"], "reconciled")
+        self.assertEqual(len(doc["rows"]), 11)
+        self.assertFalse(any("check_image" in row for row in doc["rows"]))

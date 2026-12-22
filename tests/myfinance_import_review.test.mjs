@@ -21,18 +21,18 @@ const selected = new Set(rows.map(row => row.id));
 
 test("the upload form requires disclosure of PDF reads and paid categorization", () => {
   const file = new File(["%PDF-test"], "example.pdf", {type:"application/pdf"});
-  for (const stale of [undefined, false, "legacy", "astra", "astra-inline"]) {
+  for (const stale of [undefined, false, "legacy", "astra", "astra-inline", "astra-categories"]) {
     assert.throws(() => statementUpload(file, "", stale), /Reload/);
   }
   for (const message of ["", "Two coffees"]) {
-    const body = statementUpload(file, message, "astra-categories");
+    const body = statementUpload(file, message, "astra-evidence");
     assert.deepEqual([...body.keys()].sort(), ["file", "message", "reader"]);
-    assert.equal(body.get("reader"), "astra-categories");
+    assert.equal(body.get("reader"), "astra-evidence");
     assert.equal(body.get("file").name, "example.pdf");
     assert.equal(body.get("message"), message);
   }
-  assert.throws(() => statementUpload(file, "x".repeat(1001), "astra-categories"), /Shorten/);
-  assert.throws(() => statementUpload({size:8 * 1024 * 1024 + 1}, "", "astra-categories"), /8 MB/);
+  assert.throws(() => statementUpload(file, "x".repeat(1001), "astra-evidence"), /Shorten/);
+  assert.throws(() => statementUpload({size:8 * 1024 * 1024 + 1}, "", "astra-evidence"), /8 MB/);
 });
 
 test("poll only queued or running jobs and offer no automatic paid retry", () => {
@@ -53,7 +53,7 @@ test("only failed jobs with an original can start a new paid attempt", () => {
   assert.equal(retryable.retry, true);
   assert.match(retryable.hint, /full PDF to OpenAI twice, once per independent Astra read.*API charges/);
   assert.match(retryable.hint, /categorize unresolved purchases.*paid Astra requests/);
-  assert.match(retryable.hint, /shortened merchant names, amounts, active categories and relevant history summaries/);
+  assert.match(retryable.hint, /full bank descriptions.*check payees and memos.*exact amount matches/);
   assert.match(retryable.hint, /note stays local/);
   for (const expires_at of [failed.expires_at, null]) {
     const job = jobStatus({...failed, expires_at});
@@ -182,8 +182,8 @@ test("Astra can suggest changes only for small groups of editable drafts", () =>
 
 test("checking selects the correct reader and allows drafts without ledger approval", () => {
   const file = new File(["%PDF-test"], "example.pdf", {type:"application/pdf"});
-  assert.equal(statementUpload(file, "", "astra-categories", "boa_checking").get("bank"), "boa_checking");
-  assert.throws(() => statementUpload(file, "", "astra-categories", "wrong"));
+  assert.equal(statementUpload(file, "", "astra-evidence", "boa_checking").get("bank"), "boa_checking");
+  assert.throws(() => statementUpload(file, "", "astra-evidence", "wrong"));
   const checking = {...batch, review_only:true};
   const ready = filterRows(rows, "ready", "");
   assert.equal(selection(checking, ready, selected).suggest, true);
@@ -204,4 +204,11 @@ test("spending confirmation is independent of draft notes and repeated debits", 
   assert.equal(changes.onlyNotes, false);
   assert.equal(categoryPrompt(row, new Map()).reason, row.caution);
   for (const query of ["Wire", "2026-04-01"]) assert.deepEqual(filterRows([row], "review", query), [row]);
+});
+
+test("search includes independently verified check payees and memos", () => {
+  const check = {...rows[5], description:"120", check_image:{page:4, payee:"Studio", memo:"Art lessons"}};
+  for (const query of ["Studio", "LESSONS", "120"]) {
+    assert.deepEqual(filterRows([check], "review", query), [check]);
+  }
 });

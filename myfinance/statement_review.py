@@ -15,6 +15,7 @@ from django.utils import timezone
 from .forms import TransactionForm
 from .models import ImportBatch, ImportReceipt, ImportRow, Subcategory, Transaction
 from .statement_astra import READER
+from .statement_categories import DISCLOSURE
 from .statement_checking import READER as CHECKING
 from .statement_files import RETENTION, remove_after_commit
 from .statement_suggestions import local_suggestions, merchant_key, propose
@@ -314,7 +315,8 @@ def update(batch_id, data):
     current = ImportBatch.objects.filter(pk=batch_id, revision=revision)
     if action == "retry":
         if not current.filter(reader__in=READERS.values(), state="failed", expires_at__gt=timezone.now()).update(
-            state="queued", summary={"categorize": True}, updated_at=timezone.now(), revision=F("revision") + 1,
+            state="queued", summary={"categorize": DISCLOSURE},
+            updated_at=timezone.now(), revision=F("revision") + 1,
         ):
             raise ReviewError(STALE)
         return
