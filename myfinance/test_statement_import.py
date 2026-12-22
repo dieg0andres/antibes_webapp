@@ -52,7 +52,7 @@ class ImportTests(FinanceTestCase):
 
     def upload(self, pdf=None, note="", name="demo.pdf", **extra):
         file = SimpleUploadedFile(name, pdf or apple_pdf(), content_type="application/pdf")
-        return self.client.post(self.upload_url, {"file": file, "message": note, "reader": "astra", **extra},
+        return self.client.post(self.upload_url, {"file": file, "message": note, "reader": "astra-inline", **extra},
                                 HTTP_X_CSRFTOKEN=self.csrf)
 
     def begin(self, *, process=True, **kwargs):
@@ -262,13 +262,14 @@ class ImportTests(FinanceTestCase):
 
     def test_old_composer_cannot_submit_or_convert_a_local_review(self):
         self.assertEqual(self.upload(reader="").status_code, 409)
+        self.assertEqual(self.upload(reader="astra").status_code, 409)
         self.assertFalse(ImportBatch.objects.exists())
         self.begin()
         ImportBatch.objects.update(reader="apple_card/1")
         self.snapshot = self.client.get(self.data_url).json()
         self.assertFalse(self.snapshot["astra"])
         self.post("save", 409, ids=[2], request_id=str(uuid4()))
-        self.post("retry", 409)
+        self.post("retry", 409, reader="astra-inline")
         self.assertFalse(process_next())
         self.assertNotEqual(self.upload().json()["url"], self.url)
         self.assertEqual(ImportBatch.objects.count(), 2)
@@ -279,7 +280,7 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(self.snapshot["state"], "queued")
         self.assertNotIn("rows", self.snapshot)
         self.assertContains(self.client.get(self.chat), self.url)
-        self.post("retry", 409)
+        self.post("retry", 409, reader="astra-inline")
         self.post("save", 409, ids=[2], request_id=str(uuid4()))
         with self.settings(MYFINANCE_AI_ENABLED=False):
             self.assertFalse(process_next())
@@ -294,8 +295,11 @@ class ImportTests(FinanceTestCase):
         self.pdf.assert_called_once()
         self.pdf.side_effect = self.read
         old = self.snapshot["revision"]
-        self.post("retry")
-        self.post("retry", 409, revision=old)
+        self.post("retry", 409)
+        self.post("retry", 409, reader="astra")
+        self.assertFalse(process_next())
+        self.post("retry", reader="astra-inline")
+        self.post("retry", 409, reader="astra-inline", revision=old)
         self.assertTrue(process_next())
         self.assertEqual(self.client.get(self.data_url).json()["state"], "open")
         self.assertEqual(self.pdf.call_count, 2)
@@ -329,7 +333,7 @@ class ImportTests(FinanceTestCase):
         self.snapshot = self.client.get(self.data_url).json()
         self.assertEqual(self.snapshot["state"], "failed")
         ImportBatch.objects.update(expires_at=timezone.now() - timedelta(hours=1))
-        self.post("retry", 409)
+        self.post("retry", 409, reader="astra-inline")
         self.pdf.assert_not_called()
 
     def test_expired_during_first_read_stops_before_second(self):
@@ -341,7 +345,7 @@ class ImportTests(FinanceTestCase):
         self.pdf.side_effect = expire
         self.begin()
         self.assertEqual(self.snapshot["state"], "failed")
-        self.post("retry", 409)
+        self.post("retry", 409, reader="astra-inline")
 
     def test_payments_only_first_read_cannot_close_a_disputed_import(self):
         def disagree(*args, progress):

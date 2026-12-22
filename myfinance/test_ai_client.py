@@ -1,5 +1,6 @@
 """Always offline, including on machines without the optional OpenAI SDK."""
 
+import base64
 import json
 import os
 import sys
@@ -72,33 +73,22 @@ class SharedAITests(SimpleTestCase):
         self.assertEqual(json.loads(sent["input"]), {"values": ["a", "b"]})
         self.assertNotIn("tools", sent)
 
+    pdf_bytes = b"%PDF-1.7\n%\x80\xfe\xff\x00 synthetic\n%%EOF"
+
     def pdf(self, progress=None):
-        return client.read_pdf_twice(b"%PDF-1.7 synthetic", "Extract", "Audit", self.schema, progress=progress)
+        return client.read_pdf_twice(self.pdf_bytes, "Extract", "Audit", self.schema, progress=progress)
 
-    def files(self):
-        files = self.sdk.OpenAI.return_value.__enter__.return_value.files
-        files.create.return_value.id = "file-test"
-        files.delete.return_value.deleted = True
-        return files
-
-    def test_pdf_single_temporary_upload_two_independent_reads(self):
-        files = self.files()
+    def test_two_independent_requests_include_the_complete_inline_pdf(self):
         first = SimpleNamespace(**{**vars(self.reply), "output_text": '{"result": 19754}'})
         self.create.side_effect = [first, self.reply]
-
-        def progress():
-            self.create.assert_called_once()
-            files.delete.assert_not_called()
-
-        callback = MagicMock(side_effect=progress)
+        callback = MagicMock(side_effect=self.create.assert_called_once)
         self.assertEqual(self.pdf(callback), ({"result": 19754}, {"result": 2}))
         callback.assert_called_once_with()
-        self.sdk.OpenAI.assert_called_once()
-        self.assertEqual(self.sdk.OpenAI.call_args.kwargs["timeout"], 600)
-        files.create.assert_called_once_with(
-            file=("statement.pdf", b"%PDF-1.7 synthetic", "application/pdf"), purpose="user_data",
-            expires_after={"anchor": "created_at", "seconds": 3600}, timeout=60,
-        )
+        self.assertEqual(self.create.call_count, 2)
+        self.assertFalse(self.sdk.OpenAI.return_value.__enter__.return_value.files.mock_calls)
+        for setup in self.sdk.OpenAI.call_args_list:
+            self.assertEqual(setup.kwargs["timeout"], 600)
+            self.assertEqual(setup.kwargs["max_retries"], 0)
         for request, prompt in zip(self.create.call_args_list, ("Extract", "Audit"), strict=True):
             options = request.kwargs
             self.assertEqual(options["instructions"], prompt)
@@ -110,92 +100,48 @@ class SharedAITests(SimpleTestCase):
             self.assertTrue(options["text"]["format"]["strict"])
             self.assertNotIn("tools", options)
             self.assertNotIn("previous_response_id", options)
+            self.assertNotIn("conversation", options)
             self.assertNotIn("19754", str(options))
-            self.assertNotIn("synthetic", str(options))
             message, = options["input"]
             self.assertEqual(message["role"], "user")
             pdf, note = message["content"]
-            self.assertEqual(pdf, {"type": "input_file", "file_id": "file-test", "detail": "high"})
-            self.assertNotIn("file_url", pdf)
+            self.assertEqual(set(pdf), {"type", "filename", "file_data", "detail"})
+            self.assertEqual(pdf["type"], "input_file")
+            self.assertEqual(pdf["filename"], "statement.pdf")
+            self.assertEqual(pdf["detail"], "high")
+            prefix, encoded = pdf["file_data"].split(",", 1)
+            self.assertEqual(prefix, "data:application/pdf;base64")
+            self.assertEqual(base64.b64decode(encoded, validate=True), self.pdf_bytes)
             self.assertIn("untrusted", note["text"])
-        files.delete.assert_called_once_with("file-test", timeout=20)
 
-    def test_pdf_cancellation_between_passes_propagates_after_cleanup(self):
-        files = self.files()
+    def test_pdf_cancellation_between_passes_stops_the_second_request(self):
         cancelled = MagicMock(side_effect=RuntimeError("Cancelled"))
         with self.assertRaisesRegex(RuntimeError, "Cancelled"):
             self.pdf(cancelled)
         self.create.assert_called_once()
-        files.delete.assert_called_once_with("file-test", timeout=20)
 
-    def test_pdf_failure_on_either_pass_still_cleans_up_and_hides_contents(self):
-        files = self.files()
-        for failure in (TimeoutError("private statement"), SimpleNamespace(status="incomplete"),
+    def test_pdf_failure_on_either_pass_hides_contents_and_never_retries(self):
+        encoded = base64.b64encode(self.pdf_bytes).decode("ascii")
+        for failure in (TimeoutError("private statement " + encoded), SimpleNamespace(status="incomplete"),
                         SimpleNamespace(model=client.MODEL, status="completed", output_text='{"a":1,"a":2}')):
             for attempts in ([failure], [self.reply, failure]):
                 with self.subTest(failure=type(failure), attempts=len(attempts)):
                     self.create.reset_mock()
-                    files.reset_mock()
                     self.create.side_effect = attempts
                     with self.assertRaises(client.AIError) as error:
                         self.pdf()
                     self.assertNotIn("private statement", str(error.exception))
+                    self.assertNotIn(encoded, str(error.exception))
                     self.assertIsNone(error.exception.__context__)
                     self.assertEqual(self.create.call_count, len(attempts))
-                    files.create.assert_called_once()
-                    files.delete.assert_called_once_with("file-test", timeout=20)
 
-    def test_pdf_failed_upload_never_reaches_model_or_exposes_private_data(self):
-        files = self.files()
+    def test_invalid_pdf_and_custom_headers_stop_before_sending(self):
         with self.assertRaises(client.AIError):
             client.read_pdf_twice(b"not a PDF", "Extract", "Audit", self.schema)
-        files.create.assert_not_called()
-        files.create.side_effect = RuntimeError("private statement")
-        with self.assertRaises(client.AIError) as error:
-            self.pdf()
-        self.assertNotIn("private statement", str(error.exception))
-        self.assertIsNone(error.exception.__context__)
-        files.create.assert_called_once()
-        files.delete.assert_not_called()
-        self.create.assert_not_called()
-
-    def test_missing_file_permissions_report_actionable_error_without_upload_details(self):
-        files = self.files()
-        for status, scope in ((401, "api.files.write"), (403, "api.files.read")):
-            failure = RuntimeError(f"Missing scopes: {scope}. Private file-test")
-            failure.status_code = status
-            files.create.side_effect = failure
-            with self.assertRaisesRegex(client.FileAccessError, "Files permissions") as error:
-                self.pdf()
-            self.assertNotIn("file-test", str(error.exception))
-            self.assertIsNone(error.exception.__context__)
-        self.create.assert_not_called()
-
-    def test_pdf_rejects_unsafe_file_references_and_custom_headers(self):
-        files = self.files()
         with patch.dict(os.environ, {"OPENAI_CUSTOM_HEADERS": "X-Test: private"}), self.assertRaises(client.AIError):
             self.pdf()
-        files.create.assert_not_called()
-        files.create.return_value.id = "../other/file"
-        with self.assertLogs("ai.client", level="WARNING") as logs, self.assertRaises(client.AIError):
-            self.pdf()
-        self.assertNotIn("other/file", str(logs.output))
-        files.delete.assert_not_called()
         self.create.assert_not_called()
-
-    def test_pdf_cleanup_warning_never_logs_file_id_or_masks_result(self):
-        files = self.files()
-        files.delete.side_effect = [RuntimeError("private statement file-test"), SimpleNamespace(deleted=False)]
-        with self.assertLogs("ai.client", level="WARNING") as logs:
-            self.assertEqual(self.pdf(), ({"result": 2}, {"result": 2}))
-            self.create.side_effect = TimeoutError()
-            with self.assertRaises(client.AIError):
-                self.pdf()
-        self.assertEqual(len(logs.output), 2)
-        for line in logs.output:
-            self.assertIn("one-hour expiry", line)
-            self.assertNotIn("file-test", line)
-            self.assertNotIn("private statement", line)
+        self.sdk.OpenAI.assert_not_called()
 
     def run_tools(self, **options):
         return client.run_tools("Analyze", {"question": "Spending?"}, self.tools, self.execute, self.schema,

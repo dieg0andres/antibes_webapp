@@ -87,14 +87,12 @@ A note is optional. The ledger needs an active **Apple Card**
 source and active classifications. The upload limit is 8 MiB. MyFinance
 accepts USD reports with up to 40 pages and 1,000 activity entries.
 
-Each attempt uploads the **full PDF**, including any personal information,
-once to OpenAI. Two billable Astra calls read that file separately. The
-verifier sees the original without the first answer. Neither receives
-the ledger, chat, optional note or tools. The client requests deletion
-of the file afterward, with a one-hour expiry requested at upload in case
-cleanup fails. Provider retention policies still apply. The shared key
-needs Files read and write access in addition to Responses access. Check
-these permissions before retrying a failed upload.
+You attach the statement once. MyFinance sends the **full PDF**, including
+any personal information, directly to OpenAI in each of two billable Astra
+requests. The verifier sees the original without the first answer. Neither
+call receives the ledger, chat, optional note or tools. Both requests use
+the existing Responses access with `store=False`. There is no separate file
+to manage in the OpenAI project. Provider retention policies still apply.
 
 There is no local PDF parser. Each read identifies pages, rows, dates,
 cardholders, signed amounts and printed controls by meaning. MyFinance
@@ -163,7 +161,7 @@ same worktree database and key configuration. The SQLite batch is the queue.
 The worker claims one PDF at a time and releases the database lock before
 calling Astra. You can close the tab while it runs. A stopped attempt becomes
 retryable after 15 minutes without progress when the worker is running again.
-**Retry with Astra** sends a fresh upload and can incur new charges. Only
+**Retry with Astra** restarts both direct reads and can incur new charges. Only
 an explicit retry restarts a failed attempt. Discarding a running import
 prevents late results from reopening it. An in-flight call may still be billed.
 

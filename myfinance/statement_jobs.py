@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
-from ai.client import AIError, FileAccessError
+from ai.client import AIError
 
 from .models import ImportBatch, ImportRow
 from .statement_astra import MAX_BYTES, READER, StatementError, read_pdf
@@ -90,7 +90,7 @@ def process_next():
     except _Cancelled:
         # A discarded or superseded attempt no longer matches the guarded update below.
         error = "This file expired. Discard and upload again."
-    except (StatementError, FileAccessError) as exc:
+    except StatementError as exc:
         error = str(exc)
     except AIError:
         error = "Astra could not finish both reads. Check the PDF and AI configuration before retrying."

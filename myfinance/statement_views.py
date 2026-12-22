@@ -24,6 +24,10 @@ from .statement_jobs import enqueue
 from .statement_review import SOURCES, STALE, Review, ReviewError, update
 
 
+# Reject cached screens that described a different way of sharing the PDF.
+DISCLOSURE = "astra-inline"
+
+
 def _enabled():
     if not settings.MYFINANCE_AI_ENABLED:
         raise Http404
@@ -39,8 +43,7 @@ def _error(message, status=422):
 @sensitive_variables()
 def upload(request):
     _enabled()
-    # A cached composer from the local-only prototype did not disclose a PDF upload to OpenAI.
-    if request.POST.get("reader") != "astra":
+    if request.POST.get("reader") != DISCLOSURE:
         return _error("Reload MyFinance AI to review how the PDF is shared with Astra.", 409)
     files = request.FILES.getlist("file")
     if len(files) != 1 or len(request.FILES) != 1:
@@ -109,6 +112,8 @@ def data(request, batch_id):
             payload = json.loads(request.body)
             if not isinstance(payload, dict):
                 return _error("Invalid review action.", 400)
+            if payload.get("action") == "retry" and payload.get("reader") != DISCLOSURE:
+                return _error("Reload this review to see how the PDF is shared before retrying.", 409)
             if payload.get("action") == "suggest":
                 review = _snapshot(batch_id)
                 if (review.batch.reader != READER or review.batch.state != "open"
