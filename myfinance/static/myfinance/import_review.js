@@ -6,6 +6,9 @@ const statuses = {review:"Needs review", ready:"Ready", matched:"Already recorde
 const checks = {reconciled:"Reconciled", rows_only:"Rows checked only", discrepancy:"Check statement"};
 const amount = cents => money(cents == null ? null : BigInt(cents));
 const editable = row => ["ready", "review"].includes(row.status) && ["expense", "refund"].includes(row.kind);
+const needsCategory = row => editable(row) && row.uncertain === true;
+const statusOf = row => needsCategory(row) ? "review" : row.status;
+const categorySources = {astra:"Astra", history:"Merchant history", manual:"Manual choice"};
 const canReview = batch => batch.state === "open" && batch.astra === true;
 const expiry = date => date ? "Original PDF expires " +
   new Date(date).toLocaleDateString("en-US", {dateStyle:"medium"}) + "." : "Original PDF removed.";
@@ -15,6 +18,7 @@ export function jobStatus({state, expires_at}) {
     queued:"Waiting for Astra",
     reading:"Astra is reading the statement",
     verifying:"A second Astra read is verifying the statement",
+    categorizing:"Astra is suggesting categories for unresolved purchases",
   };
   if (Object.hasOwn(running, state)) {
     return {title:running[state], poll:true, retry:false, discard:true,
@@ -23,7 +27,10 @@ export function jobStatus({state, expires_at}) {
   if (state === "failed") {
     const retry = Boolean(expires_at);
     return {title:"Import failed", poll:false, retry, discard:true, hint:retry ?
-      "Retrying sends the full PDF to OpenAI twice, once per independent Astra read. New API charges may apply." :
+      "Retrying sends the full PDF to OpenAI twice, once per independent Astra read. " +
+      "To categorize unresolved purchases, additional paid Astra requests send only shortened merchant names, " +
+      "amounts, active categories and relevant history summaries. " +
+      "Your note stays local unless you use it in a correction. New API charges may apply." :
       "The original PDF is unavailable. Discard this import and attach the file again in MyFinance AI."};
   }
   if (state === "discarded") {
@@ -35,15 +42,38 @@ export function jobStatus({state, expires_at}) {
 
 export function filterRows(rows, status, query) {
   const text = query.trim().toLowerCase();
-  return rows.filter(row => (status === "all" || status === row.status) &&
+  // Retain statement order within each group, including repeated purchases.
+  return rows.filter(row => (status === "all" || status === statusOf(row)) &&
     (!text || [row.merchant, row.holder, row.description, row.date, "#" + row.id, amount(row.cents)]
-      .some(value => value?.toLowerCase().includes(text))));
+      .some(value => value?.toLowerCase().includes(text))))
+    .sort((a, b) => Number(needsCategory(b)) - Number(needsCategory(a)));
+}
+
+export function categoryPrompt(row, categories) {
+  if (!needsCategory(row)) return null;
+  const category = categories.get(row.subcategory);
+  const label = category ? ["Tentative", category, categorySources[row.category_source]].filter(Boolean).join(" · ") :
+    "Missing category";
+  const reason = row.reason || (category ? "Does this category fit the purchase?" : "What was this purchase for?");
+  return {label, reason};
+}
+
+function categoryHint(prompt) {
+  return el("span", "category-hint", el("strong", "", prompt.label), prompt.reason);
+}
+
+function entryHint(row, status, categories) {
+  if (status === "pending") return row.reason;
+  if (status !== "review") return categories.get(row.subcategory);
+  if (row.matches.length) return "Possible match in your ledger";
+  if (row.repeat) return "Check repeated purchase";
+  return needsCategory(row) ? row.holder : row.reason;
 }
 
 // Only selected, visible drafts qualify. Never use a balance or a statement subtotal for this preview.
 export function selection(batch, visible, selected) {
   const rows = canReview(batch) ? visible.filter(row => selected.has(row.id) && editable(row)) : [];
-  const ready = rows.length > 0 && rows.every(row => row.status === "ready");
+  const ready = rows.length > 0 && rows.every(row => statusOf(row) === "ready");
   const verified = batch.verification === "reconciled" ||
     (batch.verification === "rows_only" && rows.length === 1);
   const net = rows.reduce((total, row) => total + BigInt(row.cents), 0n);
@@ -139,12 +169,15 @@ function init() {
   }
 
   function detail(row) {
-    const {id, status, kind, transaction_id, check} = row;
+    const {id, kind, transaction_id, check} = row;
+    const status = statusOf(row);
+    const prompt = categoryPrompt(row, categories);
     show("Entry #" + id,
       el("div", "detail-head", el("h3", "", row.merchant || row.description), el("strong", "price", amount(row.cents))),
       el("p", "meta", [day(row.date), row.holder, "Page " + row.page].filter(Boolean).join(" · ")),
       el("p", "evidence", row.description),
-      el("p", "meta", [statuses[status], kind, categories.get(row.subcategory),
+      el("p", "meta", [statuses[status], kind, !prompt && categories.get(row.subcategory),
+        !prompt && categorySources[row.category_source],
         transaction_id ? "Transaction #" + transaction_id : ""].filter(Boolean).join(" · ")));
     if (row.posting_date) {
       content.append(el("p", "meta", row.purchase_date ? "Posted " + day(row.posting_date) :
@@ -153,7 +186,8 @@ function init() {
     if (row.repeat && !row.confirmed && status === "review") {
       content.append(el("p", "reason", "Another entry has the same date and amount. Check both before saving."));
     }
-    if (row.reason) content.append(el("p", "reason", row.reason));
+    if (prompt) content.append(categoryHint(prompt));
+    else if (row.reason) content.append(el("p", "reason", row.reason));
     if (!canReview(batch) || kind === "payment" || status === "saved") return;
     if (status === "matched" || status === "excluded") {
       content.append(button("btn", () => change("reopen", {id}, "Entry reopened."), "Reopen draft"));
@@ -171,7 +205,8 @@ function init() {
       const form = $("edit-fields").content.firstElementChild.cloneNode(true);
       const {merchant, category, separate} = form.elements;
       merchant.value = row.merchant;
-      options(category, [["", "Choose a classification"], ...categories], row.subcategory || "");
+      options(category, [["", "Choose a classification"], ...categories], categories.has(row.subcategory) ? row.subcategory : "");
+      if (prompt) form.querySelector("button[type=submit]").textContent = "Confirm category";
       separate.required = Boolean(row.repeat || row.matches.length);
       separate.parentElement.hidden = !separate.required;
       separate.checked = row.confirmed;
@@ -250,18 +285,19 @@ function init() {
         };
         line.append(el("label", "", box));
       }
-      const category = categories.get(row.subcategory);
-      const hint = row.status === "pending" ? row.reason : row.status === "review" ?
-        (row.matches.length ? "Possible match in your ledger" : row.repeat ? "Check repeated purchase" : row.reason) :
-        category;
-      line.append(button("open-entry", () => detail(row),
+      const status = statusOf(row);
+      const prompt = categoryPrompt(row, categories);
+      const hint = entryHint(row, status, categories);
+      const open = button("open-entry", () => detail(row),
         el("div", "entry-info",
           el("span", "meta", "#" + row.id + " · " + day(row.date)),
           el("h3", "", row.merchant || row.description),
           el("span", "subtitle", hint || row.holder || row.kind)),
         el("div", "entry-value", el("strong", "price", amount(row.cents)),
-          el("small", row.status, statuses[row.status])),
-        icon("chevron")));
+          el("small", status, statuses[status])),
+        icon("chevron"));
+      if (prompt) open.append(categoryHint(prompt));
+      line.append(open);
       entries.append(line);
     }
     if (!visible.length) entries.append(el("p", "empty", "No matching entries."));
@@ -321,7 +357,7 @@ function init() {
     $("entry-count").textContent = data.state === "open" ? data.rows.length + " entries" :
       data.state === "complete" ? "Import complete" : "Import discarded";
     const counts = Object.entries(statuses).map(([status, name]) => {
-      const count = status === "all" ? data.rows.length : data.rows.filter(row => row.status === status).length;
+      const count = status === "all" ? data.rows.length : data.rows.filter(row => statusOf(row) === status).length;
       return [status, name + " · " + count, count];
     }).filter(([, , count]) => count);
     $("counts").textContent = counts.filter(([status]) => status !== "all")
@@ -350,12 +386,12 @@ function init() {
   $("retry-read").onclick = () => {
     const job = jobStatus(batch);
     if (job?.retry && confirm(job.hint + "\n\nRetry with Astra?")) {
-      change("retry", {reader:"astra-inline"}, "");
+      change("retry", {reader:"astra-categories"}, "");
     }
   };
   $("discard-job").onclick = $("discard").onclick = () => {
     const prompt = jobStatus(batch)?.poll ?
-      "Discard this import and remove the local PDF? Astra reads already started may still incur charges." :
+      "Discard this import and remove the local PDF? Astra requests already started may still incur charges." :
       "Discard remaining drafts and remove the local PDF? Previously saved transactions stay in your ledger.";
     if (confirm(prompt)) change("discard", {});
   };

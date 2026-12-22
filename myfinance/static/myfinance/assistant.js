@@ -11,7 +11,7 @@ export function draftData(formData) {
 
 export function statementUpload(file, message, reader) {
   // A stale composer without the disclosure must never opt into paid reads.
-  if (reader !== "astra-inline") throw Error("Reload to review how PDF imports work.");
+  if (reader !== "astra-categories") throw Error("Reload to review how PDF imports work.");
   if (message.length > 1000) throw Error("Shorten the statement note to 1,000 characters.");
   if (file.size > 8 * 1024 * 1024) throw Error("Choose a PDF up to 8 MB.");
   const data = new FormData();

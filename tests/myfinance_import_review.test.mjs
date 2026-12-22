@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {statementUpload} from "../myfinance/static/myfinance/assistant.js";
-import {approval, filterRows, jobStatus, selection} from "../myfinance/static/myfinance/import_review.js";
+import {approval, categoryPrompt, filterRows, jobStatus, selection} from "../myfinance/static/myfinance/import_review.js";
 
 const purchase = {date:"2026-03-31", cents:275, holder:"A. Sample", merchant:"Village Coffee",
   description:"BRANCH 017", kind:"expense", status:"ready"};
@@ -19,22 +19,24 @@ const rows = [
 const batch = {state:"open", astra:true, verification:"reconciled", revision:4, rows};
 const selected = new Set(rows.map(row => row.id));
 
-test("the upload form requires disclosure that the full PDF goes to OpenAI twice", () => {
+test("the upload form requires disclosure of PDF reads and paid categorization", () => {
   const file = new File(["%PDF-test"], "example.pdf", {type:"application/pdf"});
-  for (const stale of [undefined, false, "legacy", "astra"]) assert.throws(() => statementUpload(file, "", stale), /Reload/);
+  for (const stale of [undefined, false, "legacy", "astra", "astra-inline"]) {
+    assert.throws(() => statementUpload(file, "", stale), /Reload/);
+  }
   for (const message of ["", "Two coffees"]) {
-    const body = statementUpload(file, message, "astra-inline");
+    const body = statementUpload(file, message, "astra-categories");
     assert.deepEqual([...body.keys()].sort(), ["file", "message", "reader"]);
-    assert.equal(body.get("reader"), "astra-inline");
+    assert.equal(body.get("reader"), "astra-categories");
     assert.equal(body.get("file").name, "example.pdf");
     assert.equal(body.get("message"), message);
   }
-  assert.throws(() => statementUpload(file, "x".repeat(1001), "astra-inline"), /Shorten/);
-  assert.throws(() => statementUpload({size:8 * 1024 * 1024 + 1}, "", "astra-inline"), /8 MB/);
+  assert.throws(() => statementUpload(file, "x".repeat(1001), "astra-categories"), /Shorten/);
+  assert.throws(() => statementUpload({size:8 * 1024 * 1024 + 1}, "", "astra-categories"), /8 MB/);
 });
 
 test("poll only queued or running jobs and offer no automatic paid retry", () => {
-  for (const state of ["queued", "reading", "verifying"]) {
+  for (const state of ["queued", "reading", "verifying", "categorizing"]) {
     const job = jobStatus({state});
     assert.equal(job.poll, true);
     assert.equal(job.retry, false);
@@ -50,6 +52,9 @@ test("only failed jobs with an original can start a new paid attempt", () => {
   const retryable = jobStatus(failed);
   assert.equal(retryable.retry, true);
   assert.match(retryable.hint, /full PDF to OpenAI twice, once per independent Astra read.*API charges/);
+  assert.match(retryable.hint, /categorize unresolved purchases.*paid Astra requests/);
+  assert.match(retryable.hint, /shortened merchant names, amounts, active categories and relevant history summaries/);
+  assert.match(retryable.hint, /note stays local/);
   for (const expires_at of [failed.expires_at, null]) {
     const job = jobStatus({...failed, expires_at});
     assert.equal(job.poll, false);
@@ -76,6 +81,46 @@ test("filter by status and trace an entry by number, holder, amount or original 
   assert.deepEqual(ids("sample", "review"), [6, 9]);
   assert.deepEqual(ids("1.25"), [3]);
   assert.deepEqual(ids("017", "matched"), [4]);
+});
+
+test("uncertain categories come first, preserving statement order and occurrence IDs within each group", () => {
+  const entries = [
+    {...purchase, id:1, status:"review", repeat:true},
+    {...purchase, id:2, status:"review", uncertain:true, subcategory:7, repeat:true},
+    {...purchase, id:3},
+    {...purchase, id:4, status:"review", uncertain:true, subcategory:null},
+    {...purchase, id:5, status:"matched"},
+  ];
+  const ids = status => filterRows(entries, status, "Coffee").map(row => row.id);
+  assert.deepEqual(ids("review"), [2,4,1]);
+  assert.deepEqual(ids("all"), [2,4,1,3,5]);
+  assert.deepEqual(ids("ready"), [3]);
+  assert.deepEqual(entries.map(row => row.id), [1,2,3,4,5]);
+});
+
+test("show the tentative category, source and question, or ask for a missing active category", () => {
+  const categories = new Map([[7, "Food / Coffee"]]);
+  const draft = {...purchase, status:"review", uncertain:true, subcategory:7,
+    category_source:"astra", reason:"Was this a gift?"};
+  assert.deepEqual(categoryPrompt(draft, categories), {label:"Tentative · Food / Coffee · Astra", reason:"Was this a gift?"});
+  assert.match(categoryPrompt({...draft, category_source:"history"}, categories).label, /Merchant history/);
+  for (const subcategory of [null, 10]) {
+    assert.deepEqual(categoryPrompt({...draft, subcategory, reason:""}, categories),
+      {label:"Missing category", reason:"What was this purchase for?"});
+  }
+  assert.equal(categoryPrompt({...draft, uncertain:false}, categories), null);
+  assert.equal(categoryPrompt({...draft, status:"matched"}, categories), null);
+});
+
+test("an uncertain category cannot enter a save even if a stale status says ready", () => {
+  const uncertain = {...purchase, id:2, uncertain:true, subcategory:7};
+  const visible = [rows[0], uncertain];
+  assert.deepEqual(filterRows(visible, "ready", ""), [rows[0]]);
+  assert.deepEqual(filterRows(visible, "review", ""), [uncertain]);
+  assert.equal(selection(batch, visible, selected).save, false);
+  assert.throws(() => approval(batch, visible, new Set([2])));
+  assert.throws(() => approval(batch, visible, selected));
+  assert.deepEqual(approval(batch, visible, new Set([1])).ids, [1]);
 });
 
 test("only selected, visible ready rows count toward net spending and approval", () => {
