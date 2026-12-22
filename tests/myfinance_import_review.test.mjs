@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {statementUpload} from "../myfinance/static/myfinance/assistant.js";
-import {approval, categoryPrompt, detectedAccount, draftChanges, filterRows, jobStatus, selection, sourceChoice}
+import {approval, categoryPrompt, detectedAccount, draftChanges, filterRows, jobStatus, pageEntries, selection, sourceChoice}
   from "../myfinance/static/myfinance/import_review.js";
 
 const purchase = {date:"2026-03-31", cents:275, holder:"A. Sample", merchant:"Village Coffee",
@@ -192,6 +192,45 @@ test("unreconciled statements restrict approvals, and completed imports are read
   for (const delta of [{state:"complete"}, {state:"discarded"}, {verification:"discrepancy"}, {verification:"unknown"}]) {
     assert.throws(() => approval({...batch, ...delta}, ready, new Set([1])));
   }
+});
+
+test("manual page checks require every flagged page and preserve normal approval limits", () => {
+  const ready = filterRows(rows, "ready", "");
+  const review = {pages:[2, 5, 6], confirmed:[6, 2, 5], legacy:true};
+  const flagged = {...batch, verification:"discrepancy", page_review:review};
+  for (const confirmed of [[], [2], [5,6], [2,2,6], [2,3,5], [2,5,6,7]]) {
+    const waiting = {...flagged, page_review:{...review, confirmed}};
+    assert.equal(selection(waiting, ready, selected).save, false);
+    assert.throws(() => approval(waiting, ready, selected));
+  }
+  for (const delta of [{review_only:true}, {state:"complete"}, {astra:false}, {page_review:null},
+    {page_review:{pages:[], confirmed:[]}}, {verification:"rows_only"}, {verification:"unknown"}]) {
+    assert.throws(() => approval({...flagged, ...delta}, ready, selected));
+  }
+  assert.throws(() => approval(flagged, rows, selected));
+  assert.throws(() => approval(flagged, [{...rows[0], uncertain:true}], selected));
+  const result = approval(flagged, ready, selected);
+  assert.deepEqual(result.manual_pages, [2,5,6]);
+  assert.deepEqual(result.ids, [1,2,3]);
+  assert.equal(result.revision, batch.revision);
+  assert.equal(selection(flagged, ready, selected).net, 425n);
+  assert.equal(approval({...batch, page_review:review}, ready, selected).manual_pages, undefined);
+});
+
+test("manual comparison shows bank signs, original dates, rewards and every occurrence on the page", () => {
+  const original = {...purchase, page:2, bank_cents:-275, purchase_date:purchase.date, posting_date:"2026-04-01",
+    rewards:9, draft_description:"My private notes", merchant:"Edited"};
+  const page = pageEntries([
+    {...original, page:1, id:1}, {...original, id:2, status:"matched"}, {...original, id:3},
+    {...original, id:4, kind:"payment", status:"excluded", purchase_date:null, rewards:null},
+  ], 2);
+  assert.deepEqual(page.map(row => row.id), [2,3,4]);
+  assert.equal(page[0].description, purchase.description);
+  assert.equal(page[0].amount, "−$2.75");
+  assert.match(page[0].details, /Mar 31, 2026.*Posted Apr 1, 2026.*A\. Sample.*Rewards \$0\.09/);
+  assert.match(page[2].details, /Posted Apr 1, 2026.*Card payment/);
+  assert.doesNotMatch(page[2].details, /Mar 31|Rewards/);
+  assert.doesNotMatch(JSON.stringify(page), /private notes|Edited/);
 });
 
 test("Astra can suggest changes only for small groups of editable drafts", () => {

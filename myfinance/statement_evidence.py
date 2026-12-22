@@ -79,9 +79,13 @@ def check_pages(report):
     return start, end, missing, issues
 
 
+def entry_issue(pages):
+    return "The two Astra reads disagree on entries on pages " + ", ".join(map(str, pages)) + "."
+
+
 def reconcile(first, second, *, check):
     summary, entries, rows, totals, missing, issues = check(first)
-    audit, other, _, _, _, warnings = check(second)
+    audit, other, _, _, audit_missing, warnings = check(second)
     issues.extend(warnings)
     if _key(summary.pop("institution")) != _key(audit.pop("institution")):
         raise StatementError("The two reads disagree on the institution. Check the original statement.")
@@ -89,8 +93,11 @@ def reconcile(first, second, *, check):
         issues.append("The two Astra reads disagree on the statement period, pages or printed controls.")
     differences = sorted({page for page, n in entries.keys() | other.keys()
                           if entries.get((page, n)) != other.get((page, n))})
+    # A disagreement used to mask missing controls. Only offer page review when
+    # both reads passed every other check, including the independent totals.
+    review_pages = differences if not (issues or missing or audit_missing) else []
     if differences:
-        issues.append("The two Astra reads disagree on entries on pages " + ", ".join(map(str, differences)) + ".")
+        issues.append(entry_issue(differences))
     verification = "discrepancy" if issues else "rows_only" if missing else "reconciled"
     if verification == "rows_only":
         issues.append("Both reads agree, but independent totals or page numbers are missing.")
@@ -98,4 +105,5 @@ def reconcile(first, second, *, check):
         **{k: first[k] for k in ("institution", "account_type", "currency", "start", "end", "opening", "closing")},
         "pages": len(first["pages"]), "totals": {k: v for k, v in totals.items() if v is not None},
         "issues": list(dict.fromkeys(issues)), "rows": rows, "verification": verification,
+        "entry_review_pages": review_pages,
     }

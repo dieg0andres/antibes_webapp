@@ -33,9 +33,16 @@
 .overview summary { font-weight:560; }
 #retention, .overview details p { margin-top:12px; }
 .entries { overflow:hidden; }
-#controls { display:grid; gap:9px; grid-template-columns:minmax(0,1fr) auto; font-size:13px; margin-bottom:0; }
-#controls dt { color:var(--secondary); }
-#controls dd { margin:0; text-align:right; font-weight:600; }
+#controls, .page-check dl { display:grid; gap:9px; grid-template-columns:minmax(0,1fr) auto; font-size:13px; margin-bottom:0; }
+#controls dt, .page-check dt { color:var(--secondary); }
+#controls dd, .page-check dd { margin:0; text-align:right; font-weight:600; }
+.page-progress { display:grid; gap:8px; margin-top:12px; color:var(--ink); }
+.page-progress p { color:var(--secondary); font-size:14px; }
+.page-progress .btn { justify-content:space-between; min-height:44px; }
+.page-line { border-top:1px solid var(--rim); padding-top:12px; }
+.page-line p { margin-top:4px; }
+.page-check summary { color:var(--accent); padding-block:10px; }
+.page-check .confirm { cursor:pointer; min-height:44px; }
 #note p { white-space:pre-wrap; margin-top:4px; }
 .statement-review .overview #discard { margin:0; }
 #discard:hover, .skip:hover { color:var(--error); }

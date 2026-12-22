@@ -293,6 +293,119 @@ class ImportTests(FinanceTestCase):
         self.post("save", 409, ids=[2], request_id=str(uuid4()))
         self.assertFalse(Transaction.objects.exists())
 
+    def _different_descriptions(self, pages):
+        def read(*args, progress):
+            progress()
+            second = deepcopy(self.report)
+            for p in pages:
+                second["pages"][p - 1]["rows"][-1]["description"] += " branch 21"
+            return {"statement": self.report}, {"statement": second}
+
+        self.pdf.side_effect = read
+
+    def test_pre_upgrade_page_review_preserves_drafts_until_explicit_approval(self):
+        pages = [2, 3, 4]
+        self._different_descriptions(pages)
+        self.begin(note="Original note")
+        self.edit(2, draft_description="Breakfast", draft_comments="With friends")
+        self.edit(5)
+        self.edit(6)
+        self.post("exclude", id=3)
+        self.post("exclude", id=4)
+        # Prior releases retained the page numbers only in the single issue message.
+        self.batch.refresh_from_db()
+        self.assertEqual(self.batch.summary.pop("entry_review_pages"), pages)
+        self.batch.save(update_fields=["summary"])
+        before = list(self.batch.rows.values())
+        snapshot = self.client.get(self.data_url).json()
+        self.assertEqual(snapshot["page_review"], {"pages": pages, "confirmed": [], "legacy": True})
+        for page, checked in [(1, True), (5, True), (True, True), ("2", True), (2, 1), (2, "yes")]:
+            self.post("confirm_page", 409, page=page, checked=checked)
+        self.post("confirm_page", 409, page=2, checked=True)
+        self.post("confirm_page", page=2, checked=True, controls_checked=True)
+        self.post("confirm_page", 409, page=3, checked=True, revision=snapshot["revision"])
+        self.post("confirm_page", page=3, checked=True)
+        self.assertEqual(self.client.get(self.data_url).json()["page_review"]["confirmed"], [2, 3])
+        self.post("confirm_page", page=4, checked=True)
+        self.post("confirm_page", page=2, checked=False)
+        self.post("save", 409, ids=[2], request_id=str(uuid4()), manual_pages=pages)
+        self.post("confirm_page", page=2, checked=True)
+        self.assertEqual(self.snapshot["note"], "Original note")
+        self.assertEqual(self.snapshot["issues"], snapshot["issues"])
+        self.assertEqual(self.snapshot["verification"], "discrepancy")
+        self.assertEqual(self.snapshot["rows"], snapshot["rows"])
+        self.assertEqual(list(self.batch.rows.values()), before)
+        self.assertTrue(original(self.batch.pk).exists())
+        self.assertFalse(Transaction.objects.exists())
+        self.assertFalse(ImportReceipt.objects.exists())
+        for invalid in [None, [], [2, 3], [2, 3, 4.0], [4, 3, 2]]:
+            self.post("save", 409, ids=[2], request_id=str(uuid4()), manual_pages=invalid)
+        fields = dict(ids=[2, 5, 6], revision=self.snapshot["revision"], request_id=str(uuid4()), manual_pages=pages)
+        result = self.post("save", **fields)
+        self.assertEqual(result["state"], "complete")
+        self.assertEqual(result["receipt"]["manual_pages"], pages)
+        self.assertEqual(self.post("save", **fields)["receipt"], result["receipt"])
+        self.post("save", 409, **{**fields, "manual_pages": []})
+        self.assertEqual(Transaction.objects.count(), 3)
+        self.assertEqual(Transaction.objects.spending_cents(), 7150)
+        item = Transaction.objects.get(amount_cents=450)
+        self.assertEqual((item.description, item.comments, item.subcategory), ("Breakfast", "With friends", self.other))
+        self.pdf.assert_called_once()
+        self.ask.assert_not_called()
+
+    def test_page_review_keeps_entry_checks_and_batch_atomicity(self):
+        self._different_descriptions([2])
+        self.begin()
+        self.edit(2, merchant="Blue Cafe")
+        self.edit(3)
+        self.assertEqual(self.snapshot["page_review"], {"pages": [2], "confirmed": [], "legacy": False})
+        self.post("confirm_page", page=2, checked=True)
+        # A payment, unconfirmed repeat, missing category and a newly entered
+        # ledger match all remain blocked, even with every page checked.
+        for bad in (1, 3, 5):
+            self.post("save", 409, ids=[2, bad], manual_pages=[2], request_id=str(uuid4()))
+        self.assertFalse(Transaction.objects.exists())
+        self.purchase(date=date(2026, 3, 31), merchant="Blue Cafe", amount_cents=450)
+        self.post("save", 409, ids=[2], manual_pages=[2], request_id=str(uuid4()))
+        self.assertEqual(Transaction.objects.count(), 1)
+        self.assertFalse(ImportReceipt.objects.exists())
+
+    def test_ineligible_disagreements_cannot_be_unlocked(self):
+        self._different_descriptions([2])
+        self.report["page_count"] = None
+        self.begin()
+        self.edit(2)
+        self.assertEqual(self.snapshot["entry_review_pages"], [])
+        self.assertIsNone(self.snapshot["page_review"])
+        self.post("confirm_page", 409, page=2, checked=True)
+        original_summary = self.batch.summary.copy()
+        original_summary.pop("entry_review_pages")
+        original_summary["manual_page_checks"] = {"2": "invalid"}
+        for changes in ({"closing": 0}, {"totals": {}}, {"issues": ["Unknown issue"]},
+                        {"issues": original_summary["issues"] + ["Balance error"]},
+                        {"issues": ["The two Astra reads disagree on entries on pages 2, 2."]}):
+            self.batch.summary = {**original_summary, **changes}
+            self.batch.save(update_fields=["summary"])
+            self.assertIsNone(self.client.get(self.data_url).json()["page_review"])
+            self.post("confirm_page", 409, page=2, checked=True)
+            self.post("save", 409, ids=[2], manual_pages=[2], request_id=str(uuid4()))
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_checking_page_review_protects_pending_and_uncertain_debits(self):
+        self.report = checking_report()
+        self.source.name = "BoA Checking"
+        self.source.save()
+        self._different_descriptions([3])
+        self.begin(pdf=checking_pdf())
+        self.post("confirm_page", page=3, checked=True)
+        self.edit(5)
+        for entry in (6, 7, 9):
+            self.post("save", 409, ids=[5, entry], manual_pages=[3], request_id=str(uuid4()))
+        self.post("save", ids=[5], manual_pages=[3], request_id=str(uuid4()))
+        self.assertEqual(self.snapshot["state"], "open")
+        self.assertEqual(Transaction.objects.count(), 1)
+        self.assertEqual(Transaction.objects.spending_cents(), 300)
+
     def test_astra_preview_cannot_commit_or_rewrite_evidence(self):
         self.begin()
         self.ask.side_effect = None

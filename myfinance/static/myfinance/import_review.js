@@ -97,12 +97,31 @@ function entryHint(row, status, categories) {
   return needsCategory(row) ? activities[row.activity] || row.holder : row.reason;
 }
 
+function manuallyChecked(batch) {
+  const review = batch.page_review;
+  return batch.verification === "discrepancy" && Boolean(review?.pages.length) &&
+    review.pages.length === review.confirmed.length && review.pages.every(page => review.confirmed.includes(page));
+}
+
+// Compare the first read in statement order, including payments and excluded or matched rows.
+export function pageEntries(rows, page) {
+  return rows.filter(row => row.page === page).map(row => ({
+    id:row.id, description:row.description, amount:amount(row.bank_cents),
+    details:[
+      row.purchase_date && day(row.purchase_date), row.posting_date && "Posted " + day(row.posting_date),
+      !row.purchase_date && !row.posting_date && day(row.date), row.holder,
+      activities[row.activity] || activities[row.kind] || row.kind,
+      row.rewards != null && "Rewards " + amount(row.rewards),
+    ].filter(Boolean).join(" · "),
+  }));
+}
+
 // Only selected, visible drafts qualify. Never use a balance or a statement subtotal for this preview.
 export function selection(batch, visible, selected) {
   const rows = canReview(batch) ? visible.filter(row => selected.has(row.id) && editable(row)) : [];
   const ready = rows.length > 0 && rows.every(row => statusOf(row) === "ready");
   const verified = batch.verification === "reconciled" ||
-    (batch.verification === "rows_only" && rows.length === 1);
+    (batch.verification === "rows_only" && rows.length === 1) || manuallyChecked(batch);
   const net = rows.reduce((total, row) => total + BigInt(row.cents), 0n);
   return {rows, net, ready, save:!batch.review_only && ready && verified, suggest:rows.length > 0 && rows.length <= 12};
 }
@@ -110,7 +129,9 @@ export function selection(batch, visible, selected) {
 export function approval(batch, visible, selected) {
   const result = selection(batch, visible, selected);
   if (!result.save) throw Error("Check the selection before saving.");
-  return {action:"save", revision:batch.revision, ids:result.rows.map(row => row.id), request_id:crypto.randomUUID()};
+  const request = {action:"save", revision:batch.revision, ids:result.rows.map(row => row.id), request_id:crypto.randomUUID()};
+  if (manuallyChecked(batch)) request.manual_pages = [...batch.page_review.pages];
+  return request;
 }
 
 export function draftChanges(row, {merchant, category, separate, description, comments, include}) {
@@ -204,7 +225,72 @@ function init() {
       render(data);
       $("feedback").textContent = success;
       if (saved) $("feedback").scrollIntoView({block:"center"});
+      if (action === "confirm_page") $("issues").scrollIntoView({block:"center"});
     });
+  }
+
+  function totals(data) {
+    return [["Opening balance", data.opening], ...Object.entries(data.totals), ["Closing balance", data.closing]]
+      .flatMap(([name, cents]) => [el("dt", "", name), el("dd", "price", amount(cents))]);
+  }
+
+  function checkPage(page, checked) {
+    const rows = pageEntries(batch.rows, page);
+    show("Page " + page + " · " + rows.length + (rows.length === 1 ? " entry" : " entries"),
+      el("p", "", "Compare the first Astra read with page " + page + " of your own PDF. " +
+        "Include payments and excluded entries. Leave the page unchecked if anything differs or is missing."),
+      ...rows.map(row => el("div", "page-line",
+        el("div", "detail-head", el("span", "meta", "#" + row.id), el("strong", "price", row.amount)),
+        el("p", "", row.description), el("p", "meta", row.details))));
+    if (checked) {
+      content.append(button("btn", () => change("confirm_page", {page, checked:false},
+        "Page " + page + " reopened. Previously saved transactions stay in your ledger."), "Undo page check"));
+      return;
+    }
+    const form = el("form", "page-check");
+    function attest(text) {
+      const box = el("input", "");
+      Object.assign(box, {type:"checkbox", required:true, autocomplete:"off"});
+      form.append(el("label", "confirm", box, text));
+      return box;
+    }
+    attest("I checked every entry, date and amount on page " + page + ". This page is complete and accurate.");
+    let controls;
+    if (batch.page_review.legacy && !batch.page_review.confirmed.length) {
+      form.append(el("details", "", el("summary", "", "Compare statement totals · " + batch.pages + " pages"),
+        el("dl", "", ...totals(batch))));
+      controls = attest("I checked the page sequence and statement totals against my PDF.");
+    }
+    const submit = el("button", "btn primary", "Confirm page " + page);
+    submit.type = "submit";
+    form.append(el("p", "meta", "This records your page check only. You choose which transactions to save later."), submit);
+    form.onsubmit = event => {
+      event.preventDefault();
+      change("confirm_page", {page, checked:true, controls_checked:controls?.checked},
+        "Page " + page + " checked. No transactions saved.");
+    };
+    content.append(form, button("skip", () => dialog.close(), "Leave unchecked"));
+  }
+
+  function pageChecks(data) {
+    const issues = $("issues");
+    const review = data.page_review;
+    if (!review || data.review_only || !canReview(data)) {
+      if (data.state === "open") issues.append(el("p", "", "Saving is paused. Check your original PDF. " +
+        "Keep this review to preserve your drafts."));
+      return;
+    }
+    const {pages, confirmed} = review;
+    const progress = el("div", "page-progress",
+      el("strong", "", confirmed.length + " of " + pages.length + " pages checked"),
+      el("p", "", manuallyChecked(data) ? "You can now select ready entries and save them." :
+        "Check each flagged page against your PDF to enable saving. Your drafts stay here."));
+    for (const page of pages) {
+      const checked = confirmed.includes(page);
+      progress.append(button("btn", () => checkPage(page, checked),
+        "Page " + page, el("span", checked ? "ready" : "", checked ? "Checked" : "Review")));
+    }
+    issues.append(progress);
   }
 
   function detail(row) {
@@ -331,9 +417,12 @@ function init() {
     $("first").hidden = selectable <= 12;
     $("selection").hidden = !count;
     $("selected").textContent = count + " selected";
-    $("save").hidden = Boolean(batch.review_only);
+    const checkPages = $("check-pages");
+    const pending = batch.verification === "discrepancy" && batch.page_review && !manuallyChecked(batch) && !batch.review_only;
+    if (checkPages) checkPages.hidden = !pending;
+    $("save").hidden = Boolean(batch.review_only || (checkPages && pending));
     $("effect").textContent = batch.review_only ? (ready ? "Draft spending " + money(net) : "Draft review") :
-      save ? "Net spending " + money(net) : !ready ? "Review before saving" :
+      save ? "Net spending " + money(net) : pending ? "Check flagged pages" : !ready ? "Review before saving" :
       batch.verification === "rows_only" ? "Select one at a time" : "Saving paused";
     $("save").textContent = "Save " + count;
     $("save").disabled = !save;
@@ -428,21 +517,17 @@ function init() {
     $("reader").textContent = data.astra ? "Two independent Astra reads" :
       "Earlier local review. Upload the PDF again from MyFinance AI for two Astra reads. Your earlier decisions stay here.";
     if ($("draft-only")) $("draft-only").hidden = !data.review_only;
-    $("save-hint").hidden = data.review_only || !canReview(data) || data.verification === "discrepancy";
-    $("verified").textContent = checks[data.verification];
+    $("save-hint").hidden = data.review_only || !canReview(data) ||
+      (data.verification === "discrepancy" && !manuallyChecked(data));
+    $("verified").textContent = manuallyChecked(data) ? "Manually checked" : checks[data.verification];
     $("verified").className = data.verification;
     $("pages").textContent = data.pages + (data.pages === 1 ? " page" : " pages") + " · " + data.currency;
     $("issues").replaceChildren(...data.issues.map(issue => el("p", "", issue)));
     if (!data.review_only && canReview(data) && data.verification === "rows_only") {
       $("issues").append(el("p", "", "Verify and save each entry individually."));
     }
-    if (data.verification === "discrepancy") $("issues").append(el("p", "",
-      "Saving is paused. Check the source PDF. To start over, discard this import and attach the PDF again."));
-    $("controls").replaceChildren();
-    for (const [name, cents] of [["Opening balance", data.opening], ...Object.entries(data.totals),
-      ["Closing balance", data.closing]]) {
-      $("controls").append(el("dt", "", name), el("dd", "price", amount(cents)));
-    }
+    if (data.verification === "discrepancy") pageChecks(data);
+    $("controls").replaceChildren(...totals(data));
     $("note").hidden = !data.note;
     $("note").querySelector("p").textContent = data.note;
     $("retention").textContent = expiry(data.expires_at);
@@ -495,6 +580,10 @@ function init() {
     if (confirm(prompt)) change("discard", {});
   };
   $("save").onclick = () => change("save", approval(batch, visible, selected));
+  $("check-pages")?.addEventListener("click", () => {
+    $("issues").scrollIntoView({block:"center"});
+    $("issues").querySelector("button")?.focus({preventScroll:true});
+  });
   $("suggest").onclick = () => suggest(selection(batch, visible, selected).rows);
   request(null, "Loading statement…", render);
 }

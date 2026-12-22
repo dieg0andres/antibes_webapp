@@ -18,6 +18,7 @@ from .statement_accounts import LEGACY_CHECKING, READERS, existing, source_valid
 from .statement_astra import READER
 from .statement_categories import DISCLOSURE
 from .statement_files import RETENTION, remove_after_commit
+from .statement_pages import page_review
 from .statement_suggestions import local_suggestions, merchant_key, propose
 
 
@@ -128,6 +129,7 @@ class Review:
             active=True, category__active=True,
         )}
         self.rows = {row.number: row for row in batch.rows.select_related("transaction")}
+        self.page_review = page_review(batch, self.rows.values())
         self.linked = {row.transaction_id for row in self.rows.values() if row.transaction_id}
         self.nearby = _nearby(batch, self.rows.values())
         self.occurrences = Counter(
@@ -187,7 +189,7 @@ class Review:
                     "error": b.summary.get("error", ""), "expires_at": b.expires_at}
         return {
             **b.summary, "astra": b.reader in READERS, "revision": b.revision, "state": b.state,
-            "review_only": self.review_only,
+            "review_only": self.review_only, "page_review": self.page_review,
             "start": b.start, "end": b.end,
             "expires_at": b.expires_at, "source": b.source.name, "verification": b.verification,
             "note": b.note, "categories": [{"id": pk, "name": str(s)} for pk, s in self.subs.items()],
@@ -265,13 +267,36 @@ class Review:
             row.reason = suggestion["reason"]
             row.save(update_fields=["proposed_subcategory", "category_source", "category_review", "reason"])
 
-    def approve(self, numbers, request_id):
+    def confirm_page(self, page, checked, controls_checked):
+        if (not self.page_review or type(page) is not int or page not in self.page_review["pages"]
+                or type(checked) is not bool):
+            raise ReviewError("Choose a flagged page and check it against the original statement.")
+        if (checked and self.page_review["legacy"] and not self.page_review["confirmed"]
+                and controls_checked is not True):
+            raise ReviewError("Check the page sequence and statement totals against your PDF first.")
+        # The printed evidence is immutable. Changing a draft category or note does
+        # not change the page the user checked. Keep both the issue and the review.
+        checks = self.batch.summary.setdefault("manual_page_checks", {})
+        if checked:
+            checks[str(page)] = timezone.now().isoformat()
+        else:
+            checks.pop(str(page), None)
+        self.page_review = page_review(self.batch, self.rows.values())
+
+    @property
+    def pages_checked(self):
+        return bool(self.page_review and self.page_review["confirmed"] == self.page_review["pages"])
+
+    def approve(self, numbers, request_id, manual_pages):
         batch = self.batch
         if self.review_only:
             raise ReviewError("This statement was opened for draft review only. Ledger saves are disabled.")
         if batch.verification == "rows_only" and len(numbers) != 1:
             raise ReviewError("No independent totals. Review and save one entry at a time.")
-        if batch.verification not in ("reconciled", "rows_only"):
+        if batch.verification == "discrepancy":
+            if not self.pages_checked or manual_pages != self.page_review["pages"]:
+                raise ReviewError("Resolve the statement discrepancy before saving.")
+        elif batch.verification not in ("reconciled", "rows_only") or manual_pages is not None:
             raise ReviewError("Resolve the statement discrepancy before saving.")
         net, created = 0, []
         for number in numbers:
@@ -296,6 +321,8 @@ class Review:
             created.append(item.pk)
             net += detail["cents"]
         result = {"count": len(numbers), "net": net, "transactions": created}
+        if self.pages_checked:
+            result["manual_pages"] = self.page_review["pages"]
         ImportReceipt.objects.create(request_id=request_id, batch=batch, revision=batch.revision,
                                      selection=numbers, result=result)
         return result
@@ -367,13 +394,18 @@ def update(batch_id, data):
     claimed = current.update(revision=F("revision") + 1)
     if action == "save":
         numbers = selection(data)
+        manual_pages = data.get("manual_pages")
+        if manual_pages is not None and (not isinstance(manual_pages, list)
+                                         or any(type(page) is not int for page in manual_pages)):
+            raise ReviewError("Check the statement pages again.")
         try:
             request_id = UUID(str(data.get("request_id")))
         except ValueError:
             raise ReviewError("Invalid approval identifier.") from None
         receipt = ImportReceipt.objects.filter(request_id=request_id).first()
         if receipt:
-            if (receipt.batch_id, receipt.revision, receipt.selection) != (batch_id, revision, numbers):
+            if ((receipt.batch_id, receipt.revision, receipt.selection) != (batch_id, revision, numbers)
+                    or receipt.result.get("manual_pages") != manual_pages):
                 raise ReviewError("That approval identifier has already been used.")
             return receipt.result
     if not claimed:
@@ -395,7 +427,9 @@ def update(batch_id, data):
             raise ReviewError("Check the statement account before continuing.")
         review = Review(batch)
         if action == "save":
-            receipt = review.approve(numbers, request_id)
+            receipt = review.approve(numbers, request_id, manual_pages)
+        elif action == "confirm_page":
+            review.confirm_page(data.get("page"), data.get("checked"), data.get("controls_checked"))
         elif action == "apply":
             review.apply(data.get("token"))
         elif action in ("match", "exclude", "edit", "notes", "reopen"):
@@ -403,7 +437,7 @@ def update(batch_id, data):
         else:
             raise ReviewError("Unknown review action.")
         # Draft-only reviews remain resumable even after the last exclusion.
-        if (not review.review_only and batch.verification != "discrepancy"
+        if (not review.review_only and (batch.verification != "discrepancy" or review.pages_checked)
                 and not batch.rows.filter(decision="").exists()):
             batch.state = "complete"
     batch.revision += 1
