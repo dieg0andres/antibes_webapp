@@ -75,7 +75,7 @@ class VerificationTests(SimpleTestCase):
 
     def test_malformed_untrusted_outputs_and_unsupported_statement_types(self):
         for change in (
-            lambda r: r.update(bank="checking"), lambda r: r.update(currency="EUR"),
+            lambda r: r.update(account_type="checking"), lambda r: r.update(currency="EUR"),
             lambda r: r.update(start="2026-04-31"), lambda r: r.update(closing=True),
             lambda r: r.update(opening=100.0), lambda r: r.update(pages=[]),
             lambda r: r.update(action="save"), lambda r: r.pop("charges"),
@@ -86,3 +86,22 @@ class VerificationTests(SimpleTestCase):
             change(report)
             with self.assertRaises(StatementError):
                 reconcile(astra_report(), report)
+
+    def test_other_card_without_holder_or_rewards_keeps_its_own_balance_checks(self):
+        report = astra_report()
+        report.update(institution="Harbor Community Bank", holders=[], rewards=None)
+        for page in report["pages"]:
+            for row in page["rows"]:
+                row.update(holder="", rewards=None)
+        self.assertEqual(reconcile(report, report)["verification"], "reconciled")
+        report["closing"] += 1
+        self.assertEqual(reconcile(report, report)["verification"], "discrepancy")
+
+    def test_only_agreed_institution_and_account_type_can_select_account_rules(self):
+        from .statement_fixtures import checking_report
+
+        first = astra_report()
+        for second in (checking_report(), dict(first, institution="Another Card"),
+                       dict(first, institution=""), dict(first, account_type="other")):
+            with self.assertRaises(StatementError):
+                reconcile(first, second)

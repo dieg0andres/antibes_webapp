@@ -17,7 +17,7 @@ from .statement_suggestions import _label
 # The usual monthly statement fits in one categorization request.
 BATCH_SIZE = 120
 # Bind the expanded category payload to the disclosure shown at upload or retry.
-DISCLOSURE = "astra-evidence"
+DISCLOSURE = "astra-statement"
 _CHOICE = object_schema({
     "id": {"type": "integer"}, "subcategory": {"type": ["integer", "null"]},
     "review": {"type": "boolean"}, "basis": {"type": "string"},

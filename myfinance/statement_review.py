@@ -13,10 +13,10 @@ from django.db.models import F
 from django.utils import timezone
 
 from .forms import TransactionForm
-from .models import ImportBatch, ImportReceipt, ImportRow, Subcategory, Transaction
+from .models import ImportBatch, ImportReceipt, ImportRow, Source, Subcategory, Transaction
+from .statement_accounts import LEGACY_CHECKING, READERS, existing, source_valid
 from .statement_astra import READER
 from .statement_categories import DISCLOSURE
-from .statement_checking import READER as CHECKING
 from .statement_files import RETENTION, remove_after_commit
 from .statement_suggestions import local_suggestions, merchant_key, propose
 
@@ -25,9 +25,6 @@ STALE = "This review has changed. Reload it before continuing."
 SIGNING_SALT = "myfinance.import.classifications"
 WINDOW = timedelta(days=3)
 SPENDING = ("expense", "refund")
-# Additional bank readers can share review and saving without sharing a bank's debit convention.
-SOURCES = {"apple_card": "Apple Card", "boa_checking": "BoA Checking"}
-READERS = {"apple_card": READER, "boa_checking": CHECKING}
 BALANCE_ONLY = {
     "payment": ("Card payment", "Payment included in the balance only."),
     "deposit": ("Deposit", "Deposit included in the balance only."),
@@ -124,7 +121,7 @@ class Review:
 
     def __init__(self, batch):
         self.batch = batch
-        self.review_only = batch.reader == CHECKING and batch.summary.get("checking_approval") is not True
+        self.review_only = batch.reader == LEGACY_CHECKING and batch.summary.get("checking_approval") is not True
         if batch.state not in ("open", "complete"):
             return
         self.subs = {s.pk: s for s in Subcategory.objects.select_related("category").filter(
@@ -180,11 +177,16 @@ class Review:
 
     def payload(self):
         b = self.batch
+        if b.state == "needs_source":
+            return {"state": b.state, "revision": b.revision, "source": "Choose account",
+                    "institution": b.summary["institution"], "account_type": b.summary["account_type"],
+                    "start": b.start, "end": b.end, "expires_at": b.expires_at,
+                    "sources": list(Source.objects.filter(active=True).values("id", "name"))}
         if b.state not in ("open", "complete"):
-            return {"revision": b.revision, "state": b.state, "source": b.source.name,
+            return {"revision": b.revision, "state": b.state, "source": b.source.name if b.source else "Statement PDF",
                     "error": b.summary.get("error", ""), "expires_at": b.expires_at}
         return {
-            **b.summary, "astra": b.reader in READERS.values(), "revision": b.revision, "state": b.state,
+            **b.summary, "astra": b.reader in READERS, "revision": b.revision, "state": b.state,
             "review_only": self.review_only,
             "start": b.start, "end": b.end,
             "expires_at": b.expires_at, "source": b.source.name, "verification": b.verification,
@@ -307,6 +309,35 @@ def selection(data, limit=1000):
     return sorted(ids)
 
 
+def _assign(batch_id, current, source_id):
+    """Claim a single choice. Never queue another PDF read for a verified statement."""
+    if type(source_id) is not int or not 0 < source_id < 2**63:
+        raise ReviewError("Choose an active account.")
+    if not current.filter(state="needs_source", reader=READER, source__isnull=True).update(
+            revision=F("revision") + 1):
+        raise ReviewError(STALE)
+    source = Source.objects.filter(pk=source_id, active=True).first()
+    if not source:
+        raise ReviewError("Choose an active account.")
+    batch = ImportBatch.objects.get(pk=batch_id)
+    batch.source = source
+    batch.summary["source_name"] = source.name
+    now = timezone.now()
+    if batch.verification == "reconciled" and not batch.rows.filter(decision="").exists():
+        batch.state, batch.note, batch.expires_at = "complete", "", None
+        remove_after_commit(batch.pk)
+    else:
+        categorize = batch.summary.pop("categorize", None) == DISCLOSURE
+        if batch.expires_at and batch.expires_at > now:
+            batch.state = "assigned" if categorize else "open"
+            batch.expires_at = now + RETENTION
+        else:
+            batch.state, batch.expires_at = "open", None
+            remove_after_commit(batch.pk)
+    batch.updated_at = now
+    batch.save(update_fields=["source", "state", "summary", "note", "updated_at", "expires_at"])
+
+
 @transaction.atomic
 def update(batch_id, data):
     """Claim first, before SQLite reads. A concurrent retry sees the committed receipt."""
@@ -315,16 +346,24 @@ def update(batch_id, data):
         raise ReviewError(STALE)
     current = ImportBatch.objects.filter(pk=batch_id, revision=revision)
     if action == "retry":
-        if not current.filter(reader__in=READERS.values(), state="failed", expires_at__gt=timezone.now()).update(
-            state="queued", summary={"categorize": DISCLOSURE},
-            updated_at=timezone.now(), revision=F("revision") + 1,
+        if not current.filter(reader__in=READERS, state="failed", expires_at__gt=timezone.now()).update(
+            revision=F("revision") + 1,
         ):
             raise ReviewError(STALE)
+        batch = ImportBatch.objects.get(pk=batch_id)
+        if existing(batch.fingerprint).first().pk != batch_id:
+            raise ReviewError("This file already has another import. Reattach it to resume that review.")
+        ImportBatch.objects.filter(pk=batch_id).update(
+            state="queued", source=None, reader=READER, summary={"categorize": DISCLOSURE}, updated_at=timezone.now(),
+        )
+        return
+    if action == "assign":
+        _assign(batch_id, current, data.get("source_id"))
         return
     if action == "discard":
         current = current.exclude(state__in=("complete", "discarded"))
     else:
-        current = current.filter(state="open", reader__in=READERS.values())
+        current = current.filter(state="open", reader__in=READERS)
     claimed = current.update(revision=F("revision") + 1)
     if action == "save":
         numbers = selection(data)
@@ -352,8 +391,7 @@ def update(batch_id, data):
             batch.summary = {}
             batch.state = "discarded"
     else:
-        source = SOURCES.get(batch.reader.partition("/")[0])
-        if not batch.source.active or not source or batch.source.name.casefold() != source.casefold():
+        if not source_valid(batch):
             raise ReviewError("Check the statement account before continuing.")
         review = Review(batch)
         if action == "save":

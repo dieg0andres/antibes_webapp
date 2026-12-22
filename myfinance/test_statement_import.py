@@ -1,24 +1,28 @@
 """Offline request-through-save checks. No personal statements, live model or real accounts."""
 
+import base64
+import json
 from copy import deepcopy
 from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.db import IntegrityError, transaction
 from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from ai.client import AIError
+from ai.client import AIError, read_pdf_twice
 
-from .models import ImportBatch, ImportReceipt, Transaction
+from .models import ImportBatch, ImportReceipt, Source, Transaction
 from .statement_files import original
-from .statement_fixtures import apple_pdf, astra_report, checking_report
+from .statement_fixtures import apple_pdf, astra_report, checking_pdf, checking_report, third_pdf, third_report
 from .statement_jobs import process_next
 from .tests import FinanceTestCase
 
@@ -52,11 +56,11 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(ImportBatch.objects.get(state="reading").rows.count(), 0)
         progress()
         self.assertEqual(ImportBatch.objects.get(state="verifying").rows.count(), 0)
-        return self.report, deepcopy(self.report)
+        return {"statement": self.report}, {"statement": deepcopy(self.report)}
 
     def upload(self, pdf=None, note="", name="demo.pdf", **extra):
         file = SimpleUploadedFile(name, pdf or apple_pdf(), content_type="application/pdf")
-        return self.client.post(self.upload_url, {"file": file, "message": note, "reader": "astra-evidence", **extra},
+        return self.client.post(self.upload_url, {"file": file, "message": note, "reader": "astra-statement", **extra},
                                 HTTP_X_CSRFTOKEN=self.csrf)
 
     def begin(self, *, process=True, **kwargs):
@@ -339,7 +343,7 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(self.upload(pdf=b"fake").status_code, 422)
         self.assertEqual(self.upload(name="fake.png").status_code, 422)
         self.assertEqual(self.upload(pdf=b"%PDF-1.7\nnot a pdf\n%%EOF").status_code, 422)
-        self.assertEqual(self.upload(note="Checking statement").status_code, 422)
+        self.assertEqual(self.upload(note="x" * 1001).status_code, 422)
         self.assertFalse(ImportBatch.objects.exists())
         self.begin()
         with self.settings(MYFINANCE_AI_ENABLED=False):
@@ -354,6 +358,7 @@ class ImportTests(FinanceTestCase):
         self.ask.assert_called_once()
 
     def test_old_composer_cannot_submit_or_convert_a_local_review(self):
+        self.assertEqual(self.upload(reader="astra-evidence").status_code, 409)
         self.assertEqual(self.upload(reader="").status_code, 409)
         self.assertEqual(self.upload(reader="astra").status_code, 409)
         self.assertEqual(self.upload(reader="astra-inline").status_code, 409)
@@ -364,7 +369,7 @@ class ImportTests(FinanceTestCase):
         self.snapshot = self.client.get(self.data_url).json()
         self.assertFalse(self.snapshot["astra"])
         self.post("save", 409, ids=[2], request_id=str(uuid4()))
-        self.post("retry", 409, reader="astra-evidence")
+        self.post("retry", 409, reader="astra-statement")
         self.assertFalse(process_next())
         self.assertNotEqual(self.upload().json()["url"], self.url)
         self.assertEqual(ImportBatch.objects.count(), 2)
@@ -375,7 +380,7 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(self.snapshot["state"], "queued")
         self.assertNotIn("rows", self.snapshot)
         self.assertContains(self.client.get(self.chat), self.url)
-        self.post("retry", 409, reader="astra-evidence")
+        self.post("retry", 409, reader="astra-statement")
         self.post("save", 409, ids=[2], request_id=str(uuid4()))
         with self.settings(MYFINANCE_AI_ENABLED=False):
             self.assertFalse(process_next())
@@ -391,12 +396,13 @@ class ImportTests(FinanceTestCase):
         self.pdf.side_effect = self.read
         old = self.snapshot["revision"]
         self.post("retry", 409)
+        self.post("retry", 409, reader="astra-evidence")
         self.post("retry", 409, reader="astra")
         self.post("retry", 409, reader="astra-inline")
         self.post("retry", 409, reader="astra-categories")
         self.assertFalse(process_next())
-        self.post("retry", reader="astra-evidence")
-        self.post("retry", 409, reader="astra-evidence", revision=old)
+        self.post("retry", reader="astra-statement")
+        self.post("retry", 409, reader="astra-statement", revision=old)
         self.assertTrue(process_next())
         self.assertEqual(self.client.get(self.data_url).json()["state"], "open")
         self.assertEqual(self.pdf.call_count, 2)
@@ -411,7 +417,7 @@ class ImportTests(FinanceTestCase):
                 if stage == "reading":
                     progress()
                     self.fail("Cancellation must prevent the second call")
-                return self.report, deepcopy(self.report)
+                return {"statement": self.report}, {"statement": deepcopy(self.report)}
 
             self.pdf.side_effect = cancel
             self.url = self.upload().json()["url"]
@@ -430,7 +436,7 @@ class ImportTests(FinanceTestCase):
         self.snapshot = self.client.get(self.data_url).json()
         self.assertEqual(self.snapshot["state"], "failed")
         ImportBatch.objects.update(expires_at=timezone.now() - timedelta(hours=1))
-        self.post("retry", 409, reader="astra-evidence")
+        self.post("retry", 409, reader="astra-statement")
         self.pdf.assert_not_called()
 
     def test_expired_during_first_read_stops_before_second(self):
@@ -442,7 +448,7 @@ class ImportTests(FinanceTestCase):
         self.pdf.side_effect = expire
         self.begin()
         self.assertEqual(self.snapshot["state"], "failed")
-        self.post("retry", 409, reader="astra-evidence")
+        self.post("retry", 409, reader="astra-statement")
 
     def test_payments_only_first_read_cannot_close_a_disputed_import(self):
         def disagree(*args, progress):
@@ -450,7 +456,7 @@ class ImportTests(FinanceTestCase):
             for page in first["pages"]:
                 page["rows"] = [row for row in page["rows"] if row["kind"] == "payment"]
             progress()
-            return first, astra_report()
+            return {"statement": first}, {"statement": astra_report()}
 
         self.pdf.side_effect = disagree
         self.begin()
@@ -566,7 +572,7 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(self.row(2)["status"], "ready")
         self.assertEqual(self.row(5)["status"], "review")
         self.assertFalse(process_next())
-        self.post("retry", 409, reader="astra-evidence")
+        self.post("retry", 409, reader="astra-statement")
         self.pdf.assert_called_once()
         self.assertEqual(self.ask.call_count, 2)
         self.assertFalse(Transaction.objects.exists())
@@ -628,16 +634,17 @@ class ImportTests(FinanceTestCase):
         self.source.name = "BoA Checking"
         self.source.save()
         self.report = {**checking_report(), **changes}
-        self.begin(bank="boa_checking")
+        self.begin(pdf=checking_pdf())
 
     def test_checking_review_preserves_evidence_and_requires_explicit_decisions(self):
-        self.assertEqual(self.upload(bank="unknown").status_code, 422)
-        self.assertEqual(self.upload(bank="boa_checking").status_code, 422)
+        self.assertEqual(self.upload(bank="unknown").status_code, 409)
+        self.assertEqual(self.upload(bank="boa_checking").status_code, 409)
         self.begin_checking()
-        self.assertIn("Bank of America", self.pdf.call_args.args[1])
+        self.assertEqual(self.snapshot["institution"], "Bank of America")
+        self.assertEqual(self.snapshot["source"], "BoA Checking")
         self.assertFalse(self.snapshot["review_only"])
         self.assertEqual(self.snapshot["verification"], "reconciled")
-        self.assertEqual(self.upload(bank="boa_checking").json()["url"], self.url)
+        self.assertEqual(self.upload(pdf=checking_pdf()).json()["url"], self.url)
         self.assertEqual(self.row(2)["cents"], -250)
         self.assertEqual(self.row(5)["bank_cents"], -300)
         self.assertEqual(self.row(5)["cents"], 300)
@@ -678,9 +685,10 @@ class ImportTests(FinanceTestCase):
 
     def test_existing_draft_only_checking_reviews_stay_locked(self):
         self.begin_checking()
-        self.batch.summary.pop("checking_approval")
-        self.batch.save(update_fields=["summary"])
-        self.assertEqual(self.upload(bank="boa_checking").json()["url"], self.url)
+        self.batch.reader = "boa_checking/astra"
+        self.batch.summary = {}
+        self.batch.save(update_fields=["reader", "summary"])
+        self.assertEqual(self.upload(pdf=checking_pdf()).json()["url"], self.url)
         self.edit(5)
         self.assertTrue(self.snapshot["review_only"])
         self.assertEqual(self.row(5)["status"], "ready")
@@ -742,7 +750,7 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(Transaction.objects.count(), 6)
         self.assertEqual(Transaction.objects.spending_cents(), 3150)
         self.assertEqual(final["closing"] - final["opening"], 6850)
-        self.assertEqual(self.upload(bank="boa_checking").json()["url"], self.url)
+        self.assertEqual(self.upload(pdf=checking_pdf()).json()["url"], self.url)
 
     def test_checking_approval_rechecks_manual_entries_on_the_posting_date(self):
         self.begin_checking()
@@ -781,15 +789,16 @@ class ImportTests(FinanceTestCase):
         self.assertFalse(ImportReceipt.objects.exists())
         self.ask.assert_not_called()
 
-    def test_checking_incorrect_source_and_discrepancy_do_not_start_categorization(self):
+    def test_unsupported_account_and_discrepancy_do_not_start_categorization(self):
         self.source.name = "BoA Checking"
         self.source.save()
-        self.begin(bank="boa_checking")
+        self.report = {"account_type": "unsupported"}
+        self.begin(pdf=checking_pdf())
         self.assertEqual(self.snapshot["state"], "failed")
         self.ask.assert_not_called()
         self.report = checking_report()
         self.report["summary"]["fees"] = -230
-        self.post("retry", reader="astra-evidence")
+        self.post("retry", reader="astra-statement")
         self.assertTrue(process_next())
         self.snapshot = self.client.get(self.data_url).json()
         self.assertEqual(self.snapshot["verification"], "discrepancy")
@@ -804,3 +813,229 @@ class ImportTests(FinanceTestCase):
         self.assertTrue(process_next())
         self.ask.assert_not_called()
         self.assertEqual(self.client.get(self.data_url).json()["state"], "open")
+
+    def test_one_upload_contract_and_two_independent_reads_across_three_banks(self):
+        Source.objects.create(name="BoA Checking")
+        Source.objects.create(name="Harbor Community Bank Checking")
+        self.pdf.side_effect = read_pdf_twice
+        # Exercise serialization through the shared client, mocking only its outbound request.
+        contract = None
+        for pdf, report, source, count, movement in [
+            (apple_pdf(), astra_report(), "Apple Card", 6, 6950),
+            (checking_pdf(), checking_report(), "BoA Checking", 10, 6850),
+            (third_pdf(), third_report(), "Harbor Community Bank Checking", 5, 11500),
+        ]:
+            with self.subTest(source=source):
+                upload = self.upload(pdf=pdf, name="statement.pdf", note="My private note")
+                url = upload.json()["url"]
+                self.assertEqual(self.upload(pdf=pdf, name="renamed.pdf").json()["url"], url)
+                self.assertIsNone(ImportBatch.objects.get(state="queued").source_id)
+                response = SimpleNamespace(output_text=json.dumps({"statement": report}))
+                with patch("ai.client._response", return_value=response) as request:
+                    self.assertTrue(process_next())
+                self.assertEqual(request.call_count, 2)
+                first, second = (call.kwargs for call in request.call_args_list)
+                self.assertNotEqual(first["instructions"], second["instructions"])
+                for payload in (first, second):
+                    self.assertEqual(len(payload["input"]), 1)
+                    data = payload["input"][0]["content"][0]["file_data"]
+                    self.assertEqual(base64.b64decode(data.split(",", 1)[1]), pdf)
+                    self.assertNotIn("My private note", str(payload))
+                    if contract is None:
+                        contract = payload["text"]
+                    self.assertEqual(payload["text"], contract)
+                review = self.client.get(url + "data/").json()
+                self.assertEqual((review["source"], review["account_type"]), (source, report["account_type"]))
+                self.assertEqual((review["verification"], len(review["rows"])), ("reconciled", count))
+                self.assertEqual(review["closing"] - review["opening"], movement)
+        self.assertEqual(ImportBatch.objects.count(), 3)
+        self.assertFalse(Transaction.objects.exists())
+        self.assertFalse(ImportReceipt.objects.exists())
+
+    def test_third_bank_approval_preserves_purchase_month_and_reduces_spending_for_refund(self):
+        harbor = Source.objects.create(name="Harbor Community Bank Checking")
+        self.report = third_report()
+        self.begin(pdf=third_pdf(), note="Apple Card statement")  # A note never chooses the account.
+        self.assertEqual(self.snapshot["source"], harbor.name)
+        self.assertEqual(self.row(1)["status"], "excluded")
+        self.assertEqual(self.row(5)["merchant"], "Harbor Community Bank service fee")
+        for n in (2, 3, 4, 5):
+            self.edit(n, merchant=self.row(n)["merchant"])
+        self.assertFalse(Transaction.objects.exists())
+        fields = dict(ids=[2, 3, 4, 5], revision=self.snapshot["revision"], request_id=str(uuid4()))
+        result = self.post("save", **fields)
+        self.assertEqual(result["state"], "complete")
+        self.assertEqual(result["receipt"]["net"], 3500)
+        self.assertEqual(self.post("save", **fields)["receipt"], result["receipt"])
+        self.assertEqual(Transaction.objects.filter(source=harbor).count(), 4)
+        self.assertEqual(Transaction.objects.get(amount_cents=2975).date, date(2026, 6, 30))
+        self.assertEqual(Transaction.objects.spending_cents(), 3500)
+
+    def test_ambiguous_destination_pauses_until_one_active_choice_without_another_pdf_call(self):
+        other = Source.objects.create(name="Apple Card Joint")
+        archived = Source.objects.create(name="Old account", active=False)
+        self.begin()
+        self.assertEqual(self.snapshot["state"], "needs_source")
+        self.assertEqual(self.snapshot["institution"], "Apple Card")
+        self.assertIsNone(self.batch.source)
+        self.assertNotIn("rows", self.snapshot)
+        self.assertEqual({i["id"] for i in self.snapshot["sources"]}, {self.source.pk, other.pk})
+        self.assertContains(self.client.get(self.chat), "Choose an account")
+        self.assertEqual(self.upload().json()["url"], self.url)
+        self.assertFalse(process_next())
+        self.ask.assert_not_called()
+        for bad in (True, None, -1, 2**100, str(other.pk), archived.pk):
+            self.post("assign", 409, source_id=bad)
+        self.post("save", 409, ids=[2], request_id=str(uuid4()))
+        self.post("suggest", 409, ids=[2])
+        self.post("edit", 409, id=2)
+        original_revision = self.snapshot["revision"]
+        self.post("assign", source_id=other.pk)
+        self.assertEqual(self.snapshot["state"], "assigned")
+        self.post("assign", 409, revision=original_revision, source_id=self.source.pk)
+        self.assertTrue(process_next())
+        self.snapshot = self.client.get(self.data_url).json()
+        self.assertEqual((self.snapshot["state"], self.snapshot["source"]), ("open", other.name))
+        self.post("assign", 409, source_id=self.source.pk)
+        self.edit(2)
+        self.post("save", ids=[2], request_id=str(uuid4()), source_id=self.source.pk)
+        self.assertEqual(Transaction.objects.get().source_id, other.pk)
+        self.pdf.assert_called_once()
+        self.ask.assert_called_once()
+
+    def test_unknown_institution_never_guesses_and_waiting_survives_pdf_expiry(self):
+        self.report = third_report()
+        self.begin(pdf=third_pdf())
+        self.assertEqual(self.snapshot["state"], "needs_source")
+        self.assertEqual(self.snapshot["institution"], "Harbor Community Bank")
+        self.assertEqual(len(self.snapshot["sources"]), 1)
+        ImportBatch.objects.update(expires_at=timezone.now() - timedelta(days=1))
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command("cleanup_finance_imports")
+        self.assertFalse(original(self.batch.pk).exists())
+        harbor = Source.objects.create(name="Harbor Checking")
+        self.post("assign", source_id=harbor.pk)
+        self.assertEqual(self.snapshot["state"], "open")
+        self.assertEqual(self.snapshot["source"], harbor.name)
+        self.assertFalse(process_next())
+        self.ask.assert_not_called()
+        self.pdf.assert_called_once()
+        self.assertEqual(self.upload(pdf=third_pdf()).json()["url"], self.url)
+
+    def test_renamed_destination_rechecked_before_category_requests_and_approval(self):
+        self.report = third_report()
+        self.begin(pdf=third_pdf())
+        destination = Source.objects.create(name="Checking")
+        self.post("assign", source_id=destination.pk)
+        destination.name = "Changed name"
+        destination.save()
+        self.assertTrue(process_next())
+        self.snapshot = self.client.get(self.data_url).json()
+        self.assertEqual(self.snapshot["state"], "needs_source")
+        self.ask.assert_not_called()
+        self.post("assign", source_id=destination.pk)
+        self.assertTrue(process_next())
+        self.snapshot = self.client.get(self.data_url).json()
+        self.edit(2)
+        destination.active = False
+        destination.save()
+        self.post("save", 409, ids=[2], request_id=str(uuid4()))
+        self.assertFalse(Transaction.objects.exists())
+        self.pdf.assert_called_once()
+
+    def test_no_active_destination_and_discard_while_queued_for_categories(self):
+        self.source.active = False
+        self.source.save()
+        self.begin()
+        self.assertEqual(self.snapshot["sources"], [])
+        self.post("assign", 409, source_id=self.source.pk)
+        self.source.active = True
+        self.source.save()
+        self.post("assign", source_id=self.source.pk)
+        self.post("discard")
+        self.assertFalse(process_next())
+        self.ask.assert_not_called()
+        self.assertFalse(self.batch.rows.exists())
+        self.assertFalse(original(self.batch.pk).exists())
+
+    def test_identical_unassigned_uploads_share_a_single_job_and_resume_legacy_astra(self):
+        self.begin(process=False)
+        self.assertIsNone(self.batch.source_id)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ImportBatch.objects.create(reader=self.batch.reader, fingerprint=self.batch.fingerprint,
+                                       state="queued", verification="pending", summary={})
+        self.assertTrue(process_next())
+        ImportBatch.objects.update(reader="apple_card/astra")
+        self.assertEqual(self.upload().json()["url"], self.url)
+        self.snapshot = self.client.get(self.data_url).json()
+        self.edit(2)
+        self.post("save", ids=[2], request_id=str(uuid4()))
+        self.assertEqual(self.upload().json()["url"], self.url)
+        self.assertEqual(Transaction.objects.count(), 1)
+        self.pdf.assert_called_once()
+
+    def test_disagreeing_reads_cannot_assign_a_destination_or_share_history(self):
+        def disputed(*args, progress):
+            progress()
+            return {"statement": self.report}, {"statement": dict(self.report, institution="Other Card")}
+        self.pdf.side_effect = disputed
+        self.begin()
+        self.assertEqual(self.snapshot["state"], "failed")
+        self.assertIn("institution", self.snapshot["error"])
+        self.assertIsNone(self.batch.source_id)
+        self.ask.assert_not_called()
+        self.assertFalse(self.batch.rows.exists())
+        self.post("assign", 409, source_id=self.source.pk)
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_failed_old_account_selection_cannot_reopen_a_second_import(self):
+        self.begin()
+        ImportBatch.objects.update(reader="apple_card/astra")
+        failed = ImportBatch.objects.create(
+            source=Source.objects.create(name="BoA Checking"), fingerprint=self.batch.fingerprint,
+            reader="boa_checking/astra", state="failed", summary={}, verification="pending",
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+        self.assertEqual(self.upload().json()["url"], self.url)
+        self.data_url = reverse("myfinance_import_data", args=[failed.pk])
+        self.snapshot = self.client.get(self.data_url).json()
+        self.post("retry", 409, reader="astra-statement")
+        self.assertFalse(process_next())
+        self.pdf.assert_called_once()
+
+    def test_assigning_a_manual_review_renews_the_live_original_only(self):
+        self.report = third_report()
+        self.begin(pdf=third_pdf(), process=False)
+        ImportBatch.objects.update(summary={}, expires_at=timezone.now() + timedelta(minutes=10))
+        self.assertTrue(process_next())
+        self.snapshot = self.client.get(self.data_url).json()
+        source = Source.objects.create(name="Harbor Checking")
+        self.post("assign", source_id=source.pk)
+        self.batch.refresh_from_db()
+        self.assertEqual(self.batch.state, "open")
+        self.assertGreater(self.batch.expires_at, timezone.now() + timedelta(days=6))
+        self.ask.assert_not_called()
+
+    def test_pre_astra_saved_entries_keep_the_original_fingerprint_reserved(self):
+        self.begin()
+        self.edit(2)
+        self.post("save", ids=[2], request_id=str(uuid4()))
+        ImportBatch.objects.update(reader="apple_card/1")
+        self.assertEqual(self.upload().json()["url"], self.url)
+        self.assertFalse(process_next())
+        self.pdf.assert_called_once()
+        self.assertEqual(Transaction.objects.count(), 1)
+
+    def test_pre_detection_jobs_wait_for_explicit_retry_under_the_new_terms(self):
+        self.begin(process=False)
+        ImportBatch.objects.update(reader="apple_card/astra", source=self.source,
+                                   summary={"categorize": "astra-evidence"})
+        self.assertFalse(process_next())
+        self.pdf.assert_not_called()
+        self.snapshot = self.client.get(self.data_url).json()
+        self.assertEqual(self.snapshot["state"], "failed")
+        self.post("retry", 409, reader="astra-evidence")
+        self.post("retry", reader="astra-statement")
+        self.assertTrue(process_next())
+        self.assertEqual(self.client.get(self.data_url).json()["state"], "open")
+        self.pdf.assert_called_once()

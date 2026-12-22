@@ -50,9 +50,9 @@ class CheckingTests(SimpleTestCase):
         report["pages"][2]["rows"][1]["cents"] = -1500
         self.assertEqual(reconcile(report, report)["verification"], "discrepancy")
 
-    def test_wrong_bank_invalid_dates_or_extra_fields_are_rejected(self):
+    def test_wrong_account_type_invalid_dates_or_extra_fields_are_rejected(self):
         for mutate in (
-            lambda r: r.update(bank="apple_card"), lambda r: r.update(currency="EUR"),
+            lambda r: r.update(account_type="credit_card"), lambda r: r.update(currency="EUR"),
             lambda r: r.update(save=True), lambda r: r.update(check_count=True),
             lambda r: r["pages"][1]["rows"][4].update(date="2026-07-01"),
             lambda r: r["pages"][1]["rows"][4].update(purchase_date="2026-06-03"),
@@ -118,3 +118,16 @@ class CheckingTests(SimpleTestCase):
         self.assertEqual(doc["verification"], "reconciled")
         self.assertEqual(len(doc["rows"]), 11)
         self.assertFalse(any("check_image" in row for row in doc["rows"]))
+
+    def test_combined_withdrawals_count_checks_by_activity_once(self):
+        report = checking_report()
+        for item in report["pages"][2]["rows"]:
+            item["section"] = "withdrawals"
+        for controls in ("summary", "subtotals"):
+            report[controls].update(withdrawals=-13400, checks=None, fees=None)
+        document = reconcile(report, report)
+        self.assertEqual(document["verification"], "reconciled")
+        self.assertEqual(document["totals"]["Withdrawals"], -13400)
+        self.assertEqual(document["rows"][8]["check_image"]["payee"], "Sample Studio")
+        report["check_count"] = 0
+        self.assertEqual(reconcile(report, report)["verification"], "discrepancy")

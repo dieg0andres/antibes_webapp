@@ -233,7 +233,8 @@ class ImportBatch(models.Model):
     """Temporary review, separate from chat and the ledger. All changes advance revision."""
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    source = models.ForeignKey(Source, on_delete=models.PROTECT)
+    # Account assignment follows both independent reads, sometimes after a user choice.
+    source = models.ForeignKey(Source, on_delete=models.PROTECT, null=True, blank=True)
     fingerprint = models.CharField(max_length=64)
     reader = models.CharField(max_length=48)
     # A queued statement has no known cycle until the two reads finish.
@@ -249,6 +250,9 @@ class ImportBatch(models.Model):
 
     class Meta:
         constraints = [
+            # A statement may be queued with no source. SQLite treats NULLs as distinct.
+            models.UniqueConstraint(fields=["fingerprint"], condition=Q(reader="statement/astra") &
+                                    ~Q(state="discarded"), name="unique_detected_statement"),
             models.UniqueConstraint(fields=["source", "reader", "fingerprint"],
                                     condition=~Q(state="discarded"), name="unique_live_statement"),
         ]

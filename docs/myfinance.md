@@ -79,13 +79,29 @@ amount, source, type and classification of each suggestion.
   exclusions and unsaved text drafts. PDF reviews survive. No financial information is queued for
   offline use.
 
-### Apple Card and Bank of America checking statements (local prototype)
+### Credit card and checking statement PDFs
 
 With MyFinance AI enabled, select **+ Upload** in the composer on a phone
-or computer. Choose one unlocked statement PDF, select the account and press
-**Send**. A note is optional. The ledger needs the corresponding active
-**Apple Card** or **BoA Checking** source and active classifications. The upload limit is 8 MiB. MyFinance
-accepts USD reports with up to 40 pages and 1,000 activity entries.
+or computer. Choose one unlocked statement PDF and press **Send**. A note
+is optional. MyFinance accepts one USD credit card or checking account per
+file, up to 8 MiB, 40 pages and 1,000 activity entries.
+
+Both independent reads identify the institution and account type. The file
+name, your note and the browser cannot choose the account. A disagreement
+on the institution or type stops the import. MyFinance compares the identified
+brand and account type to active ledger names. It recognizes the existing
+**BoA Checking** abbreviation for Bank of America. A single clear match, such
+as **Apple Card**, opens the review automatically. Confirm the destination
+shown in the review before saving.
+
+When a name is unfamiliar or multiple accounts could fit, **Choose an account**
+shows the institution, dates and active local sources. Nothing is preselected.
+You can add or activate a source in MyFinance and reload. Your choice applies
+to this statement only. MyFinance retains the verified rows, checks the ledger
+for duplicates and continues categorizing without rereading the PDF. You can
+close the page and resume at any stage. If the original expired while waiting,
+review the remaining categories manually. The statement worker can keep
+processing other files while it waits for your decision.
 
 You attach the statement once. MyFinance sends the **full PDF**, including
 any personal information, directly to OpenAI in each of two billable Astra
@@ -132,10 +148,11 @@ are used. They appear separately in the detail view, without changing the
 bank text, date, amount or draft notes. A missing image or conflicting
 handwriting leaves the disputed fields out. The check still needs review.
 
-- **Bank of America checking** supports approval of selected ready entries.
-  MyFinance checks page numbers, compares signed deposits, withdrawals,
-  checks and fees with their printed totals, verifies any printed check count
-  and reconciles the opening and closing balances. Check images do
+- **Checking accounts** use the same checks across institutions. MyFinance
+  verifies page numbers, compares signed deposits, withdrawals, checks and
+  fees with printed controls, verifies any printed check count and reconciles
+  opening and closing balances. A combined register can include checks or
+  fees in withdrawals. Each amount counts once. Check images do
   not add transactions. Debit amounts are positive for spending, and a refund
   reduces spending. The detail view keeps the bank sign and the original
   description, including references. A separate purchase date takes precedence
@@ -146,11 +163,12 @@ handwriting leaves the disputed fields out. The check still needs review.
   these choices. Confirm repeated debits separately. You can reopen your
   exclusions while the review is open. Checking statements staged under the
   earlier **Drafts only** option retain that restriction, even on re-upload.
-- For **Apple Card**, **Reconciled** means that page numbering, recognized controls, cardholder
-  charges, payments, zero interest and the balance calculation agree. Check the
-  totals under **Statement totals and file**. Daily Cash is a separate check.
-  Nonzero interest currently pauses approval. Photos and split charges are future work.
-- For **both banks**, **Rows checked only** allows one manually verified entry per save when controls
+- **Credit cards** use card balance signs. Purchases increase the balance.
+  Payments and refunds reduce it. MyFinance checks net charges, payments,
+  interest, opening and closing balances and any printed cardholder and
+  cash reward subtotals, including Apple Card Daily Cash. Nonzero interest
+  currently pauses approval. Photos and split charges are future work.
+- **Rows checked only** allows one manually verified entry per save when controls
   or page numbers are absent. Unreadable pages, conflicting reads or totals
   block all saves. Discard the disputed review and attach a complete, legible
   statement to start over.
@@ -209,6 +227,10 @@ Migration `0006_statement_categories` adds the category source and a review flag
 to import rows. Existing choices and ledger transactions are unchanged.
 Migration `0007_statement_draft_notes` adds two initially blank text fields to
 import rows. The ledger already has description and comments fields.
+Migration `0008_detect_statement_account` lets an import wait for an account
+and enforces one current automatic import per PDF fingerprint, including
+unassigned jobs. The uploader also looks for matching earlier Astra reviews.
+The migration leaves existing ledger transactions and approvals unchanged.
 Run `python manage.py test myfinance.test_ai_client myfinance.test_statement_astra
 myfinance.test_statement_checking myfinance.test_statement_suggestions myfinance.test_statement_categories
 myfinance.test_statement_import` and
@@ -218,10 +240,13 @@ with two identical $24 purchases, a prior-month $4.50 purchase, a $70 charge,
 a $3 refund and a $50 payment. The fictional `checking_report()` fixture
 has a $68.50 balance increase. Approving the purchase, fee, refund, two
 separate funding debits and check adds $31.50 in net spending.
-Offline tests simulate both PDF reads and
-the category requests, including disagreements that leave the closing balance
-unchanged. They check the workflow and verification logic without measuring
-live model accuracy.
+The fictional Harbor Community Bank sample uses a chronological register
+with separate incoming and outgoing columns. Its balance rises $115.00 and
+the four spending entries add $35.00 after the refund. `checking_pdf()` and
+`third_pdf()` build these two checking layouts. Offline tests simulate both
+PDF reads and the category requests, including disagreements that leave the
+closing balance unchanged. They test the workflow against expected model
+outputs. Live extraction accuracy on new layouts remains unverified.
 
 Run `python manage.py process_finance_imports` in a separate process with the
 same worktree database and key configuration. The SQLite batch is the queue.
@@ -242,9 +267,12 @@ the file and note. An unfinished file expires seven days after upload or last
 review change. Structured entries remain reviewable after file expiry.
 The worker sweeps expired files hourly. Uploads also trigger cleanup, which
 can be run directly with `python manage.py cleanup_finance_imports`.
-Before any deployment, review the private writable directory, supervise the worker, check proxy
-upload and timeout limits, and follow the separate migration approval and
-backup procedure. No production scheduler is installed by this change.
+Follow the [statement worker guide](finance-import-worker.md) for the
+separate systemd service, startup checks, queue health and recovery. Run
+`python manage.py process_finance_imports --status` to check an existing worker.
+The worker must be installed separately during an approved deployment.
+Check private directory access and proxy limits, obtain migration approval
+and verify the backup first.
 
 ### Data and configuration
 

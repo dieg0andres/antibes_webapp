@@ -10,17 +10,18 @@ from django.utils import timezone
 
 from ai.client import AIError
 
-from . import statement_astra, statement_categories, statement_checking
+from . import statement_astra, statement_categories
 from .models import ImportBatch, ImportRow
-from .statement_astra import MAX_BYTES, StatementError
+from .statement_accounts import LEGACY, READERS, identify, source_valid
+from .statement_astra import MAX_BYTES, READER, StatementError
 from .statement_files import RETENTION, original, remove_after_commit, store
-from .statement_review import READERS, SOURCES, prepare_rows
+from .statement_review import prepare_rows
 
 
 @transaction.atomic
-def enqueue(source, fingerprint, note, data, bank):
+def enqueue(fingerprint, note, data):
     batch = ImportBatch.objects.create(
-        source=source, fingerprint=fingerprint, reader=READERS[bank], verification="pending", note=note,
+        fingerprint=fingerprint, reader=READER, verification="pending", note=note,
         summary={"categorize": statement_categories.DISCLOSURE}, state="queued", expires_at=timezone.now() + RETENTION,
     )
     store(batch.pk, data)
@@ -37,7 +38,7 @@ def _open_review(attempt, summary, *, incomplete=False):
         summary["issues"].append(
             "Astra could not finish categorizing. Review the remaining purchases or select them and use Ask Astra."
         )
-    attempt.filter(state="categorizing").update(
+    attempt.filter(state__in=("categorizing", "assigned")).update(
         state="open", summary=summary, revision=F("revision") + 1, updated_at=timezone.now(),
     )
 
@@ -73,45 +74,61 @@ def _process(batch):
         ):
             raise _Cancelled
 
-    bank = batch.reader.partition("/")[0]
-    if not batch.source.active or batch.source.name.casefold() != SOURCES[bank].casefold():
-        raise StatementError(f"Check the {SOURCES[bank]} source before retrying.")
     with original(batch.pk).open("rb") as f:
         data = f.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES or hashlib.sha256(data).hexdigest() != batch.fingerprint:
         raise StatementError("The original file changed. Discard this import and upload the PDF again.")
-    reader = statement_checking if batch.reader == statement_checking.READER else statement_astra
-    _stage(batch, attempt, reader.read_pdf(data, verifying))
+    _stage(batch, attempt, statement_astra.read_pdf(data, verifying))
 
 
 def _stage(batch, attempt, document):
-    if READERS.get(document["bank"]) != batch.reader:
-        raise StatementError("The statement does not match the selected account.")
+    batch.source = identify(document)
     rows = prepare_rows(batch, document)
-    complete = document["verification"] == "reconciled" and all(row.decision for row in rows)
-    summary = {k: document[k] for k in ("pages", "currency", "opening", "closing", "totals", "issues")}
-    if batch.reader == statement_checking.READER:
-        # Only newly staged statements support approval. Preserve existing draft-only reviews.
-        summary["checking_approval"] = True
+    summary = {k: document[k] for k in (
+        "pages", "currency", "opening", "closing", "totals", "issues", "institution", "account_type",
+    )}
     pending = []
     # Older queued jobs disclosed a narrower category request. Leave them for manual review.
     if (batch.summary.get("categorize") == statement_categories.DISCLOSURE
             and document["verification"] != "discrepancy"):
         pending = statement_categories.targets(rows)
-    # Checkpoint the verified statement and history choices before the optional paid call.
+    if not batch.source:
+        state = "needs_source"
+        if pending:
+            summary["categorize"] = statement_categories.DISCLOSURE
+    else:
+        summary["source_name"] = batch.source.name
+        state = "categorizing" if pending else "open"
+        if document["verification"] == "reconciled" and all(row.decision for row in rows):
+            state = "complete"
+    # Save evidence even if the account is unknown. No additional PDF reads on assignment.
     with transaction.atomic():
         if not attempt.filter(state="verifying", expires_at__gt=timezone.now()).update(
-            start=document["start"], end=document["end"], verification=document["verification"],
-            summary=summary, state="categorizing" if pending else "complete" if complete else "open",
-            revision=F("revision") if pending else F("revision") + 1, updated_at=timezone.now(),
-            expires_at=None if complete else batch.expires_at, note="" if complete else batch.note,
+            source=batch.source, start=document["start"], end=document["end"], verification=document["verification"],
+            summary=summary, state=state, updated_at=timezone.now(),
+            revision=F("revision") if state == "categorizing" else F("revision") + 1,
+            expires_at=None if state == "complete" else batch.expires_at, note="" if state == "complete" else batch.note,
         ):
             raise _Cancelled
         ImportRow.objects.bulk_create(rows)
-        if complete:
+        if state == "complete":
             remove_after_commit(batch.pk)
-    if pending:
+    if state == "categorizing":
         _categorize(attempt, summary, pending, document["start"])
+
+
+def _resume_assigned(batch, attempt):
+    # A renamed or archived account must be selected again before sharing history.
+    if not source_valid(batch):
+        batch.summary.pop("source_name", None)
+        batch.summary["categorize"] = statement_categories.DISCLOSURE
+        attempt.filter(state="categorizing").update(
+            source=None, state="needs_source", summary=batch.summary, revision=F("revision") + 1,
+            updated_at=timezone.now(),
+        )
+        return
+    pending = statement_categories.targets(batch.rows.all())
+    _categorize(attempt, batch.summary, pending, batch.start)
 
 
 def process_next():
@@ -120,16 +137,21 @@ def process_next():
         return False
     now = timezone.now()
     jobs = ImportBatch.objects.filter(
-        reader__in=READERS.values(), state__in=("queued", "reading", "verifying", "categorizing"),
+        reader__in=READERS, state__in=("queued", "reading", "verifying", "assigned", "categorizing"),
     )
     if not jobs.exists():
         return False
     expired = Q(expires_at__isnull=True) | Q(expires_at__lte=now)
     stale = Q(updated_at__lt=now - timedelta(minutes=15))
-    interrupted = jobs.filter(expired | stale, state="categorizing")
+    interrupted = jobs.filter((Q(state="categorizing") & (expired | stale)) | (Q(state="assigned") & expired))
     for batch in interrupted:
         _open_review(interrupted.filter(pk=batch.pk, revision=batch.revision), batch.summary, incomplete=True)
-    jobs.exclude(state="categorizing").filter(expired).update(
+    # Never start a new kind of paid request from an older upload without renewed consent.
+    jobs.filter(reader__in=LEGACY, state="queued").update(
+        state="failed", summary={"error": "Review the new statement reader before retrying."},
+        revision=F("revision") + 1, updated_at=now,
+    )
+    jobs.exclude(state__in=("categorizing", "assigned")).filter(expired).update(
         state="failed", summary={"error": "This file expired. Discard and upload again."},
         revision=F("revision") + 1, updated_at=now,
     )
@@ -137,12 +159,15 @@ def process_next():
         state="failed", summary={"error": "Processing stopped. Retry to start a new check."},
         revision=F("revision") + 1, updated_at=now,
     )
-    queued = jobs.filter(state="queued", expires_at__gt=now)
+    queued = jobs.filter(reader=READER, state__in=("queued", "assigned"), expires_at__gt=now)
     batch = queued.select_related("source").order_by("updated_at").first()
-    if not batch or not queued.filter(pk=batch.pk, revision=batch.revision).update(
-        state="reading", updated_at=now,
+    if not batch or not queued.filter(pk=batch.pk, revision=batch.revision, state=batch.state).update(
+        state="categorizing" if batch.state == "assigned" else "reading", updated_at=now,
     ):
         return False
+    if batch.state == "assigned":
+        _resume_assigned(batch, jobs.filter(pk=batch.pk, revision=batch.revision))
+        return True
     try:
         _process(batch)
         return True
