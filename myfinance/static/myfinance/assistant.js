@@ -33,22 +33,38 @@ function node(tag, text, className) {
   return el;
 }
 
+export function matchDetails({date, category, source}) {
+  return [date, category, source].filter(Boolean).join(" · ");
+}
+
+// Preserve text-only rendering of model and ledger data. Keep the sign and cents together.
+export function moneyParts(text) {
+  return text.split(/([+−-]?\$[\d,]+\.\d{2})/g);
+}
+
+function answerText(tag, text) {
+  const el = node(tag, "");
+  moneyParts(text).forEach((part, i) => el.append(i % 2 ? node("span", part, "answer-amount") : part));
+  return el;
+}
+
 function report(result) {
   const card = node("section", "", "answer glass");
-  card.append(node("p", result.text));
+  card.append(answerText("p", result.text));
   if (result.rows?.length) {
     const pairs = node("dl", "");
-    for (const row of result.rows) pairs.append(node("dt", row.label), node("dd", row.value));
+    for (const row of result.rows) pairs.append(answerText("dt", row.label), answerText("dd", row.value));
     card.append(pairs);
   }
   if (result.transactions?.length) {
-    const details = node("details", "");
-    details.append(node("summary", "Matching transactions (" + result.transactions.length + ")"));
+    const details = node("div", "", "matches");
     for (const item of result.transactions) {
       const row = node("div", "", "match");
-      const label = node("div", item.merchant);
-      label.append(node("small", [item.date, item.category, item.source].join(" · ")));
-      row.append(label, node("strong", item.amount));
+      const label = node("div", item.merchant || "");
+      const metadata = matchDetails(item);
+      if (metadata) label.append(node("small", metadata));
+      row.append(label);
+      if (item.amount) row.append(node("strong", item.amount));
       details.append(row);
     }
     card.append(details);

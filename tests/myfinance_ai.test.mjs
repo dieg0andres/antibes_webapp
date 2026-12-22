@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {citationUrl, draftContext, draftData, draftLabel, interpret, repeatKey} from "../myfinance/static/myfinance/assistant.js";
+import {citationUrl, draftContext, draftData, draftLabel, interpret, matchDetails, moneyParts, repeatKey} from "../myfinance/static/myfinance/assistant.js";
+
+test("amounts in answers and tables keep the sign, separators and cents together", () => {
+  const text = "Total $12,345.67 · −$0.42 and +$5.25.";
+  const parts = moneyParts(text);
+  assert.deepEqual(parts.filter((_, i) => i % 2), ["$12,345.67", "−$0.42", "+$5.25"]);
+  assert.equal(parts.join(""), text);
+});
+
+test("transaction listings separate only the details requested", () => {
+  const date = "2026-04-24", category = "Restaurant", source = "Sample card";
+  assert.equal(matchDetails({date}), date);
+  assert.equal(matchDetails({date, source}), "2026-04-24 · Sample card");
+  assert.equal(matchDetails({date, category, source:null}), "2026-04-24 · Restaurant");
+  assert.equal(matchDetails({date, category, source}), "2026-04-24 · Restaurant · Sample card");
+  assert.equal(matchDetails({}), "");
+});
 
 test("a draft can only send editable fields, never CSRF, duplicate approval or record IDs", () => {
   const data = new URLSearchParams({source:"1", category:"3", subcategory:"4", amount:"10.21",
