@@ -293,6 +293,7 @@ test("income tags can move an incoming transfer into another month without chang
   });
   assert.equal(draft.posting_date, "2027-02-01");
   assert.equal(draft.income.month, "2027-02");
+  assert.deepEqual(filterRows([rows[0], transfer, draft], "deposits", ""), [transfer, draft]);
   for (const query of ["MAUREEN", "W-2", "2027-02-01", "2027-01", "Jan 2027", "Suggested income"]) {
     assert.deepEqual(filterRows([transfer], "ready", query), [transfer]);
   }

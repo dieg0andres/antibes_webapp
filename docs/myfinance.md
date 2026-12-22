@@ -156,8 +156,10 @@ handwriting leaves the disputed fields out. The check still needs review.
   not add transactions. Debit amounts are positive for spending, and a refund
   reduces spending. The detail view keeps the bank sign and the original
   description, including references. A separate purchase date takes precedence
-  over the bank date. Deposits, card repayments and clear internal transfers
-  stay in **Excluded**. For cash, peer payments, wires, account funding,
+  over the bank date for spending. Card repayments and outgoing internal
+  transfers stay in **Excluded**. New checking deposits from January 2027,
+  including incoming transfers, can be [tagged as income](#income-from-checking-statements).
+  For cash, peer payments, wires, account funding,
   checks and unclear debits, confirm **Count this debit as spending** or
   choose **Exclude this entry**. A category suggestion alone cannot confirm
   these choices. Confirm repeated debits separately. You can reopen your
@@ -215,8 +217,8 @@ handwriting leaves the disputed fields out. The check still needs review.
   never uploaded again for a correction.
   **Apply to drafts** changes the review only.
 - Filter to **Ready**, select a subset or all visible entries, check **Net spending**
-  and press **Save**. Selection is cleared when filters change. Each selection uses
-  standard transaction validation, a batch revision and a single database transaction
+  and **Net income** separately, then press **Save**. Selection is cleared when
+  filters change. Each selection uses a batch revision and a single database transaction
   including an approval receipt. **Retry save** reuses the same identifier after a
   lost response. On a stale review, reload before deciding again.
 - Resume under **MyFinance AI** or submit the identical PDF again. Re-uploading
@@ -225,6 +227,34 @@ handwriting leaves the disputed fields out. The check still needs review.
   drafts excluded. Discarding before any save allows a fresh upload. Earlier
   local reads stay available for reference. Only an explicit new submission
   sends those statements to Astra.
+
+#### Income from checking statements
+
+1. Upload a checking PDF in **MyFinance AI** as usual. In statement review,
+   choose **Deposits** to see incoming transfers and direct deposits. Open
+   an entry and choose **Maureen** or **Diego** and **W-2**, **RSU**,
+   **Dividends** or **Other**. Use **Exclude this entry** for non-income deposits.
+2. The income month starts at the bank posting month. For a February 1
+   transfer of January pay, choose January. The original date, bank balance
+   and statement amount remain unchanged. Choose **Tag as income**.
+3. Select the ready entries and **Save**. Approved deposits add to the
+   corresponding Net Income cells, including multiple paychecks for the same
+   month. Spending and budgets are unchanged by income. A saved deposit
+   links to its income month. Correct a saved total in **Net Income**.
+
+MyFinance suggests the person and subcategory from previously approved
+deposits with the same recognizable payer or transfer origin on that checking
+account. If a source has been used for several income types, choose the type
+for this deposit. You can change suggestions before saving. Matching stays
+local and requires no additional Astra requests.
+
+Check possible duplicates when a deposit has the same bank date and amount
+as another deposit, or a manual total exists. Choose **Already included** to
+leave the total alone. Choose **Add deposit** only when the payment is missing,
+then select and save the draft. A changed total or suggestion requires a fresh
+review. Corrections in Net Income preserve the statement's approval history.
+Deposits posted through December 2026, pending credits and merchant refunds
+cannot be tagged as income. Previously staged statements keep their decisions.
 
 #### Local testing and retention
 
@@ -240,6 +270,11 @@ import rows. The ledger already has description and comments fields.
 Migration `0008_detect_statement_account` lets an import wait for an account
 and enforces one current automatic import per PDF fingerprint, including
 unassigned jobs. The uploader also looks for matching earlier Astra reviews.
+Migration `0010_statement_income` adds a nullable income tag to statement rows
+and marks totals sourced entirely from statements. Legacy totals retain
+manual protection. No data import or backfill is needed. Run the offline
+tests with `python manage.py test myfinance.test_income_statement_flow
+myfinance.test_statement_income myfinance.test_income_matching myfinance.test_income`.
 The migration leaves existing ledger transactions and approvals unchanged.
 Run `python manage.py test myfinance.test_ai_client myfinance.test_statement_astra
 myfinance.test_statement_checking myfinance.test_statement_suggestions myfinance.test_statement_categories
@@ -520,8 +555,10 @@ when you unlock MyFinance.
   review the latest amounts before trying again.
 - A dash means no amount was entered. Year totals cover recorded amounts only.
   The count includes months with at least one entry, including an explicit zero.
-  The income table is independent of spending and budgets. Statement uploads
-  do not populate it.
+  The income table is independent of spending and budgets. You can also
+  [approve checking deposits in MyFinance AI](#income-from-checking-statements).
+  Manually changing an amount replaces the cell's total. Future deposits
+  for that cell will prompt you to check for overlap.
 
 ### Loading the one-time income history
 

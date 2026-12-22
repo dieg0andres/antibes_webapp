@@ -79,6 +79,8 @@ Keep a printed recipient for a person payment. Keep check-image text out of regi
 
 Classify activity by the following rules in order:
 - pending only for explicitly pending entries. Deposits section: deposit unless explicitly a merchant refund.
+  Incoming transfers (including payroll and transfers from other accounts) are deposits. Preserve the
+  transfer origin and references in the printed description. Do not infer who earned the money.
 - Checks section: check. Fees section: fee, even when the description repeats an ATM withdrawal.
 - Withdrawals: payment ONLY for credit card repayments, including ACH card payments.
   transfer only for a clear internal checking/savings transfer. wire for any outgoing wire.
@@ -99,6 +101,9 @@ def _check(report):
     for page_no, page in enumerate(report["pages"], 1):
         for number, entry in enumerate(page["rows"], 1):
             section, activity, cents = entry["section"], entry["activity"], entry["cents"]
+            # A transfer *in* is a credit to review. Only outgoing transfers are balance-only.
+            if activity == "transfer" and section == "deposits" and cents > 0:
+                activity = "deposit"
             posted = _day(entry["date"])
             day = _day(entry["purchase_date"]) if entry["purchase_date"] else posted
             _require(start <= posted <= end and start - timedelta(days=45) <= day <= posted)

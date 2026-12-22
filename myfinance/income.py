@@ -52,6 +52,7 @@ class IncomeForm(MonthlyForm):
             elif not row or row.amount_cents != value:
                 row = row or MonthlyIncome(month=month, person=person, bucket=bucket)
                 row.amount_cents = value
+                row.from_statements = False
                 row.save()
 
 

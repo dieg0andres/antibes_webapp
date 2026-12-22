@@ -80,7 +80,7 @@ function incomeLabel({person, bucket, month, suggested}) {
 export function filterRows(rows, status, query) {
   const text = query.trim().toLowerCase();
   // Retain statement order within each group, including repeated purchases.
-  return rows.filter(row => (status === "all" || status === statusOf(row)) &&
+  return rows.filter(row => (status === "all" || status === statusOf(row) || (status === "deposits" && row.income)) &&
     (!text || [row.merchant, row.holder, row.description, row.draft_description, row.draft_comments,
       row.income?.month, row.income && incomeLabel(row.income),
       row.check_image?.payee, row.check_image?.memo, row.date, row.posting_date, activities[row.activity], "#" + row.id, amount(row.cents)]
@@ -326,7 +326,7 @@ function init() {
     issues.append(progress);
   }
 
-  function incomeForm(row) {
+  function incomeForm(row, skip) {
     const {id, income} = row;
     const form = $("income-fields").content.firstElementChild.cloneNode(true);
     const {person, bucket, month} = form.elements;
@@ -341,15 +341,16 @@ function init() {
     function refresh() {
       const {confirm} = incomeChanges(row, form.elements);
       warning.hidden = included.hidden = !confirm;
+      skip.hidden = confirm;
       add.textContent = confirm ? "Add deposit" : income.person && income.bucket ? "Update draft" : "Tag as income";
     }
     form.oninput = refresh;
     refresh();
     form.onsubmit = event => {
       event.preventDefault();
-      change("income", incomeChanges(row, form.elements), "Income ready. Select it and Save to update Net Income.");
+      change("income", incomeChanges(row, form.elements), "Income tagged. Select the entry under Ready and press Save.");
     };
-    included.onclick = () => change("exclude", {id}, "Already included. Net Income unchanged.");
+    included.onclick = () => change("exclude", {id, check:row.check}, "Already included. Net Income unchanged.");
     content.append(form);
   }
 
@@ -363,11 +364,14 @@ function init() {
         "Page " + row.page].filter(Boolean).join(" · ")),
       el("p", "evidence", el("span", "meta", row.section ?
         [activities[row.activity] || "On the statement", amount(row.bank_cents)].join(" · ") : "On the statement"),
-        row.description),
-      el("p", "meta", [statuses[status], row.income ? entryHint(row, status, categories) : kind,
+        row.description));
+    // The editable destination may change. Only show the original posting date above the form.
+    if (!row.income || !editable(row)) {
+      content.append(el("p", "meta", [statuses[status], row.income ? entryHint(row, status, categories) : kind,
         !prompt && categories.get(row.subcategory),
         !prompt && categorySources[row.category_source],
         transaction_id ? "Transaction #" + transaction_id : ""].filter(Boolean).join(" · ")));
+    }
     if (row.check_image) {
       const {page, payee, memo} = row.check_image;
       const fields = [payee && "Payable to " + payee, memo && "Memo “" + memo + "”"];
@@ -384,7 +388,9 @@ function init() {
     if (prompt) {
       content.append(categoryHint(prompt));
       if (row.caution && row.reason) content.append(el("p", "meta", row.reason));
-    } else if (row.reason && !row.income?.warning) content.append(el("p", "reason", row.reason));
+    } else if (row.reason && !row.income?.warning && (!row.income || row.income.suggested)) {
+      content.append(el("p", "reason", row.reason));
+    }
     if (status === "saved" && row.income) {
       content.append(link(root.dataset.incomeUrl + "?month=" + row.income.month, "btn income-link",
         "View " + label(row.income.month) + " in Net Income"));
@@ -400,8 +406,9 @@ function init() {
       content.append(button("btn", () => change("reopen", {id}, "Entry reopened."), "Reopen draft"));
       return;
     }
+    const skip = button("skip", () => change("exclude", {id}, "Entry excluded."), "Exclude this entry");
     if (row.income) {
-      incomeForm(row);
+      incomeForm(row, skip);
     } else if (editable(row)) {
       if (row.matches.length) content.append(el("h3", "matches-title", "Possible matches"),
         el("p", "meta", "Use existing keeps the original transaction’s description and comments."));
@@ -442,7 +449,7 @@ function init() {
       };
       content.append(form);
     }
-    content.append(button("skip", () => change("exclude", {id}, "Entry excluded."), "Exclude this entry"));
+    content.append(skip);
   }
 
   function suggest(rows) {
@@ -610,6 +617,9 @@ function init() {
     }).filter(([, , count]) => count);
     $("counts").textContent = counts.filter(([status]) => status !== "all")
       .map(([status, , count]) => statuses[status] + " " + count).join("  ·  ");
+    // Keep incoming transfers easy to find even after they move from review to ready.
+    const deposits = data.rows.filter(row => row.income).length;
+    if (deposits) counts.splice(-1, 0, ["deposits", "Deposits · " + deposits, deposits]);
     const current = counts.find(([status]) => status === filter.value) ||
       (data.state === "open" ? counts[0] : counts.at(-1));
     options(filter, counts, current?.[0]);
@@ -646,7 +656,7 @@ function init() {
   $("discard-job").onclick = $("discard").onclick = () => {
     const prompt = jobStatus(batch)?.poll ?
       "Discard this import and remove the local PDF? Astra requests already started may still incur charges." :
-      "Discard remaining drafts and remove the local PDF? Previously saved transactions stay in your ledger.";
+      "Discard remaining drafts and remove the local PDF? Saved transactions and income will stay in MyFinance.";
     if (confirm(prompt)) change("discard", {});
   };
   $("save").onclick = () => change("save", approval(batch, visible, selected));
