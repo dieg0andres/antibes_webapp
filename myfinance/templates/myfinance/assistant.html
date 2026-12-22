@@ -1,14 +1,25 @@
 {% extends "myfinance/base.html" %}
 {% load static %}
 {% block title %}MyFinance AI{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=5">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=6"></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=6">{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=7"></script>{% endblock %}
 {% block content %}
 <section class="assistant" aria-labelledby="ai-title">
   <header class="heading">
     <h1 id="ai-title">MyFinance AI</h1>
     <button class="btn" id="start-over" type="button" hidden><svg class="icon"><use href="#plus"/></svg>New chat</button>
   </header>
+  {% if open_imports %}
+    <details class="imports glass">
+      <summary>Resume an import <strong>{{ open_imports|length }}</strong></summary>
+      {% for item in open_imports %}
+        <a href="{% url 'myfinance_import_review' item.pk %}">
+          <span>Apple Card · {{ item.start|date:"M j, Y" }} – {{ item.end|date:"M j, Y" }}</span>
+          <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg>
+        </a>
+      {% endfor %}
+    </details>
+  {% endif %}
   <div id="conversation" aria-live="polite" aria-relevant="additions"></div>
   <h2 id="welcome">How can I help?</h2>
   <div class="composer">
@@ -17,11 +28,21 @@
       <button type="button" id="stop" hidden>Stop</button>
     </div>
     <div role="alert" class="error" id="ai-error"></div>
-    <form id="message" class="glass" method="post" action="{% url 'myfinance_ai' %}" autocomplete="off">
+    <form id="message" class="glass" method="post" action="{% url 'myfinance_ai' %}" autocomplete="off"
+          data-upload="{% url 'myfinance_import_upload' %}">
       {% csrf_token %}
+      <input id="statement-file" type="file" hidden accept=".pdf,application/pdf">
+      <div id="attachment" hidden>
+        <button type="button" id="remove-file" class="icon-btn" aria-label="Remove attachment"><svg class="icon"><use href="#close"/></svg></button>
+        <strong></strong>
+        <small>Apple Card PDF · Up to 8 MB. The optional note stays with this import.</small>
+      </div>
       <textarea aria-label="Message MyFinance AI" name="message" rows="2" required
                 placeholder="Describe a transaction or ask about your finances…"></textarea>
       <div class="compose-row">
+        <button class="btn" id="attach" type="button" aria-label="Attach Apple Card PDF">
+          <svg class="icon" aria-hidden="true"><use href="#plus"/></svg>PDF
+        </button>
         <button class="btn primary" type="submit" disabled><span>Send</span><svg class="icon"><use href="#arrow"/></svg></button>
       </div>
     </form>

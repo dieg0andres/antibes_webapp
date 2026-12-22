@@ -239,7 +239,9 @@ function init() {
   const find = selector => root.querySelector(selector);
   const composer = find("#message");
   const input = composer.elements.message;
-  const submit = composer.querySelector("button");
+  const submit = composer.querySelector("button[type=submit]");
+  const picker = find("#statement-file");
+  const attachment = find("#attachment");
   const error = find("#ai-error");
   const progress = find("#progress");
   const stop = find("#stop");
@@ -253,8 +255,13 @@ function init() {
     const empty = !thread.children.length;
     find("#welcome").hidden = !empty;
     find("#start-over").hidden = empty;
-    submit.disabled = busy || !input.value.trim();
-    input.placeholder = empty ? "Describe a transaction or ask about your finances…" :
+    const file = picker.files[0];
+    attachment.hidden = !file;
+    attachment.querySelector("strong").textContent = file?.name || "";
+    input.required = !file;
+    submit.disabled = busy || (!file && !input.value.trim());
+    input.placeholder = file ? "Add a note for the review (optional)…" :
+      empty ? "Describe a transaction or ask about your finances…" :
       "Ask a follow-up, correct a draft or add more transactions…";
   }
 
@@ -289,15 +296,15 @@ function init() {
     update();
   }
 
-  async function post(form, data, saving = false) {
+  async function post(form, data, saving = false, url = form.action) {
     data.set("csrfmiddlewaretoken", csrf);
     const signal = controller?.signal;
-    const send = () => fetch(form.action, {
+    const send = () => fetch(url, {
       method:"POST", body:data, signal, headers:{"X-MyFinance":"fragment", "Accept":"application/json"},
     });
     let response = await send();
     // Only retry a read that Django explicitly declined before calling Astra.
-    if (response.status === 429 && signal) {
+    if (response.status === 429 && signal && url === composer.action) {
       const seconds = Number(response.headers.get("Retry-After"));
       if (seconds > 0 && seconds <= 60) {
         const label = progress.textContent;
@@ -385,14 +392,52 @@ function init() {
     prompt.scrollIntoView({block:"start", behavior:"instant"});
   }
 
+  find("#attach").onclick = () => picker.click();
+  picker.onchange = () => {
+    error.textContent = "";
+    update();
+  };
+  find("#remove-file").onclick = () => {
+    picker.value = error.textContent = "";
+    update();
+    input.focus();
+  };
+
+  async function upload(file, message) {
+    if (message.length > 1000) throw Error("Shorten the statement note to 1,000 characters.");
+    if (file.size > 8 * 1024 * 1024) throw Error("Choose a PDF up to 8 MB.");
+    const data = new FormData();
+    data.set("file", file);
+    data.set("message", message);
+    const reply = await post(composer, data, false, composer.dataset.upload);
+    controller.signal.throwIfAborted();
+    const url = new URL(reply.url, location.href);
+    if (!reply.url || url.origin !== location.origin) throw Error("Unexpected review link.");
+    picker.value = input.value = "";
+    if (!drafts.size) {
+      location.assign(url);
+      return;
+    }
+    // Keep unsaved chat drafts in their original tab.
+    const link = node("a", "Review import in a new tab", "btn");
+    Object.assign(link, {href:url.href, target:"_blank", rel:"noopener"});
+    thread.append(link);
+    link.focus();
+  }
+
   composer.addEventListener("submit", async event => {
     event.preventDefault();
     const message = input.value.trim();
-    if (!message || busy) return;
+    const file = picker.files[0];
+    if ((!message && !file) || busy) return;
     error.textContent = "";
     controller = new AbortController();
-    working("Thinking…");
+    working(file ? "Reading the statement and checking totals…" : "Thinking…");
     try {
+      if (file) {
+        await upload(file, message);
+        return;
+      }
       const reply = await interpret(message, (part, {range, total, multipart}) => {
         const data = new FormData();
         data.set("message", part.message);
@@ -412,7 +457,9 @@ function init() {
       controller.signal.throwIfAborted();
       showReply(message, reply);
     } catch (err) {
-      error.textContent = err.name === "AbortError" ? "Stopped. Your message is still here." :
+      error.textContent = file && (err.name === "AbortError" || err instanceof TypeError) ?
+        "Upload interrupted. Try the same PDF again to resume. No transactions were saved." :
+        err.name === "AbortError" ? "Stopped. Your message is still here." :
         err instanceof TypeError ? "Could not connect. Your message is still here." : err.message;
     } finally {
       controller = null;
@@ -422,13 +469,13 @@ function init() {
   stop.addEventListener("click", () => controller?.abort());
   thread.addEventListener("change", checkRepeats);
   find("#start-over").addEventListener("click", () => {
-    if ((input.value || drafts.size) && !confirm("Discard your unsaved changes?")) return;
+    if ((input.value || picker.value || drafts.size) && !confirm("Discard your unsaved changes?")) return;
     drafts.clear();
     next = 1;
     filters = unresolved = {};
     last = history = "";
     thread.replaceChildren();
-    input.value = error.textContent = "";
+    picker.value = input.value = error.textContent = "";
     update();
     input.focus();
   });
@@ -440,7 +487,7 @@ function init() {
     }
   });
   window.addEventListener("beforeunload", event => {
-    if (drafts.size || busy || input.value) {
+    if (drafts.size || busy || input.value || picker.value) {
       event.preventDefault();
       event.returnValue = true;
     }

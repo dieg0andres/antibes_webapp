@@ -1,0 +1,290 @@
+import {$, button, day, el, icon, options} from "./dashboard_ui.js";
+import {money} from "./reports.js";
+
+const statuses = {review:"Needs review", ready:"Ready", matched:"Already recorded", saved:"Saved",
+  excluded:"Excluded", pending:"Pending", all:"All entries"};
+const checks = {reconciled:"Reconciled", rows_only:"Rows checked only", discrepancy:"Check statement"};
+const amount = cents => money(cents == null ? null : BigInt(cents));
+const editable = row => ["ready", "review"].includes(row.status) && ["expense", "refund"].includes(row.kind);
+
+export function filterRows(rows, status, query) {
+  const text = query.trim().toLowerCase();
+  return rows.filter(row => (status === "all" || status === row.status) &&
+    (!text || [row.merchant, row.holder, row.description, row.date, "#" + row.id, amount(row.cents)]
+      .some(value => value?.toLowerCase().includes(text))));
+}
+
+// Only selected, visible drafts qualify. Never use a balance or a statement subtotal for this preview.
+export function selection(batch, visible, selected) {
+  const rows = batch.state === "open" ? visible.filter(row => selected.has(row.id) && editable(row)) : [];
+  const ready = rows.length > 0 && rows.every(row => row.status === "ready");
+  const verified = batch.verification === "reconciled" ||
+    (batch.verification === "rows_only" && rows.length === 1);
+  const net = rows.reduce((total, row) => total + BigInt(row.cents), 0n);
+  return {rows, net, ready, save:ready && verified, suggest:rows.length > 0 && rows.length <= 12};
+}
+
+export function approval(batch, visible, selected) {
+  const result = selection(batch, visible, selected);
+  if (!result.save) throw Error("Check the selection before saving.");
+  return {action:"save", revision:batch.revision, ids:result.rows.map(row => row.id), request_id:crypto.randomUUID()};
+}
+
+function init() {
+  const root = document.querySelector(".statement-review");
+  const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
+  const body = $("review-body"), dialog = $("detail"), content = $("detail-content");
+  const filter = $("filter"), search = $("find"), entries = $("rows"), all = $("pick-all");
+  const selected = new Set();
+  let batch, categories, visible, busy = false;
+
+  function show(title, ...children) {
+    $("detail-title").textContent = title;
+    $("detail-error").textContent = "";
+    content.replaceChildren(...children);
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+
+  // An ambiguous save result can only be retried with the identical selection, revision and request ID.
+  async function request(payload, message, done) {
+    if (busy) return;
+    busy = body.inert = content.inert = $("close").disabled = true;
+    $("retry").hidden = true;
+    const progress = dialog.open ? $("detail-progress") : $("feedback");
+    const error = dialog.open ? $("detail-error") : $("review-error");
+    progress.textContent = message;
+    error.textContent = "";
+    let retry = false;
+    try {
+      const headers = {"X-MyFinance":"fragment", Accept:"application/json"};
+      if (payload) Object.assign(headers, {"Content-Type":"application/json", "X-CSRFToken":csrf});
+      const response = await fetch(root.dataset.url, {
+        method:payload ? "POST" : "GET", headers, cache:"no-store",
+        body:payload ? JSON.stringify(payload) : undefined,
+        signal:AbortSignal.timeout(payload?.action === "suggest" ? 95000 : 30000),
+      });
+      if (response.status === 403) throw Error("Access expired. Reload to unlock MyFinance.");
+      const data = await response.json();
+      if (!response.ok) {
+        if (response.status >= 500) throw Error("Request interrupted.");
+        error.textContent = data.error || "Could not apply that change. Reload and try again.";
+        return;
+      }
+      progress.textContent = "";
+      done(data);
+    } catch (err) {
+      retry = payload?.action === "save";
+      if (retry) {
+        error.textContent = "Couldn’t confirm the save. Retry the same selection safely or reload to check its status.";
+        $("retry").hidden = false;
+        $("retry").onclick = () => request(payload, message, done);
+      } else {
+        error.textContent = err.message.startsWith("Access expired") ? err.message :
+          "Request interrupted. Reload to check your import.";
+      }
+    } finally {
+      if (progress.textContent === message) progress.textContent = "";
+      busy = content.inert = $("close").disabled = false;
+      body.inert = retry;
+      if (error.textContent) error.scrollIntoView({block:"center"});
+    }
+  }
+
+  function change(action, fields, success) {
+    const payload = action === "save" ? fields : {action, revision:batch.revision, ...fields};
+    request(payload, action === "save" ? "Saving transactions…" : "Updating import…", data => {
+      if (action === "discard") {
+        location.assign($("back-chat").href);
+        return;
+      }
+      dialog.close();
+      const saved = action === "save";
+      if (saved) {
+        const {count, net} = data.receipt;
+        success = count + " saved · Net spending " + amount(net);
+      }
+      render(data);
+      $("feedback").textContent = success;
+      if (saved) $("feedback").scrollIntoView({block:"center"});
+    });
+  }
+
+  function detail(row) {
+    const {id, status, kind, transaction_id, check} = row;
+    show("Entry #" + id,
+      el("div", "detail-head", el("h3", "", row.merchant || row.description), el("strong", "price", amount(row.cents))),
+      el("p", "meta", [day(row.date), row.holder, "Page " + row.page].filter(Boolean).join(" · ")),
+      el("p", "evidence", row.description),
+      el("p", "meta", [statuses[status], kind, categories.get(row.subcategory),
+        transaction_id ? "Transaction #" + transaction_id : ""].filter(Boolean).join(" · ")));
+    if (row.reason) content.append(el("p", "reason", row.reason));
+    if (batch.state !== "open" || kind === "payment" || status === "saved") return;
+    if (status === "matched" || status === "excluded") {
+      content.append(button("btn", () => change("reopen", {id}, "Entry reopened."), "Reopen draft"));
+      return;
+    }
+    if (editable(row)) {
+      if (row.matches.length) content.append(el("h3", "matches-title", "Possible matches"));
+      for (const match of row.matches) {
+        content.append(el("div", "match",
+          el("div", "", match.merchant, el("p", "meta", day(match.date) + " · #" + match.id)),
+          el("strong", "price", amount(match.cents)),
+          button("btn", () => change("match", {id, check, transaction_id:match.id},
+            "Linked to the existing transaction."), "Use existing")));
+      }
+      const form = $("edit-fields").content.firstElementChild.cloneNode(true);
+      const {merchant, category, separate} = form.elements;
+      merchant.value = row.merchant;
+      options(category, [["", "Choose a classification"], ...categories], row.subcategory || "");
+      separate.required = Boolean(row.repeat || row.matches.length);
+      separate.parentElement.hidden = !separate.required;
+      separate.checked = row.confirmed;
+      form.onsubmit = event => {
+        event.preventDefault();
+        change("edit", {id, check, merchant:merchant.value.trim(), subcategory:Number(category.value),
+          confirm:separate.required && separate.checked}, "Draft updated.");
+      };
+      content.append(form);
+    }
+    content.append(button("skip", () => change("exclude", {id}, "Entry excluded."), "Exclude this entry"));
+  }
+
+  function suggest(rows) {
+    const note = el("textarea", "");
+    Object.assign(note, {value:batch.note || "", maxLength:1000, rows:3,
+      placeholder:"For example, both coffee purchases were dining."});
+    const ids = rows.map(row => row.id);
+    const preview = ({proposals, token}) => {
+      show("Review suggestions",
+        ...proposals.map(item => {
+          const row = rows.find(entry => entry.id === item.id);
+          return el("div", "proposal",
+            el("h3", "", "#" + item.id + " · " + row.merchant + " · " + amount(row.cents)),
+            el("p", "", (categories.get(row.subcategory) || "Unclassified") + " → " +
+              (categories.get(item.subcategory) || "Needs review")),
+            el("p", "meta", item.reason));
+        }),
+        el("p", "meta", "Applying these changes updates drafts only."),
+        button("btn primary", () => change("apply", {token}, "Suggestions applied to drafts."), "Apply to drafts"));
+    };
+    show("Ask Astra",
+      el("p", "meta", "Entries " + ids.map(id => "#" + id).join(", ")),
+      el("label", "", "What should Astra know?", note),
+      el("p", "meta", "Astra receives the selected merchants, dates, amounts, category choices and this note. The PDF stays private."),
+      button("btn primary", () => request({action:"suggest", revision:batch.revision, ids, message:note.value.trim()},
+        "Asking Astra…", preview), "Preview suggestions"));
+  }
+
+  function updateSelection() {
+    const {rows, net, save, ready, suggest:canSuggest} = selection(batch, visible, selected);
+    const count = rows.length;
+    const selectable = visible.filter(editable).length;
+    all.checked = count > 0 && count === selectable;
+    all.indeterminate = count > 0 && count < selectable;
+    $("pick").hidden = batch.state !== "open" || !selectable;
+    $("pick").querySelector("span").textContent = "Select all " + selectable;
+    $("first").hidden = selectable <= 12;
+    $("selection").hidden = !count;
+    $("selected").textContent = count + " selected";
+    $("effect").textContent = save ? "Net spending " + money(net) : !ready ? "Review before saving" :
+      batch.verification === "rows_only" ? "Select one at a time" : "Saving paused";
+    $("save").textContent = "Save " + count;
+    $("save").disabled = !save;
+    $("suggest").disabled = !canSuggest;
+  }
+
+  function list() {
+    selected.clear();
+    visible = filterRows(batch.rows, filter.value, search.value);
+    entries.replaceChildren();
+    for (const row of visible) {
+      const line = el("div", "entry");
+      if (batch.state === "open" && editable(row)) {
+        const box = el("input", "");
+        box.type = "checkbox";
+        box.setAttribute("aria-label", "Select entry #" + row.id);
+        box.onchange = () => {
+          if (box.checked) selected.add(row.id);
+          else selected.delete(row.id);
+          updateSelection();
+        };
+        line.append(el("label", "", box));
+      }
+      const category = categories.get(row.subcategory);
+      const hint = row.status === "review" ? row.reason || "Check classification" : category;
+      line.append(button("open-entry", () => detail(row),
+        el("div", "entry-info",
+          el("span", "meta", "#" + row.id + " · " + day(row.date)),
+          el("h3", "", row.merchant || row.description),
+          el("span", "subtitle", hint || row.holder || row.kind)),
+        el("div", "entry-value", el("strong", "price", amount(row.cents)),
+          el("small", row.status, statuses[row.status])),
+        icon("chevron")));
+      entries.append(line);
+    }
+    if (!visible.length) entries.append(el("p", "empty", "No matching entries."));
+    updateSelection();
+  }
+
+  function render(data) {
+    batch = data;
+    categories = new Map(data.categories.map(item => [item.id, item.name]));
+    body.hidden = false;
+    $("source").textContent = data.source;
+    $("period").textContent = day(data.start) + " – " + day(data.end);
+    $("verified").textContent = checks[data.verification];
+    $("verified").className = data.verification;
+    $("pages").textContent = data.pages + (data.pages === 1 ? " page" : " pages") + " · " + data.currency;
+    $("issues").replaceChildren(...data.issues.map(issue => el("p", "", issue)));
+    if (data.verification === "rows_only") $("issues").append(el("p", "", "Verify and save each entry individually."));
+    if (data.verification === "discrepancy") $("issues").append(el("p", "", "Saving is paused. Check the source PDF."));
+    $("controls").replaceChildren();
+    for (const [name, cents] of [["Opening balance", data.opening], ...Object.entries(data.totals),
+      ["Closing balance", data.closing]]) {
+      $("controls").append(el("dt", "", name), el("dd", "price", amount(cents)));
+    }
+    $("note").hidden = !data.note;
+    $("note").querySelector("p").textContent = data.note;
+    $("retention").textContent = data.expires_at ? "Original PDF expires " +
+      new Date(data.expires_at).toLocaleDateString("en-US", {dateStyle:"medium"}) + "." : "Original PDF removed.";
+    $("discard").hidden = data.state !== "open";
+    $("entry-count").textContent = data.state === "open" ? data.rows.length + " entries" :
+      data.state === "complete" ? "Import complete" : "Import discarded";
+    const counts = Object.entries(statuses).map(([status, name]) => {
+      const count = status === "all" ? data.rows.length : data.rows.filter(row => row.status === status).length;
+      return [status, name + " · " + count, count];
+    }).filter(([, , count]) => count);
+    $("counts").textContent = counts.filter(([status]) => status !== "all")
+      .map(([status, , count]) => count + " " + statuses[status].toLowerCase()).join("  /  ");
+    const current = counts.find(([status]) => status === filter.value) || counts[0];
+    options(filter, counts, current?.[0]);
+    list();
+  }
+
+  function pick(limit) {
+    selected.clear();
+    const candidates = visible.filter(editable);
+    entries.querySelectorAll("input").forEach((box, i) => {
+      box.checked = i < limit;
+      if (box.checked) selected.add(candidates[i].id);
+    });
+    updateSelection();
+  }
+  all.onchange = () => pick(all.checked ? visible.length : 0);
+  $("first").onclick = () => pick(12);
+  filter.onchange = list;
+  search.oninput = list;
+  $("close").onclick = () => dialog.close();
+  dialog.oncancel = event => { if (busy) event.preventDefault(); };
+  $("discard").onclick = () => {
+    if (confirm("Discard remaining drafts and remove the original PDF? Previously saved transactions stay in your ledger.")) {
+      change("discard", {});
+    }
+  };
+  $("save").onclick = () => change("save", approval(batch, visible, selected));
+  $("suggest").onclick = () => suggest(selection(batch, visible, selected).rows);
+  request(null, "Loading statement…", render);
+}
+
+if (typeof document !== "undefined") init();

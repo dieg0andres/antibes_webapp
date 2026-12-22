@@ -32,7 +32,15 @@
   outline:0;
   resize:vertical;
 }
-.compose-row { justify-content:flex-end; margin-top:10px; }
+.compose-row { justify-content:space-between; margin-top:10px; }
+#attachment { padding:8px 10px; background:var(--tint); border-radius:10px; margin-bottom:12px; }
+#attachment small { display:block; color:var(--secondary); font-size:13px; }
+#remove-file { float:right; }
+.assistant .imports { padding-inline:16px; border:1px solid var(--rim); }
+.assistant .imports summary { color:var(--accent); }
+.imports strong { margin-left:6px; }
+.imports a { display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-top:1px solid var(--line); }
+.imports a:hover { color:var(--accent); }
 .warning input { margin:0; width:17px; height:17px; flex:none; }
 .compose-row .icon { transform:rotate(180deg); }
 .activity { justify-content:center; }
