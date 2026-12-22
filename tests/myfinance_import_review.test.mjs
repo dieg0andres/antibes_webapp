@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {statementUpload} from "../myfinance/static/myfinance/assistant.js";
-import {approval, categoryPrompt, draftChanges, filterRows, jobStatus, selection} from "../myfinance/static/myfinance/import_review.js";
+import {approval, categoryPrompt, detectedAccount, draftChanges, filterRows, jobStatus, selection, sourceChoice}
+  from "../myfinance/static/myfinance/import_review.js";
 
 const purchase = {date:"2026-03-31", cents:275, holder:"A. Sample", merchant:"Village Coffee",
   description:"BRANCH 017", kind:"expense", status:"ready"};
@@ -19,24 +20,24 @@ const rows = [
 const batch = {state:"open", astra:true, verification:"reconciled", revision:4, rows};
 const selected = new Set(rows.map(row => row.id));
 
-test("the upload form requires disclosure of PDF reads and paid categorization", () => {
+test("upload a statement without a bank after disclosure of automatic identification and paid categorization", () => {
   const file = new File(["%PDF-test"], "example.pdf", {type:"application/pdf"});
-  for (const stale of [undefined, false, "legacy", "astra", "astra-inline", "astra-categories"]) {
+  for (const stale of [undefined, false, "legacy", "astra", "astra-inline", "astra-categories", "astra-evidence"]) {
     assert.throws(() => statementUpload(file, "", stale), /Reload/);
   }
   for (const message of ["", "Two coffees"]) {
-    const body = statementUpload(file, message, "astra-evidence");
+    const body = statementUpload(file, message, "astra-statement");
     assert.deepEqual([...body.keys()].sort(), ["file", "message", "reader"]);
-    assert.equal(body.get("reader"), "astra-evidence");
+    assert.equal(body.get("reader"), "astra-statement");
     assert.equal(body.get("file").name, "example.pdf");
     assert.equal(body.get("message"), message);
   }
-  assert.throws(() => statementUpload(file, "x".repeat(1001), "astra-evidence"), /Shorten/);
-  assert.throws(() => statementUpload({size:8 * 1024 * 1024 + 1}, "", "astra-evidence"), /8 MB/);
+  assert.throws(() => statementUpload(file, "x".repeat(1001), "astra-statement"), /Shorten/);
+  assert.throws(() => statementUpload({size:8 * 1024 * 1024 + 1}, "", "astra-statement"), /8 MB/);
 });
 
 test("poll only queued or running jobs and offer no automatic paid retry", () => {
-  for (const state of ["queued", "reading", "verifying", "categorizing"]) {
+  for (const state of ["queued", "reading", "verifying", "assigned", "categorizing"]) {
     const job = jobStatus({state});
     assert.equal(job.poll, true);
     assert.equal(job.retry, false);
@@ -47,11 +48,32 @@ test("poll only queued or running jobs and offer no automatic paid retry", () =>
   assert.equal(discarded.poll || discarded.retry || discarded.discard, false);
 });
 
+test("a statement waits for an explicit account choice without polling or saving", () => {
+  const pending = {state:"needs_source", institution:"Maple Bank", account_type:"checking",
+    sources:[{id:31, name:"Household"}, {id:72, name:"Travel"}]};
+  const job = jobStatus(pending);
+  assert.equal(job.poll, false);
+  assert.equal(job.retry, false);
+  assert.equal(job.discard, true);
+  assert.match(job.hint, /duplicates/);
+  assert.equal(detectedAccount(pending), "Maple Bank · Checking");
+  assert.equal(detectedAccount({...pending, account_type:"credit_card"}), "Maple Bank · Credit card");
+  assert.equal(detectedAccount({...pending, source:"Maple Bank"}), "Checking");
+  assert.equal(detectedAccount({source:"Earlier review"}), "");
+  assert.deepEqual(sourceChoice(pending, "72"), {source_id:72});
+  for (const value of ["", "1", "Household", " 31", "31.0"]) assert.equal(sourceChoice(pending, value), null);
+  assert.equal(sourceChoice({...pending, sources:pending.sources.slice(0,1)}, ""), null);
+  assert.equal(sourceChoice({...pending, state:"assigned"}, "31"), null);
+  assert.match(jobStatus({...pending, sources:[]}).hint, /No active accounts/);
+  assert.throws(() => approval(pending, rows, selected));
+});
+
 test("only failed jobs with an original can start a new paid attempt", () => {
   const failed = {state:"failed", expires_at:"2027-01-11T10:00:00Z"};
   const retryable = jobStatus(failed);
   assert.equal(retryable.retry, true);
   assert.match(retryable.hint, /full PDF to OpenAI twice, once per independent Astra read.*API charges/);
+  assert.match(retryable.hint, /identify your bank and account type/);
   assert.match(retryable.hint, /categorize unresolved purchases.*paid Astra requests/);
   assert.match(retryable.hint, /full bank descriptions.*check payees and memos.*exact amount matches/);
   assert.match(retryable.hint, /note stays local/);
@@ -181,9 +203,6 @@ test("Astra can suggest changes only for small groups of editable drafts", () =>
 });
 
 test("checking previews net spending and approves only selected ready entries", () => {
-  const file = new File(["%PDF-test"], "example.pdf", {type:"application/pdf"});
-  assert.equal(statementUpload(file, "", "astra-evidence", "boa_checking").get("bank"), "boa_checking");
-  assert.throws(() => statementUpload(file, "", "astra-evidence", "wrong"));
   const checking = {...batch, review_only:false, source:"BoA Checking", rows:[
     {...purchase, id:1, kind:"deposit", status:"excluded", cents:20000},
     {...purchase, id:2, kind:"refund", bank_cents:250, cents:-250},

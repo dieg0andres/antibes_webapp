@@ -1,8 +1,8 @@
 {% extends "myfinance/base.html" %}
 {% load static %}
 {% block title %}MyFinance AI{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=9">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=13"></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=10">{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=14"></script>{% endblock %}
 {% block content %}
 <section class="assistant" aria-labelledby="ai-title">
   <header class="heading">
@@ -15,8 +15,14 @@
       {% for item in open_imports %}
         <a href="{% url 'myfinance_import_review' item.pk %}">
           <span>
-            {{ item.source.name }} · {% if item.start and item.end %}{{ item.start|date:"M j, Y" }} – {{ item.end|date:"M j, Y" }}{% else %}{{ item.updated_at|date:"M j, Y · g:i A" }}{% endif %}
-            <small>{% if item.reader == 'apple_card/1' %}Earlier local review · Read only{% elif item.state == 'open' %}Ready for review{% else %}Astra · {{ item.state|capfirst }}{% endif %}</small>
+            {% firstof item.source.name item.summary.institution "Statement PDF" %} · {% if item.start and item.end %}{{ item.start|date:"M j, Y" }} – {{ item.end|date:"M j, Y" }}{% else %}{{ item.updated_at|date:"M j, Y · g:i A" }}{% endif %}
+            <small>
+              {% if item.reader == 'apple_card/1' %}Earlier local review · Read only
+              {% elif item.state == 'open' %}Ready for review
+              {% elif item.state == 'needs_source' %}Choose an account
+              {% elif item.state == 'assigned' %}Waiting for categories
+              {% else %}Astra · {{ item.state|capfirst }}{% endif %}
+            </small>
           </span>
           <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg>
         </a>
@@ -38,12 +44,8 @@
       <div id="attachment" hidden>
         <button type="button" id="remove-file" class="icon-btn" aria-label="Remove attachment"><svg class="icon"><use href="#close"/></svg></button>
         <strong></strong>
-        <label for="statement-bank">Statement account</label>
-        <select id="statement-bank" autocomplete="off">
-          <option value="apple_card">Apple Card</option>
-          <option value="boa_checking">Bank of America checking</option>
-        </select>
-        <small id="pdf-disclosure" data-reader="astra-evidence">MyFinance sends the full PDF to OpenAI twice, once per independent Astra read.
+        <small id="pdf-disclosure" data-reader="astra-statement">MyFinance sends the full PDF to OpenAI twice, once per independent Astra read.
+          Both reads identify your bank and account type (credit card or checking).
           To categorize unresolved purchases, additional paid Astra requests send full bank descriptions,
           merchant names, amounts, agreed check payees and memos, active categories and history summaries
           including exact amount matches. This may include personal details and bank references.

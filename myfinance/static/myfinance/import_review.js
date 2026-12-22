@@ -15,24 +15,43 @@ const needsCategory = row => editable(row) && row.uncertain === true;
 const statusOf = row => needsCategory(row) ? "review" : row.status;
 const categorySources = {astra:"Astra", history:"Merchant history", manual:"Manual choice"};
 const canReview = batch => batch.state === "open" && batch.astra === true;
+const period = ({start, end}) => start && end ? day(start) + " – " + day(end) : "";
 const expiry = date => date ? "Original PDF expires " +
   new Date(date).toLocaleDateString("en-US", {dateStyle:"medium"}) + "." : "Original PDF removed.";
 
-export function jobStatus({state, expires_at}) {
+export function detectedAccount({institution, account_type, source}) {
+  const type = {credit_card:"Credit card", checking:"Checking"}[account_type];
+  return [institution !== source && institution, type].filter(Boolean).join(" · ");
+}
+
+export function sourceChoice(batch, value) {
+  if (batch.state !== "needs_source") return null;
+  const source = batch.sources?.find(item => String(item.id) === value);
+  return source ? {source_id:source.id} : null;
+}
+
+export function jobStatus({state, expires_at, sources = []}) {
   const running = {
     queued:"Waiting for Astra",
     reading:"Astra is reading the statement",
     verifying:"A second Astra read is verifying the statement",
+    assigned:"Waiting for category suggestions",
     categorizing:"Astra is suggesting categories for unresolved purchases",
   };
   if (Object.hasOwn(running, state)) {
     return {title:running[state], poll:true, retry:false, discard:true,
       hint:"You can close this page and resume the import later from MyFinance AI. Nothing goes into your ledger until you approve."};
   }
+  if (state === "needs_source") {
+    return {title:"Choose an account", poll:false, retry:false, discard:true, hint:sources.length ?
+      "MyFinance needs the account to check for duplicates and suggest categories. You’ll review the entries before anything goes into your ledger." :
+      "No active accounts are available. Add or activate a source in MyFinance admin, then reload this page."};
+  }
   if (state === "failed") {
     const retry = Boolean(expires_at);
     return {title:"Import failed", poll:false, retry, discard:true, hint:retry ?
       "Retrying sends the full PDF to OpenAI twice, once per independent Astra read. " +
+      "Both reads identify your bank and account type (credit card or checking). " +
       "To categorize unresolved purchases, additional paid Astra requests send full bank descriptions, " +
       "merchant names, amounts, agreed check payees and memos, active categories and history summaries " +
       "including exact amount matches. This may include personal details and bank references. " +
@@ -112,6 +131,7 @@ function init() {
   const filter = $("filter"), search = $("find"), entries = $("rows"), all = $("pick-all");
   const selected = new Set();
   const processing = $("processing");
+  const sourceForm = $("assign-source"), sourceSelect = $("statement-source"), confirmSource = $("confirm-source");
   let batch, categories, visible, pollTimer, busy = false;
 
   function show(title, ...children) {
@@ -363,16 +383,32 @@ function init() {
   }
   document.addEventListener("visibilitychange", poll);
 
+  // Older review pages can load the current script before the template is refreshed.
+  function optionalText(id, text) {
+    const node = $(id);
+    if (!node) return;
+    node.textContent = text;
+    node.hidden = !text;
+  }
+
   function showJob(data, job) {
-    $("job-source").textContent = data.source;
+    const choosing = data.state === "needs_source";
+    $("job-source").textContent = (choosing ? detectedAccount(data) : data.source) || "Statement PDF";
+    optionalText("job-period", period(data));
     if ($("job-title").textContent !== job.title) $("job-title").textContent = job.title;
     $("job-steps").hidden = !job.poll;
+    const current = data.state === "assigned" ? "categorizing" : data.state;
     for (const step of $("job-steps").children) {
-      if (step.dataset.step === data.state) step.setAttribute("aria-current", "step");
+      if (step.dataset.step === current) step.setAttribute("aria-current", "step");
       else step.removeAttribute("aria-current");
     }
     $("job-error").textContent = data.error || "";
-    $("job-hint").textContent = job.hint;
+    $("job-hint").textContent = choosing && !sourceForm ? "Reload this page to choose the account." : job.hint;
+    if (sourceForm) sourceForm.hidden = confirmSource.hidden = !choosing || !data.sources?.length;
+    if (choosing && sourceForm && !sourceForm.hidden) {
+      options(sourceSelect, [["", "Choose an account"], ...data.sources.map(item => [item.id, item.name])], "");
+      confirmSource.disabled = true;
+    }
     $("job-retention").textContent = expiry(data.expires_at);
     $("retry-read").hidden = !job.retry;
     $("discard-job").hidden = !job.discard;
@@ -387,7 +423,8 @@ function init() {
     if (job) return showJob(data, job);
     categories = new Map(data.categories.map(item => [item.id, item.name]));
     $("source").textContent = data.source;
-    $("period").textContent = day(data.start) + " – " + day(data.end);
+    optionalText("detected-account", detectedAccount(data));
+    $("period").textContent = period(data);
     $("reader").textContent = data.astra ? "Two independent Astra reads" :
       "Earlier local review. Upload the PDF again from MyFinance AI for two Astra reads. Your earlier decisions stay here.";
     if ($("draft-only")) $("draft-only").hidden = !data.review_only;
@@ -439,10 +476,16 @@ function init() {
   search.oninput = list;
   $("close-entry").onclick = () => dialog.close();
   dialog.oncancel = event => { if (busy) event.preventDefault(); };
+  sourceSelect?.addEventListener("change", () => { confirmSource.disabled = !sourceChoice(batch, sourceSelect.value); });
+  sourceForm?.addEventListener("submit", event => {
+    event.preventDefault();
+    const choice = sourceChoice(batch, sourceSelect.value);
+    if (choice) change("assign", choice, "Account selected.");
+  });
   $("retry-read").onclick = () => {
     const job = jobStatus(batch);
     if (job?.retry && confirm(job.hint + "\n\nRetry with Astra?")) {
-      change("retry", {reader:"astra-evidence"}, "");
+      change("retry", {reader:"astra-statement"}, "");
     }
   };
   $("discard-job").onclick = $("discard").onclick = () => {

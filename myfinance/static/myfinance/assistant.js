@@ -9,15 +9,13 @@ export function draftData(formData) {
   return Object.fromEntries(fields.map(key => [key, formData.get(key) ?? ""]));
 }
 
-export function statementUpload(file, message, reader, bank = "apple_card") {
+export function statementUpload(file, message, reader) {
   // A stale composer without the disclosure must never opt into paid reads.
-  if (reader !== "astra-evidence") throw Error("Reload to review how PDF imports work.");
+  if (reader !== "astra-statement") throw Error("Reload to review how PDF imports work.");
   if (message.length > 1000) throw Error("Shorten the statement note to 1,000 characters.");
   if (file.size > 8 * 1024 * 1024) throw Error("Choose a PDF up to 8 MB.");
   const data = new FormData();
-  if (!["apple_card", "boa_checking"].includes(bank)) throw Error("Choose a statement account.");
   data.set("reader", reader);
-  if (bank !== "apple_card") data.set("bank", bank);
   data.set("file", file);
   data.set("message", message);
   return data;
@@ -255,7 +253,6 @@ function init() {
   const input = composer.elements.message;
   const submit = composer.querySelector("button[type=submit]");
   const picker = find("#statement-file");
-  const bank = find("#statement-bank");
   const attachment = find("#attachment");
   const error = find("#ai-error");
   const progress = find("#progress");
@@ -272,7 +269,6 @@ function init() {
     find("#start-over").hidden = empty;
     const file = picker.files[0];
     attachment.hidden = !file;
-    if (bank && !file) bank.value = "apple_card";
     attachment.querySelector("strong").textContent = file?.name || "";
     input.required = !file;
     submit.disabled = busy || (!file && !input.value.trim());
@@ -423,7 +419,7 @@ function init() {
   };
 
   async function upload(file, message) {
-    const data = statementUpload(file, message, !attachment.hidden && find("#pdf-disclosure")?.dataset.reader, bank?.value);
+    const data = statementUpload(file, message, !attachment.hidden && find("#pdf-disclosure")?.dataset.reader);
     const reply = await post(composer, data, false, composer.dataset.upload);
     controller.signal.throwIfAborted();
     const url = new URL(reply.url, location.href);

@@ -12,6 +12,8 @@
 #job-steps [aria-current] { font-weight:650; }
 #job-steps [aria-current] ~ li { color:var(--muted); border-color:var(--rim); }
 .job-actions { display:flex; flex-wrap:wrap; gap:10px; }
+#assign-source { display:grid; gap:6px; color:var(--secondary); }
+#statement-source { width:100%; font-size:16px; min-height:44px; }
 .review-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(290px,32%); gap:18px; align-items:start; }
 .overview { grid-area:1/2; padding:20px; background:var(--summary); }
 .statement-review .overview > * + * { margin-top:15px; }
@@ -108,6 +110,7 @@
   .statement-review :is(select,input:not([type=checkbox]),textarea) { font-size:16px; min-height:44px; width:100%; }
 }
 @media(max-width:530px) {
+  .job-actions .btn { flex:1; }
   .statement-review .heading { margin-top:10px; }
   #back-chat { font-size:13px; }
   .filters { display:grid; grid-template-columns:minmax(0,1fr); gap:7px; margin-top:10px; }
