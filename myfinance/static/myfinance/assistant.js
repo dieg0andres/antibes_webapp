@@ -33,6 +33,10 @@ function node(tag, text, className) {
   return el;
 }
 
+export function matchDetails({date, category, source}) {
+  return [date, category, source].filter(Boolean).join(" · ");
+}
+
 function report(result) {
   const card = node("section", "", "answer glass");
   card.append(node("p", result.text));
@@ -47,7 +51,8 @@ function report(result) {
     for (const item of result.transactions) {
       const row = node("div", "", "match");
       const label = node("div", item.merchant);
-      label.append(node("small", [item.date, item.category, item.source].join(" · ")));
+      const metadata = matchDetails(item);
+      if (metadata) label.append(node("small", metadata));
       row.append(label, node("strong", item.amount));
       details.append(row);
     }

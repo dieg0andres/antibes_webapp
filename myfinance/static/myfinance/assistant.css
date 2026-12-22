@@ -71,10 +71,20 @@
 }
 .draft, .answer { padding:20px; margin-top:12px; }
 .draft-number { padding:0 6px; min-width:30px; height:30px; border-radius:10px; flex:none; font-weight:600; }
-.draft-summary { flex:1; min-width:0; }
+.draft-top, .match { flex-wrap:wrap; }
+.draft-summary, .match > div { flex:1 1 8em; min-width:0; }
 .draft-summary h3 { font-size:17px; }
 .draft-top { gap:12px; }
-.draft-amount { font-size:20px; max-width:46%; letter-spacing:-.4px; }
+/* Let the label wrap first, then move the entire price to its own line if needed. */
+.draft-amount, .match strong {
+  flex:none;
+  margin-left:auto;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+  max-width:100%;
+  overflow-x:auto;
+}
+.draft-amount { font-size:20px; letter-spacing:-.4px; }
 .classification { margin:13px 0 4px; font-weight:560; color:var(--accent); }
 .classification:empty { display:none; }
 .basis, .detail, .citations { font-size:13px; }
@@ -98,9 +108,7 @@
 .answer dt, .answer dd, .match { border-top:1px solid var(--line); padding:9px 0; }
 .answer dt { color:var(--secondary); }
 .answer dd { margin:0; font-weight:600; text-align:right; max-width:300px; }
-.match { justify-content:space-between; }
 .match small { display:block; margin-top:3px; }
-.match strong { max-width:48%; }
 @media(max-width:600px) {
   .draft, .answer, #message { padding:14px; }
   .assistant .heading h1 { font-size:24px; }
