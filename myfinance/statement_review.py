@@ -124,6 +124,7 @@ class Review:
 
     def __init__(self, batch):
         self.batch = batch
+        self.review_only = batch.reader == CHECKING and batch.summary.get("checking_approval") is not True
         if batch.state not in ("open", "complete"):
             return
         self.subs = {s.pk: s for s in Subcategory.objects.select_related("category").filter(
@@ -184,7 +185,7 @@ class Review:
                     "error": b.summary.get("error", ""), "expires_at": b.expires_at}
         return {
             **b.summary, "astra": b.reader in READERS.values(), "revision": b.revision, "state": b.state,
-            "review_only": b.reader == CHECKING,
+            "review_only": self.review_only,
             "start": b.start, "end": b.end,
             "expires_at": b.expires_at, "source": b.source.name, "verification": b.verification,
             "note": b.note, "categories": [{"id": pk, "name": str(s)} for pk, s in self.subs.items()],
@@ -264,8 +265,8 @@ class Review:
 
     def approve(self, numbers, request_id):
         batch = self.batch
-        if batch.reader == CHECKING:
-            raise ReviewError("Checking is in draft review. Ledger saves are disabled.")
+        if self.review_only:
+            raise ReviewError("This statement was opened for draft review only. Ledger saves are disabled.")
         if batch.verification == "rows_only" and len(numbers) != 1:
             raise ReviewError("No independent totals. Review and save one entry at a time.")
         if batch.verification not in ("reconciled", "rows_only"):
@@ -364,7 +365,7 @@ def update(batch_id, data):
         else:
             raise ReviewError("Unknown review action.")
         # Draft-only reviews remain resumable even after the last exclusion.
-        if (batch.reader != CHECKING and batch.verification != "discrepancy"
+        if (not review.review_only and batch.verification != "discrepancy"
                 and not batch.rows.filter(decision="").exists()):
             batch.state = "complete"
     batch.revision += 1

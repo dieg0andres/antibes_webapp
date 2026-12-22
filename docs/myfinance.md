@@ -132,10 +132,10 @@ are used. They appear separately in the detail view, without changing the
 bank text, date, amount or draft notes. A missing image or conflicting
 handwriting leaves the disputed fields out. The check still needs review.
 
-- **Bank of America checking** supports draft review only. Ledger saves are
-  disabled even for ready rows. Reconciliation checks numbered pages, signed
-  deposits, withdrawals, checks and fees against their printed totals, check
-  count when present, and the opening and closing balance. Check images do
+- **Bank of America checking** supports approval of selected ready entries.
+  MyFinance checks page numbers, compares signed deposits, withdrawals,
+  checks and fees with their printed totals, verifies any printed check count
+  and reconciles the opening and closing balances. Check images do
   not add transactions. Debit amounts are positive for spending, and a refund
   reduces spending. The detail view keeps the bank sign and the original
   description, including references. A separate purchase date takes precedence
@@ -143,16 +143,17 @@ handwriting leaves the disputed fields out. The check still needs review.
   stay in **Excluded**. For cash, peer payments, wires, account funding,
   checks and unclear debits, confirm **Count this debit as spending** or
   choose **Exclude this entry**. A category suggestion alone cannot confirm
-  these choices. You can reopen your exclusions even after excluding every
-  draft. Only Apple Card currently supports the ledger approval steps below.
+  these choices. Confirm repeated debits separately. You can reopen your
+  exclusions while the review is open. Checking statements staged under the
+  earlier **Drafts only** option retain that restriction, even on re-upload.
 - For **Apple Card**, **Reconciled** means that page numbering, recognized controls, cardholder
   charges, payments, zero interest and the balance calculation agree. Check the
   totals under **Statement totals and file**. Daily Cash is a separate check.
-  **Rows checked only** allows one manually verified entry per save when controls
+  Nonzero interest currently pauses approval. Photos and split charges are future work.
+- For **both banks**, **Rows checked only** allows one manually verified entry per save when controls
   or page numbers are absent. Unreadable pages, conflicting reads or totals
   block all saves. Discard the disputed review and attach a complete, legible
-  statement to start over. Nonzero interest currently
-  pauses approval. Photos and split charges are future work.
+  statement to start over.
 - **Needs review** opens with tentative and missing categories first, followed
   by other checks such as repeated purchases. Open an uncertain entry, review
   the reason, keep or change the suggested category and press **Confirm category**.
@@ -214,7 +215,10 @@ myfinance.test_statement_import` and
 `python tools/check_js_tests.py --run`. The synthetic PDF builder is
 `myfinance.statement_fixtures.apple_pdf`. Its default sample closes at $169.50
 with two identical $24 purchases, a prior-month $4.50 purchase, a $70 charge,
-a $3 refund and a $50 payment. Offline tests simulate both PDF reads and
+a $3 refund and a $50 payment. The fictional `checking_report()` fixture
+has a $68.50 balance increase. Approving the purchase, fee, refund, two
+separate funding debits and check adds $31.50 in net spending.
+Offline tests simulate both PDF reads and
 the category requests, including disagreements that leave the closing balance
 unchanged. They check the workflow and verification logic without measuring
 live model accuracy.

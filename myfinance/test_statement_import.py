@@ -624,15 +624,18 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(spending_amount({"kind": "expense", "cents": -650}), 650)
         self.assertEqual(spending_amount({"kind": "refund", "cents": 650}), -650)
 
-    def test_checking_review_corrects_drafts_but_cannot_write_to_the_ledger(self):
-        self.assertEqual(self.upload(bank="unknown").status_code, 422)
-        self.assertEqual(self.upload(bank="boa_checking").status_code, 422)
+    def begin_checking(self, **changes):
         self.source.name = "BoA Checking"
         self.source.save()
-        self.report = checking_report()
+        self.report = {**checking_report(), **changes}
         self.begin(bank="boa_checking")
+
+    def test_checking_review_preserves_evidence_and_requires_explicit_decisions(self):
+        self.assertEqual(self.upload(bank="unknown").status_code, 422)
+        self.assertEqual(self.upload(bank="boa_checking").status_code, 422)
+        self.begin_checking()
         self.assertIn("Bank of America", self.pdf.call_args.args[1])
-        self.assertTrue(self.snapshot["review_only"])
+        self.assertFalse(self.snapshot["review_only"])
         self.assertEqual(self.snapshot["verification"], "reconciled")
         self.assertEqual(self.upload(bank="boa_checking").json()["url"], self.url)
         self.assertEqual(self.row(2)["cents"], -250)
@@ -657,7 +660,10 @@ class ImportTests(FinanceTestCase):
             self.post("reopen", 409, id=number)
         self.edit(5, draft_description="Lunch", draft_comments="Family")
         self.assertEqual(self.row(5)["status"], "ready")
-        self.post("save", 409, ids=[5], request_id=str(uuid4()))
+        for number in (1, 2, 3, 4, 6, 7, 9):
+            self.post("save", 409, ids=[5, number], request_id=str(uuid4()))
+        self.assertFalse(Transaction.objects.exists())
+        self.assertFalse(ImportReceipt.objects.exists())
         self.assertEqual(self.client.get(self.data_url).json(), self.snapshot)
         self.assertEqual(self.row(5)["draft_comments"], "Family")
         self.assertTrue(self.row(7)["repeat"] and self.row(8)["repeat"])
@@ -668,6 +674,17 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(self.row(7)["status"], "ready")
         self.assertEqual(self.row(8)["status"], "review")
         self.assertEqual(self.row(7)["draft_comments"], "Check this")
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_existing_draft_only_checking_reviews_stay_locked(self):
+        self.begin_checking()
+        self.batch.summary.pop("checking_approval")
+        self.batch.save(update_fields=["summary"])
+        self.assertEqual(self.upload(bank="boa_checking").json()["url"], self.url)
+        self.edit(5)
+        self.assertTrue(self.snapshot["review_only"])
+        self.assertEqual(self.row(5)["status"], "ready")
+        self.post("save", 409, ids=[5], request_id=str(uuid4()), checking_approval=True, review_only=False)
         for number in (2, 5, 6, 7, 8, 9, 10):
             self.post("exclude", id=number)
         self.assertEqual(self.snapshot["state"], "open")
@@ -676,6 +693,93 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(self.row(8)["status"], "review")
         self.assertFalse(Transaction.objects.exists())
         self.assertFalse(ImportReceipt.objects.exists())
+
+    def test_checking_partial_approval_retry_and_completion(self):
+        self.ask.side_effect = None
+        self.ask.return_value = {"choices": [
+            dict(id=i, subcategory=self.other.pk, review=False, basis="Sample category.")
+            for i in (5, 7, 8, 9, 10)
+        ]}
+        self.begin_checking()
+        self.assertEqual([r["id"] for r in self.snapshot["rows"] if r["status"] == "ready"], [5, 10])
+        self.assertEqual(self.row(9)["category_source"], "astra")
+        self.edit(9, expected=409, confirm=True)
+        self.post("save", 409, ids=[5, 9], request_id=str(uuid4()))
+        self.edit(2, merchant="Sample Shop")
+        self.post("notes", id=5, check=self.row(5)["check"], draft_description="Lunch", draft_comments="Trip")
+        self.assertFalse(Transaction.objects.exists())
+        first = dict(ids=[2, 5, 10], revision=self.snapshot["revision"], request_id=str(uuid4()))
+        receipt = self.post("save", **first)["receipt"]
+        self.assertEqual((receipt["count"], receipt["net"]), (3, 150))
+        self.assertEqual(self.snapshot["state"], "open")
+        self.assertTrue(original(self.batch.pk).exists())
+        self.assertEqual(self.post("save", **first)["receipt"], receipt)
+        self.assertEqual(Transaction.objects.filter(source=self.source).count(), 3)
+        self.assertEqual(Transaction.objects.spending_cents(), 150)
+        self.assertEqual(Transaction.objects.get(kind="refund").amount_cents, 250)
+        cafe = Transaction.objects.get(amount_cents=300)
+        self.assertEqual((cafe.date, cafe.description, cafe.comments), (date(2026, 5, 31), "Lunch", "Trip"))
+        self.assertEqual(self.row(5)["posting_date"], "2026-06-02")
+        self.assertEqual(self.row(5)["bank_cents"], -300)
+        self.assertEqual(Transaction.objects.get(amount_cents=100).merchant, "Bank of America service fee")
+
+        # Counting an ambiguous debit and confirming a repeat are independent decisions.
+        self.edit(7, include=True)
+        self.assertEqual(self.row(7)["status"], "review")
+        self.post("save", 409, ids=[7], request_id=str(uuid4()))
+        for number in (7, 8):
+            self.edit(number, merchant="Demo Fund", include=True, confirm=True)
+        self.edit(9, merchant="Sample Studio", include=True)
+        self.post("exclude", id=6)
+        last = dict(ids=[7, 8, 9], revision=self.snapshot["revision"], request_id=str(uuid4()))
+        final = self.post("save", **last)
+        self.assertEqual(final["state"], "complete")
+        self.assertEqual(final["receipt"]["net"], 3000)
+        self.assertFalse(original(self.batch.pk).exists())
+        self.assertEqual(self.post("save", **last)["receipt"], final["receipt"])
+        self.assertEqual(ImportReceipt.objects.count(), 2)
+        self.assertEqual(Transaction.objects.filter(amount_cents=500).count(), 2)
+        self.assertEqual(Transaction.objects.count(), 6)
+        self.assertEqual(Transaction.objects.spending_cents(), 3150)
+        self.assertEqual(final["closing"] - final["opening"], 6850)
+        self.assertEqual(self.upload(bank="boa_checking").json()["url"], self.url)
+
+    def test_checking_approval_rechecks_manual_entries_on_the_posting_date(self):
+        self.begin_checking()
+        self.edit(5, merchant="Test Cafe")
+        existing = self.purchase(date=date(2026, 6, 2), amount_cents=300, merchant="Manual lunch")
+        self.post("save", 409, ids=[5], request_id=str(uuid4()))
+        self.snapshot = self.client.get(self.data_url).json()
+        self.assertEqual(self.row(5)["matches"][0]["id"], existing.pk)
+        self.post("match", id=5, check=self.row(5)["check"], transaction_id=existing.pk)
+        self.assertEqual(self.row(5)["status"], "matched")
+        self.assertEqual(Transaction.objects.get().merchant, "Manual lunch")
+        self.assertFalse(ImportReceipt.objects.exists())
+
+    def test_checking_missing_balance_restricts_approval_to_one_ready_entry(self):
+        self.begin_checking(closing=None)
+        self.assertEqual(self.snapshot["verification"], "rows_only")
+        self.edit(5)
+        self.edit(10)
+        self.post("save", 409, ids=[5, 10], request_id=str(uuid4()))
+        self.assertFalse(Transaction.objects.exists())
+        self.post("save", ids=[5], request_id=str(uuid4()))
+        self.assertEqual(Transaction.objects.get().amount_cents, 300)
+
+    def test_checking_only_balance_activity_completes_without_spending(self):
+        pages = checking_report()["pages"]
+        pages[1]["rows"] = [r for r in pages[1]["rows"] if r["activity"] in ("deposit", "payment", "transfer")]
+        pages[2]["rows"] = []
+        totals = {"deposits": 20000, "withdrawals": -10000, "checks": 0, "fees": 0}
+        with self.captureOnCommitCallbacks(execute=True):
+            self.begin_checking(pages=pages, check_images=[], check_count=0, summary=totals, subtotals=totals,
+                                closing=18000)
+        self.assertEqual(self.snapshot["state"], "complete")
+        self.assertEqual([r["status"] for r in self.snapshot["rows"]], ["excluded"] * 3)
+        self.assertFalse(original(self.batch.pk).exists())
+        self.assertFalse(Transaction.objects.exists())
+        self.assertFalse(ImportReceipt.objects.exists())
+        self.ask.assert_not_called()
 
     def test_checking_incorrect_source_and_discrepancy_do_not_start_categorization(self):
         self.source.name = "BoA Checking"
@@ -687,8 +791,12 @@ class ImportTests(FinanceTestCase):
         self.report["summary"]["fees"] = -230
         self.post("retry", reader="astra-evidence")
         self.assertTrue(process_next())
-        self.assertEqual(self.client.get(self.data_url).json()["verification"], "discrepancy")
+        self.snapshot = self.client.get(self.data_url).json()
+        self.assertEqual(self.snapshot["verification"], "discrepancy")
         self.ask.assert_not_called()
+        self.edit(5)
+        self.post("save", 409, ids=[5], request_id=str(uuid4()))
+        self.assertFalse(Transaction.objects.exists())
 
     def test_old_category_disclosure_does_not_share_new_fields(self):
         self.begin(process=False)

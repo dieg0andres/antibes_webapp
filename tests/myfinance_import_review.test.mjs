@@ -180,15 +180,24 @@ test("Astra can suggest changes only for small groups of editable drafts", () =>
   assert.equal(selection(batch, many, new Set(many.slice(0,12).map(row => row.id))).suggest, true);
 });
 
-test("checking selects the correct reader and allows drafts without ledger approval", () => {
+test("checking previews net spending and approves only selected ready entries", () => {
   const file = new File(["%PDF-test"], "example.pdf", {type:"application/pdf"});
   assert.equal(statementUpload(file, "", "astra-evidence", "boa_checking").get("bank"), "boa_checking");
   assert.throws(() => statementUpload(file, "", "astra-evidence", "wrong"));
-  const checking = {...batch, review_only:true};
-  const ready = filterRows(rows, "ready", "");
-  assert.equal(selection(checking, ready, selected).suggest, true);
-  assert.equal(selection(checking, ready, selected).save, false);
-  assert.throws(() => approval(checking, ready, selected));
+  const checking = {...batch, review_only:false, source:"BoA Checking", rows:[
+    {...purchase, id:1, kind:"deposit", status:"excluded", cents:20000},
+    {...purchase, id:2, kind:"refund", bank_cents:250, cents:-250},
+    {...purchase, id:5, bank_cents:-300, cents:300},
+    {...purchase, id:6, status:"pending"},
+    {...purchase, id:7, status:"review", activity:"funding", uncertain:true},
+  ]};
+  const ready = filterRows(checking.rows, "ready", "");
+  assert.equal(selection(checking, ready, selected).net, 50n);
+  assert.deepEqual(approval(checking, ready, selected).ids, [2, 5]);
+  assert.throws(() => approval(checking, checking.rows, selected));
+  const legacy = {...checking, review_only:true};
+  assert.equal(selection(legacy, ready, selected).suggest, true);
+  assert.throws(() => approval(legacy, ready, selected));
 });
 
 test("spending confirmation is independent of draft notes and repeated debits", () => {

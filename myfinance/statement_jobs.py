@@ -88,9 +88,11 @@ def _stage(batch, attempt, document):
     if READERS.get(document["bank"]) != batch.reader:
         raise StatementError("The statement does not match the selected account.")
     rows = prepare_rows(batch, document)
-    complete = (batch.reader != statement_checking.READER and document["verification"] == "reconciled"
-                and all(row.decision for row in rows))
+    complete = document["verification"] == "reconciled" and all(row.decision for row in rows)
     summary = {k: document[k] for k in ("pages", "currency", "opening", "closing", "totals", "issues")}
+    if batch.reader == statement_checking.READER:
+        # Only newly staged statements support approval. Preserve existing draft-only reviews.
+        summary["checking_approval"] = True
     pending = []
     # Older queued jobs disclosed a narrower category request. Leave them for manual review.
     if (batch.summary.get("categorize") == statement_categories.DISCLOSURE
