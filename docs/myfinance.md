@@ -134,6 +134,14 @@ or purchases already classified by history. Earlier reviews are not rerun.
   Confirmed refunds reduce spending, payments stay out of spending, and pending
   or ambiguous activity cannot be saved. Check uncertain items before excluding
   them. The importer never changes an existing transaction.
+- Open **Description & comments** on a purchase or refund to add optional
+  transaction details. The original statement text stays visible separately.
+  **Update draft** or **Confirm category** keeps your notes with the draft.
+  If a category or match still needs review, **Save notes only** lets you
+  come back to that decision. You can search both fields in the review.
+  **Ask Astra** does not send these fields. **Save** transfers them to the
+  new transaction, where you can edit them under **Transactions**.
+  **Use existing** leaves the linked transaction's notes unchanged.
 - Compare possible matches and choose **Use existing** or confirm a separate
   purchase. A saved entry can match only one occurrence in each statement.
   Candidates share the account, type and exact cents. Same-day entries are shown
@@ -168,6 +176,8 @@ tables. Migration `0005_astra_statement_jobs` allows unknown statement dates
 while a job is running and separates earlier local reads from Astra reviews.
 Migration `0006_statement_categories` adds the category source and a review flag
 to import rows. Existing choices and ledger transactions are unchanged.
+Migration `0007_statement_draft_notes` adds two initially blank text fields to
+import rows. The ledger already has description and comments fields.
 Run `python manage.py test myfinance.test_ai_client myfinance.test_statement_astra
 myfinance.test_statement_suggestions myfinance.test_statement_categories
 myfinance.test_statement_import` and

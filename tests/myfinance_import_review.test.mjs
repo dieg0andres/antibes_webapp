@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {statementUpload} from "../myfinance/static/myfinance/assistant.js";
-import {approval, categoryPrompt, filterRows, jobStatus, selection} from "../myfinance/static/myfinance/import_review.js";
+import {approval, categoryPrompt, draftChanges, filterRows, jobStatus, selection} from "../myfinance/static/myfinance/import_review.js";
 
 const purchase = {date:"2026-03-31", cents:275, holder:"A. Sample", merchant:"Village Coffee",
   description:"BRANCH 017", kind:"expense", status:"ready"};
@@ -81,6 +81,29 @@ test("filter by status and trace an entry by number, holder, amount or original 
   assert.deepEqual(ids("sample", "review"), [6, 9]);
   assert.deepEqual(ids("1.25"), [3]);
   assert.deepEqual(ids("017", "matched"), [4]);
+});
+
+test("draft notes are distinct from the bank text and are searchable without changing approval payloads", () => {
+  const row = {...rows[0], draft_description:"Birthday lunch", draft_comments:"For my sister"};
+  for (const query of ["Birthday", "SISTER", "branch 017"]) {
+    assert.deepEqual(filterRows([row], "ready", query), [row]);
+  }
+  assert.deepEqual(Object.keys(approval(batch, [row], new Set([row.id]))).sort(),
+    ["action", "ids", "request_id", "revision"]);
+});
+
+test("updating only description or comments does not submit merchant, category or duplicate choices", () => {
+  const row = {...rows[5], confirmed:false, check:"abc", subcategory:null, draft_description:"", draft_comments:"Old"};
+  const fields = {merchant:{value:row.merchant}, category:{value:""}, separate:{required:true,checked:false},
+    description:{value:"Café\nbreak"}, comments:{value:""}};
+  const {onlyNotes, notes} = draftChanges(row, fields);
+  assert.equal(onlyNotes, true);
+  assert.deepEqual(notes, {id:6, check:"abc", draft_description:"Café\nbreak", draft_comments:""});
+  fields.category.value = "7";
+  fields.separate.checked = true;
+  const changes = draftChanges(row, fields);
+  assert.equal(changes.onlyNotes, false);
+  assert.deepEqual(changes.edit, {...notes, merchant:row.merchant, subcategory:7, confirm:true});
 });
 
 test("uncertain categories come first, preserving statement order and occurrence IDs within each group", () => {

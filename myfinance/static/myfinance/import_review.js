@@ -44,7 +44,8 @@ export function filterRows(rows, status, query) {
   const text = query.trim().toLowerCase();
   // Retain statement order within each group, including repeated purchases.
   return rows.filter(row => (status === "all" || status === statusOf(row)) &&
-    (!text || [row.merchant, row.holder, row.description, row.date, "#" + row.id, amount(row.cents)]
+    (!text || [row.merchant, row.holder, row.description, row.draft_description, row.draft_comments,
+      row.date, "#" + row.id, amount(row.cents)]
       .some(value => value?.toLowerCase().includes(text))))
     .sort((a, b) => Number(needsCategory(b)) - Number(needsCategory(a)));
 }
@@ -84,6 +85,16 @@ export function approval(batch, visible, selected) {
   const result = selection(batch, visible, selected);
   if (!result.save) throw Error("Check the selection before saving.");
   return {action:"save", revision:batch.revision, ids:result.rows.map(row => row.id), request_id:crypto.randomUUID()};
+}
+
+export function draftChanges(row, {merchant, category, separate, description, comments}) {
+  const notes = {id:row.id, check:row.check, draft_description:description.value, draft_comments:comments.value};
+  const edit = {...notes, merchant:merchant.value.trim(), subcategory:Number(category.value) || null,
+    confirm:separate.required && separate.checked};
+  const notesChanged = notes.draft_description !== row.draft_description || notes.draft_comments !== row.draft_comments;
+  const onlyNotes = notesChanged && edit.merchant === row.merchant && edit.subcategory === row.subcategory &&
+    edit.confirm === row.confirmed;
+  return {notes, edit, onlyNotes};
 }
 
 function init() {
@@ -175,7 +186,7 @@ function init() {
     show("Entry #" + id,
       el("div", "detail-head", el("h3", "", row.merchant || row.description), el("strong", "price", amount(row.cents))),
       el("p", "meta", [day(row.date), row.holder, "Page " + row.page].filter(Boolean).join(" · ")),
-      el("p", "evidence", row.description),
+      el("p", "evidence", el("span", "meta", "On the statement"), row.description),
       el("p", "meta", [statuses[status], kind, !prompt && categories.get(row.subcategory),
         !prompt && categorySources[row.category_source],
         transaction_id ? "Transaction #" + transaction_id : ""].filter(Boolean).join(" · ")));
@@ -188,13 +199,19 @@ function init() {
     }
     if (prompt) content.append(categoryHint(prompt));
     else if (row.reason) content.append(el("p", "reason", row.reason));
+    if (status === "saved") {
+      for (const [label, text] of [["Description", row.draft_description], ["Comments", row.draft_comments]]) {
+        if (text) content.append(el("p", "saved-note", el("strong", "", label), text));
+      }
+    }
     if (!canReview(batch) || kind === "payment" || status === "saved") return;
     if (status === "matched" || status === "excluded") {
       content.append(button("btn", () => change("reopen", {id}, "Entry reopened."), "Reopen draft"));
       return;
     }
     if (editable(row)) {
-      if (row.matches.length) content.append(el("h3", "matches-title", "Possible matches"));
+      if (row.matches.length) content.append(el("h3", "matches-title", "Possible matches"),
+        el("p", "meta", "Use existing keeps the original transaction’s description and comments."));
       for (const match of row.matches) {
         content.append(el("div", "match",
           el("div", "", match.merchant, el("p", "meta", day(match.date) + " · #" + match.id)),
@@ -203,8 +220,18 @@ function init() {
             "Linked to the existing transaction."), "Use existing")));
       }
       const form = $("edit-fields").content.firstElementChild.cloneNode(true);
-      const {merchant, category, separate} = form.elements;
+      const {merchant, category, separate, description, comments} = form.elements;
       merchant.value = row.merchant;
+      description.value = row.draft_description || "";
+      comments.value = row.draft_comments || "";
+      const notes = form.querySelector(".draft-notes");
+      notes.open = Boolean(description.value || comments.value);
+      const notesOnly = form.querySelector(".notes-only");
+      form.oninput = () => {
+        notesOnly.hidden = status !== "review" || !draftChanges(row, form.elements).onlyNotes;
+      };
+      const updateNotes = () => change("notes", draftChanges(row, form.elements).notes, "Draft notes updated.");
+      notesOnly.onclick = updateNotes;
       options(category, [["", "Choose a classification"], ...categories], categories.has(row.subcategory) ? row.subcategory : "");
       if (prompt) form.querySelector("button[type=submit]").textContent = "Confirm category";
       separate.required = Boolean(row.repeat || row.matches.length);
@@ -212,8 +239,9 @@ function init() {
       separate.checked = row.confirmed;
       form.onsubmit = event => {
         event.preventDefault();
-        change("edit", {id, check, merchant:merchant.value.trim(), subcategory:Number(category.value),
-          confirm:separate.required && separate.checked}, "Draft updated.");
+        const changes = draftChanges(row, form.elements);
+        if (status === "ready" && changes.onlyNotes) updateNotes();
+        else change("edit", changes.edit, "Draft updated.");
       };
       content.append(form);
     }
@@ -290,7 +318,8 @@ function init() {
       const hint = entryHint(row, status, categories);
       const open = button("open-entry", () => detail(row),
         el("div", "entry-info",
-          el("span", "meta", "#" + row.id + " · " + day(row.date)),
+          el("span", "meta", "#" + row.id + " · " + day(row.date) +
+            ((editable(row) || status === "saved") && (row.draft_description || row.draft_comments) ? " · Notes" : "")),
           el("h3", "", row.merchant || row.description),
           el("span", "subtitle", hint || row.holder || row.kind)),
         el("div", "entry-value", el("strong", "price", amount(row.cents)),

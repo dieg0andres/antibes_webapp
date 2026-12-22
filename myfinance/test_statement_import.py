@@ -144,6 +144,93 @@ class ImportTests(FinanceTestCase):
         self.assertEqual(self.upload().json()["url"], self.url)
         self.assertEqual(self.client.get(self.data_url).json()["state"], "complete")
 
+    def test_draft_notes_survive_resume_and_bulk_save_without_changing_bank_text(self):
+        self.begin(note="Import only")
+        original_text = self.row(2)["description"]
+        self.assertEqual((self.row(2)["draft_description"], self.row(2)["draft_comments"]), ("", ""))
+        self.edit(2, draft_description="  Café & pastry  ", draft_comments="First line\nSecond <line> 📝")
+        self.edit(6, draft_comments="Return credit")
+        self.edit(2, merchant="Another name")  # A previously opened form may omit the new fields.
+        self.assertEqual(self.upload().json()["url"], self.url)
+        self.snapshot = self.client.get(self.data_url).json()
+        self.assertEqual(self.row(2)["draft_description"], "Café & pastry")
+        self.assertEqual(self.row(2)["draft_comments"], "First line\nSecond <line> 📝")
+        self.assertEqual(self.row(2)["description"], original_text)
+        self.assertFalse(Transaction.objects.exists())
+        fields = dict(ids=[2, 6], request_id=str(uuid4()), revision=self.snapshot["revision"])
+        receipt = self.post("save", **fields)["receipt"]
+        self.assertEqual(self.post("save", **fields)["receipt"], receipt)
+        self.assertEqual(Transaction.objects.count(), 2)
+        self.assertEqual(ImportReceipt.objects.count(), 1)
+        purchase = Transaction.objects.get(kind="expense")
+        self.assertEqual(purchase.description, "Café & pastry")
+        self.assertEqual(purchase.comments, "First line\nSecond <line> 📝")
+        refund = Transaction.objects.get(kind="refund")
+        self.assertEqual((refund.description, refund.comments), ("", "Return credit"))
+        draft = self.batch.rows.get(number=2)
+        self.assertEqual(draft.evidence["description"], original_text)
+        self.assertEqual((draft.draft_description, draft.draft_comments), ("", ""))
+        self.assertEqual(self.row(2)["draft_description"], purchase.description)
+        purchase.comments = "Updated in Transactions"
+        purchase.save()
+        self.snapshot = self.client.get(self.data_url).json()
+        self.assertEqual(self.row(2)["draft_comments"], purchase.comments)
+        self.post("notes", 409, id=2, check=self.row(2)["check"], draft_description="Overwrite")
+
+    def test_notes_only_leave_category_and_repeat_checks_intact_and_out_of_astra(self):
+        self.ask.side_effect = None
+        self.ask.return_value = {"choices": [
+            dict(id=i, subcategory=self.other.pk if i == 3 else None, review=True, basis="Please check.")
+            for i in (2, 3, 4, 5)
+        ]}
+        self.begin()
+        previous = self.row(3)
+        revision = self.snapshot["revision"]
+        notes = dict(draft_description="Private purchase", draft_comments="Sensitive comment")
+        self.post("notes", id=3, check=previous["check"], confirm=True, **notes)
+        self.assertEqual(self.row(3), {**previous, **notes})
+        self.assertEqual(self.row(4)["draft_description"], "")
+        self.assertTrue(self.row(3)["uncertain"] and self.row(3)["repeat"])
+        self.post("notes", 409, id=3, check=previous["check"], revision=revision, draft_comments="")
+        self.post("save", 409, ids=[3], request_id=str(uuid4()))
+        self.post("notes", id=2, check=self.row(2)["check"], **notes)
+        self.assertEqual(self.row(2)["status"], "review")
+        self.ask.return_value = {"suggestions": [dict(id=2, subcategory=self.other.pk, reason="Correction")]}
+        preview = self.post("suggest", ids=[2], message="Treat this as food.")
+        for private in notes.values():
+            self.assertNotIn(private, str(self.ask.call_args))
+            self.assertNotIn(private, str(preview))
+        self.post("apply", token=preview["token"])
+        self.assertEqual(self.row(2)["draft_description"], notes["draft_description"])
+        self.assertEqual(self.row(2)["draft_comments"], notes["draft_comments"])
+        self.assertEqual(self.row(2)["status"], "ready")
+        self.post("notes", id=2, check=self.row(2)["check"], draft_comments="")
+        self.assertEqual(self.row(2)["category_source"], "astra")
+        self.assertFalse(self.row(2)["manual"])
+        self.post("save", ids=[2], request_id=str(uuid4()))
+        item = Transaction.objects.get()
+        self.assertEqual((item.description, item.comments), ("Private purchase", ""))
+
+    def test_invalid_notes_rollback_and_matches_never_overwrite_existing_entries(self):
+        item = self.purchase(date=date(2026, 3, 31), merchant="Blue Cafe", amount_cents=450,
+                             description="Original", comments="Existing")
+        self.begin()
+        check = self.row(2)["check"]
+        self.post("notes", 409, id=1, check=self.row(1)["check"], draft_description="Card payment")
+        for bad in (None, True, [], 45, "\0", "\ud800"):
+            with self.subTest(invalid=repr(bad)):
+                self.edit(2, expected=409, draft_description="Discard this", draft_comments=bad)
+        self.assertEqual(self.client.get(self.data_url).json(), self.snapshot)
+        self.post("notes", id=2, check=check, draft_description="Draft", draft_comments="New")
+        self.assertFalse(self.row(2)["confirmed"])
+        self.post("match", id=2, check=check, transaction_id=item.pk)
+        self.post("notes", 409, id=2, check=check, draft_comments="Changed")
+        item.refresh_from_db()
+        self.assertEqual((item.description, item.comments), ("Original", "Existing"))
+        self.post("reopen", id=2)
+        self.assertEqual(self.row(2)["draft_comments"], "New")
+        self.assertEqual(self.row(2)["draft_description"], "Draft")
+
     def test_match_once_keep_repeat_and_flag_overlap_with_different_download(self):
         existing = self.purchase(date=date(2026, 4, 10), merchant="SQ *BOOK SHOP", amount_cents=2400)
         self.begin()

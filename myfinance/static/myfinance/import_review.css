@@ -75,6 +75,14 @@
 }
 #detail-content > *, #detail form > *, #detail-progress, #detail-error { margin-top:13px; }
 #detail .evidence, .proposal { background:var(--tint); border-radius:10px; padding:11px; }
+#detail .evidence .meta, #detail .saved-note strong { display:block; margin-bottom:3px; }
+#detail .saved-note { white-space:pre-wrap; }
+#detail .draft-notes { border-block:1px solid var(--rim); }
+#detail .draft-notes summary { padding:12px 0; color:var(--accent); font-weight:550; }
+#detail .draft-notes summary span { margin-left:5px; font-weight:400; }
+#detail .draft-notes label, #detail .notes-only { margin-bottom:12px; }
+#detail .draft-notes textarea { height:4.6em; width:100%; }
+#detail .notes-only { width:100%; }
 .detail-head h3 { flex:1 1 45%; }
 #detail label { display:grid; gap:5px; color:var(--secondary); }
 #detail label.confirm { display:flex; align-items:center; color:var(--gold); gap:10px; }

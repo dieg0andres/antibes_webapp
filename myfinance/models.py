@@ -260,6 +260,8 @@ class ImportRow(models.Model):
     # Preserve the signed amount, original text, date, page and cardholder independently of edits.
     evidence = models.JSONField()
     merchant = models.CharField(max_length=255, blank=True)
+    draft_description = models.TextField(blank=True)
+    draft_comments = models.TextField(blank=True)
     proposed_subcategory = models.PositiveBigIntegerField(null=True)
     category_source = models.CharField(max_length=12, blank=True)
     category_review = models.BooleanField(default=False)

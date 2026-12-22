@@ -39,6 +39,23 @@ class ReviewError(Exception):
     pass
 
 
+def _edit_notes(row, data):
+    """Keep transaction notes independent of the statement's immutable description."""
+    for field in ("description", "comments"):
+        key = "draft_" + field
+        if key not in data:  # A form opened before the upgrade can still edit other fields.
+            continue
+        value = data[key]
+        if not isinstance(value, str):
+            raise ReviewError(f"Enter text for {field}.")
+        try:
+            value.encode("utf-8")
+            value = TransactionForm.base_fields[field].clean(value)
+        except (UnicodeEncodeError, ValidationError):
+            raise ReviewError(f"Check the text in {field}.") from None
+        setattr(row, key, value)
+
+
 def prepare_rows(batch, document):
     """Build draft suggestions only after the two PDF calls have returned."""
     entries = [dict(item, id=i) for i, item in enumerate(document["rows"], 1)]
@@ -99,7 +116,7 @@ class Review:
         self.subs = {s.pk: s for s in Subcategory.objects.select_related("category").filter(
             active=True, category__active=True,
         )}
-        self.rows = {row.number: row for row in batch.rows.all()}
+        self.rows = {row.number: row for row in batch.rows.select_related("transaction")}
         self.linked = {row.transaction_id for row in self.rows.values() if row.transaction_id}
         self.nearby = _nearby(batch, self.rows.values())
         self.occurrences = Counter(
@@ -133,8 +150,11 @@ class Review:
             reason = "Pending. Wait for the final posted charge."
         if row.decision in ("saved", "matched") and not row.transaction_id:
             reason = "The linked transaction was deleted after review. Check your ledger."
+        saved = row.transaction if row.decision == "saved" else None
         return {
             **evidence, "merchant": row.merchant, "reason": reason, "manual": row.manual,
+            "draft_description": saved.description if saved else row.draft_description,
+            "draft_comments": saved.comments if saved else row.draft_comments,
             "bank_cents": evidence["cents"], "cents": cents,
             "subcategory": category, "uncertain": uncertain, "category_source": row.category_source,
             "status": row.decision or ("pending" if evidence.get("pending") else "ready" if ready else "review"),
@@ -176,6 +196,9 @@ class Review:
                 raise ReviewError("Leave this entry for review or exclude it.")
             elif data.get("check") != detail["check"]:
                 raise ReviewError("The possible matches changed. Reload and check this entry again.")
+            elif action == "notes":
+                # Do not confirm a tentative category or a separate purchase just to save notes.
+                _edit_notes(row, data)
             elif action == "match":
                 key = data.get("transaction_id")
                 if type(key) is not int or not any(item["id"] == key for item in detail["matches"]):
@@ -187,6 +210,7 @@ class Review:
                     raise ReviewError("Enter a merchant name up to 255 characters.")
                 if sub is not None and (type(sub) is not int or sub not in self.subs):
                     raise ReviewError("Choose an active category.")
+                _edit_notes(row, data)
                 row.merchant, row.proposed_subcategory = name.strip(), sub
                 row.category_source, row.category_review = "manual", False
                 row.reason, row.manual = "Reviewed manually.", True
@@ -237,12 +261,15 @@ class Review:
                 "date": detail["date"], "amount": Decimal(abs(detail["cents"])).scaleb(-2),
                 "merchant": row.merchant, "kind": detail["kind"], "source": batch.source_id,
                 "category": sub.category_id, "subcategory": sub.pk,
+                "description": row.draft_description, "comments": row.draft_comments,
             })
             if not form.is_valid():
                 raise ReviewError(f"Check entry {number} and make sure the account and category are active.")
             item = form.save()
             row.decision, row.transaction, row.linked_id = "saved", item, item.pk
-            row.save(update_fields=["decision", "transaction", "linked_id"])
+            # Once approved, the ledger owns the notes, including later edits or deletion.
+            row.draft_description = row.draft_comments = ""
+            row.save(update_fields=["decision", "transaction", "linked_id", "draft_description", "draft_comments"])
             created.append(item.pk)
             net += detail["cents"]
         result = {"count": len(numbers), "net": net, "transactions": created}
@@ -311,7 +338,7 @@ def update(batch_id, data):
             receipt = review.approve(numbers, request_id)
         elif action == "apply":
             review.apply(data.get("token"))
-        elif action in ("match", "exclude", "edit", "reopen"):
+        elif action in ("match", "exclude", "edit", "notes", "reopen"):
             review.change(data)
         else:
             raise ReviewError("Unknown review action.")
