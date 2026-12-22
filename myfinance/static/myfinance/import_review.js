@@ -252,19 +252,22 @@ function init() {
       const box = el("input", "");
       Object.assign(box, {type:"checkbox", required:true, autocomplete:"off"});
       form.append(el("label", "confirm", box, text));
+      return box;
     }
     attest("I checked every entry, date and amount on page " + page + ". This page is complete and accurate.");
-    if (batch.page_review.legacy) {
+    let controls;
+    if (batch.page_review.legacy && !batch.page_review.confirmed.length) {
       form.append(el("details", "", el("summary", "", "Compare statement totals · " + batch.pages + " pages"),
         el("dl", "", ...totals(batch))));
-      attest("I checked the page sequence and statement totals against my PDF.");
+      controls = attest("I checked the page sequence and statement totals against my PDF.");
     }
     const submit = el("button", "btn primary", "Confirm page " + page);
     submit.type = "submit";
     form.append(el("p", "meta", "This records your page check only. You choose which transactions to save later."), submit);
     form.onsubmit = event => {
       event.preventDefault();
-      change("confirm_page", {page, checked:true}, "Page " + page + " checked. No transactions saved.");
+      change("confirm_page", {page, checked:true, controls_checked:controls?.checked},
+        "Page " + page + " checked. No transactions saved.");
     };
     content.append(form, button("skip", () => dialog.close(), "Leave unchecked"));
   }
