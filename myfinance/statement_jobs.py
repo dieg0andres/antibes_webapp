@@ -87,6 +87,9 @@ def _stage(batch, attempt, document):
     summary = {k: document[k] for k in (
         "pages", "currency", "opening", "closing", "totals", "issues", "institution", "account_type",
     )}
+    if document["verification"] == "discrepancy":
+        # An explicit empty list is a hard stop, distinct from pre-upgrade reviews.
+        summary["entry_review_pages"] = document.get("entry_review_pages", [])
     pending = []
     # Older queued jobs disclosed a narrower category request. Leave them for manual review.
     if (batch.summary.get("categorize") == statement_categories.DISCLOSURE

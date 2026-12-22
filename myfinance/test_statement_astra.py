@@ -37,6 +37,18 @@ class VerificationTests(SimpleTestCase):
                 doc = reconcile(first, other)
                 self.assertEqual(doc["verification"], "discrepancy")
                 self.assertIn("pages 2", doc["issues"][0])
+                self.assertEqual(doc["entry_review_pages"], [2])
+
+    def test_disagreement_cannot_hide_a_second_problem(self):
+        for changes in ({"complete": False}, {"closing": 0}, {"opening": None}, {"page_count": None},
+                        {"page_count": 7}, {"interest": 1}, {"payments": None}, {"holders": []}):
+            with self.subTest(changes=changes):
+                first = {**astra_report(), **changes}
+                second = deepcopy(first)
+                second["pages"][1]["rows"][1]["description"] += " Extra"
+                doc = reconcile(first, second)
+                self.assertEqual(doc["verification"], "discrepancy")
+                self.assertEqual(doc["entry_review_pages"], [])
 
     def test_agreement_does_not_override_missing_rows_or_bad_controls(self):
         def omit(report):

@@ -169,9 +169,19 @@ handwriting leaves the disputed fields out. The check still needs review.
   cash reward subtotals, including Apple Card Daily Cash. Nonzero interest
   currently pauses approval. Photos and split charges are future work.
 - **Rows checked only** allows one manually verified entry per save when controls
-  or page numbers are absent. Unreadable pages, conflicting reads or totals
-  block all saves. Discard the disputed review and attach a complete, legible
-  statement to start over.
+  or page numbers are absent. Unreadable pages, conflicting totals, and other
+  unresolved verification errors block all saves. Keep the review to retain edits.
+- **Check statement** can offer page buttons when both reads balance and the
+  only disagreement concerns individual entries. Open each flagged page and
+  compare every entry from the first read with your own PDF, including dates,
+  amounts, signs, repeated rows and any exclusions. Older reviews also ask you
+  to check page order and printed totals on the first confirmation. If anything
+  is missing or wrong, leave the page unchecked. Each **Confirm page** records
+  progress in the current review without saving purchases or contacting Astra.
+  Open a checked page to undo its confirmation while the review is open.
+  After all checks, **Manually checked** lets you select ready entries and
+  **Save** as usual. Duplicate, account and category checks still apply.
+  The original disagreement stays visible and the save receipt records the pages.
 - **Needs review** opens with tentative and missing categories first, followed
   by other checks such as repeated purchases. Open an uncertain entry, review
   the reason, keep or change the suggested category and press **Confirm category**.
