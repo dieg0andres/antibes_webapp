@@ -1,0 +1,125 @@
+{% extends "myfinance/base.html" %}
+{% load static %}
+{% block title %}{{ month|date:"F Y" }} net income{% endblock %}
+{% block styles %}
+  <link rel="stylesheet" href="{% static 'myfinance/income.css' %}?v=1">
+{% endblock %}
+{% block assets %}
+  <script type="module" src="{% static 'myfinance/income.js' %}?v=1"></script>
+{% endblock %}
+{% block content %}
+  {% if conflict %}
+    <div class="heading"><h1>{{ month|date:"F Y" }} net income</h1></div>
+    <p role="alert">Your changes could not be saved. Check the latest amounts before trying again.</p>
+    <div class="heading"><a class="btn primary" href="?month={{ month|date:'Y-m' }}">Review latest income</a></div>
+  {% else %}
+    <div class="heading income-heading">
+      <h1>Net Income</h1>
+      <form class="income-period" method="get" aria-label="Income month">
+        {% if month != today %}<a class="today" href="?month={{ today|date:'Y-m' }}">This month</a>{% endif %}
+        {% if previous %}
+          <a class="step" href="?month={{ previous|date:'Y-m' }}" aria-label="Previous month, {{ previous|date:'F Y' }}">
+            <svg class="icon back" aria-hidden="true"><use href="#chevron"/></svg><span>{{ previous|date:"M Y" }}</span>
+          </a>
+        {% endif %}
+        <select name="month" aria-label="Selected month" autocomplete="off">
+          {% regroup choices by year as years %}
+          {% for year in years %}
+            <optgroup label="{{ year.grouper }}">
+              {% for choice in year.list %}
+                <option value="{{ choice|date:'Y-m' }}"{% if choice == month %} selected{% endif %}>{{ choice|date:"F Y" }}</option>
+              {% endfor %}
+            </optgroup>
+          {% endfor %}
+        </select>
+        <noscript><button class="btn" type="submit">Go</button></noscript>
+        {% if following %}
+          <a class="step" href="?month={{ following|date:'Y-m' }}" aria-label="Next month, {{ following|date:'F Y' }}">
+            <span>{{ following|date:"M Y" }}</span><svg class="icon" aria-hidden="true"><use href="#chevron"/></svg>
+          </a>
+        {% endif %}
+      </form>
+    </div>
+    <section class="income-summary glass" aria-label="Household net income" aria-live="polite">
+      <div>
+        <span class="badge"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg></span>{{ month|date:"F" }} take-home
+        <strong id="monthly">{{ monthly.2 }}</strong>
+      </div>
+      <div>
+        <span class="badge"><svg class="icon" aria-hidden="true"><use href="#savings"/></svg></span>{{ year_label }}
+        <strong id="annual">{{ annual.2.value }}</strong>
+      </div>
+      {% if not form %}
+        <span class="historical"><svg class="icon" aria-hidden="true"><use href="#lock"/></svg>Historical</span>
+      {% endif %}
+    </section>
+
+    {% if form %}
+      <form id="income" method="post" class="glass" aria-label="Monthly take-home income in USD" autocomplete="off">
+        {% csrf_token %}
+        <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+        <input type="hidden" name="version" value="{{ version }}">
+        <table aria-label="Income by source">
+          <thead><tr>
+            <th scope="col">Source</th>
+            {% for person in people %}<th scope="col">{{ person }}</th>{% endfor %}
+            <th scope="col">Total</th>
+          </tr></thead>
+          <tbody>
+            {% for line in lines %}
+              <tr>
+                <th scope="row">{{ line.label }}</th>
+                {% for field in line.fields %}
+                  <td>
+                    <label for="{{ field.id_for_label }}" class="sr">{{ field.label }}</label>
+                    {{ field }}{{ field.errors }}
+                  </td>
+                {% endfor %}
+                <td>{{ line.total }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr>
+            <th scope="row">Month</th>
+            {% for value in monthly %}<td>{{ value }}</td>{% endfor %}
+          </tr></tfoot>
+        </table>
+        <div class="save-row">
+          <p id="guidance" role="status">{% if form.errors %}Nothing was saved. Check the highlighted amounts.{% else %}Enter USD. Leave blank to clear an amount or enter 0 for zero income.{% endif %}</p>
+          <button class="btn primary" type="submit">Save month</button>
+        </div>
+      </form>
+    {% endif %}
+
+    <section class="income-year glass" aria-labelledby="by-month">
+      <div>
+        <h2 id="by-month">{{ month.year }} by month</h2>
+        <span><span id="count" data-other="{{ other_count }}">{{ count }}</span> of 12 months</span>
+      </div>
+      <p id="empty-year"{% if count %} hidden{% endif %}>No income recorded for {{ month.year }}.</p>
+      <table aria-labelledby="by-month"{% if not count %} hidden{% endif %}>
+        <thead><tr>
+          <th scope="col">Month</th>
+          {% for person in people %}<th scope="col">{{ person }}</th>{% endfor %}
+          <th scope="col">Total</th>
+        </tr></thead>
+        <tbody>
+          {% for row in months %}
+            <tr{% if not row.recorded %} hidden{% endif %}{% if row.date == month %} id="selected-month"{% endif %}>
+              <th scope="row">
+                <a href="?month={{ row.date|date:'Y-m' }}" aria-label="{{ row.date|date:'F Y' }}"{% if row.date == month %} aria-current="date"{% endif %}>
+                  <span>{{ row.date|date:"F" }}</span><abbr>{{ row.date|date:"M" }}</abbr>
+                </a>
+              </th>
+              {% for value in row.values %}<td>{{ value }}</td>{% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr>
+          <th scope="row">Total</th>
+          {% for total in annual %}<td data-other="{{ total.other|default_if_none:'' }}">{{ total.value }}</td>{% endfor %}
+        </tr></tfoot>
+      </table>
+    </section>
+  {% endif %}
+{% endblock %}

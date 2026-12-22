@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { amountError, annualCents, cents, dollars, totals } from "../myfinance/static/myfinance/budgets.js";
+import { amountError, annualCents, totals } from "../myfinance/static/myfinance/budgets.js";
+import { cents, dollars } from "../myfinance/static/myfinance/monthly.js";
 import { categorySort, sortedCategories } from "../myfinance/static/myfinance/category_table.js";
 
 test("a budget basis requires an amount, with zero allowed and blank notes ignored", () => {

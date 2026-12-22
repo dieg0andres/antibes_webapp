@@ -501,6 +501,43 @@ unlocking the directory.
 - Archived allocations stay in the totals and are read-only. Locked historical
   months have only a total. They cannot be edited or used as copy sources.
 
+## Net Income
+
+Open **Net Income** in MyFinance or the Finance section of the directory.
+The page opens to the current month in Houston. Choose a month from the
+menu, use the arrows, or open a recorded month in the annual table.
+Links such as `/personal_finance/net-income/?month=2027-01` keep the month
+when you unlock MyFinance.
+
+- Through December 2026, the page shows one read-only take-home amount per
+  person per recorded month. The first year covers August through December 2025.
+- From January 2027, enter each person's monthly net USD amount for **W-2**,
+  **RSU**, **Dividends** and **Other**. Combine multiple payments in the same
+  field. You can paste an amount such as `$1,234.56`. Leave a field blank to
+  skip or clear it. Enter `0` to record zero.
+- The monthly and calendar-year totals update while you type. **Save month**
+  saves all eight fields together. If another tab has saved the same month,
+  review the latest amounts before trying again.
+- A dash means no amount was entered. Year totals cover recorded amounts only.
+  The count includes months with at least one entry, including an explicit zero.
+  The income table is independent of spending and budgets. Statement uploads
+  do not populate it.
+
+### Loading the one-time income history
+
+Migration `0009_monthly_income` creates an empty table. Private historical
+amounts stay outside Git. Preserve the ignored fixture
+`data_store/net_income_history.json` before removing the task worktree.
+Each Django fixture record has model `myfinance.monthlyincome`, no primary
+key, and fields `month` (the first of the month), `person` (`maureen` or
+`diego`), `bucket` (`total`) and `amount_cents` (a nonnegative integer).
+
+For an approved import, verify the target database and backup, the fixture
+contents and the absence of prior history. Use `python manage.py loaddata PATH`
+once. The unique constraint rejects duplicates. Compare all 34 records with
+the input and verify the two annual totals. Newer manual entries belong
+only in the target database. Keep the private fixture separate from test data.
+
 ## Administration
 
 Open `/admin/myfinance/` with a Django staff account that has MyFinance
