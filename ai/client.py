@@ -97,10 +97,10 @@ def _object(text):
 
 
 @sensitive_variables()
-def ask(instructions, data, schema, *, effort="medium", timeout=20):
+def ask(instructions, data, schema, *, effort="medium", timeout=20, max_output_tokens=6000):
     """Require a structured object. The caller verifies application-specific rules."""
     response = _response(
-        effort=effort, timeout=timeout, max_output_tokens=6000, instructions=instructions,
+        effort=effort, timeout=timeout, max_output_tokens=max_output_tokens, instructions=instructions,
         input=json.dumps(data, ensure_ascii=False, allow_nan=False), text=_format(schema),
     )
     return _object(response.output_text)

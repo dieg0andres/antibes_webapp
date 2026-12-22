@@ -15,7 +15,7 @@ from .models import Transaction
 
 # Separate processor prefixes from merchant text. Keep qualifiers such as "Fuel"
 # and "Pharmacy" even when a shorter, more frequent warehouse name exists.
-_PROCESSOR = re.compile(r"^(?:SQ|TST|PY|IC|SP|DD|PP|PAYPAL)\s*\*\s*", re.I)
+_PROCESSOR = re.compile(r"^(?:SQ|TST|PY|IC|SP|DD|PP|PAYPAL|MP|MED)\s*\*\s*", re.I)
 _TRAILER = re.compile(
     r"[#*|@]|\d{4,}|\s+(?:(?:STORE\s+)?(?:\d+\b|#)|"
     r"(?:REF(?:ERENCE)?|ORDER|ACCT|ACCOUNT|CARD|ID)\s*[:#]?\s*\w*\d|"
@@ -25,7 +25,11 @@ _TRAILER = re.compile(
 
 def _label(text):
     normalized = " ".join(unicodedata.normalize("NFKC", text).split())
-    name = _TRAILER.split(_PROCESSOR.sub("", normalized), maxsplit=1)[0].strip(" -.,")
+    normalized = _PROCESSOR.sub("", normalized, count=1)
+    normalized = re.sub(r"\S+@\S+", " ", normalized)
+    # Preserve service names such as "Ride *Eats" and "Ride *Trip" as distinct keys.
+    normalized = re.sub(r"\s*\*\s*(?=[^\W\d_]{3,}\b)", " ", normalized)
+    name = _TRAILER.split(normalized, maxsplit=1)[0].strip(" -.,")
     return name[:255] if any(c.isalpha() for c in name) else ""
 
 
@@ -34,7 +38,7 @@ def merchant_key(text):
     return "".join(c for c in _label(text).casefold() if c.isalnum())
 
 
-def _history(names):
+def _history(names, *, before=None):
     """One aggregate query per batch, independent of the number of occurrences."""
     wanted = {merchant_key(name) for name in names}
     history = {}
@@ -43,7 +47,10 @@ def _history(names):
     purchases = Transaction.objects.filter(
         kind__in=[Transaction.Kind.EXPENSE, Transaction.Kind.REFUND],
         subcategory__active=True, subcategory__category__active=True,
-    ).values("merchant", "subcategory_id").annotate(uses=Count("pk"), latest=Max("date"))
+    )
+    if before:
+        purchases = purchases.filter(date__lt=before)
+    purchases = purchases.values("merchant", "subcategory_id").annotate(uses=Count("pk"), latest=Max("date"))
     for item in purchases.order_by("-latest", "merchant").iterator():
         key = merchant_key(item["merchant"])
         if len(key) < 3 or key not in wanted:
@@ -53,10 +60,10 @@ def _history(names):
     return history
 
 
-def local_suggestions(rows):
+def local_suggestions(rows, *, before=None):
     """Only repeated, consistent history for an exact merchant key yields a category."""
     items = [(row, _label(row["description"])) for row in rows if row["kind"] != "payment"]
-    history = _history(name for _, name in items)
+    history = _history((name for _, name in items), before=before)
     suggestions = []
     for row, label in items:
         name, counts = history.get(merchant_key(label), (label, {}))

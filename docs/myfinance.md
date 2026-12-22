@@ -100,6 +100,21 @@ compares both reports, preserves identical occurrences and recalculates
 the totals in cents. A layout change can still confuse both reads in the
 same way. Check the original when something looks wrong.
 
+For new uploads, MyFinance looks for at least two earlier entries with the
+same normalized merchant name and a single consistent, active subcategory.
+It uses history dated before the start of the statement. Duplicate checks
+still include entries from the statement period.
+
+If purchases remain unclassified, Astra suggests categories in one additional
+paid request per group of up to 120 purchases. Each request includes row
+numbers, shortened merchant names, amounts in cents, active categories and
+subcategories, and summaries for potential merchant aliases. Summaries include
+prior names, classification counts, minimum, median and maximum amounts and
+amounts repeated in this group. The PDF, cardholder fields, note, conversation
+and individual ledger entries stay out of these requests. There is no automatic
+category request for payments, refunds, pending entries, disputed statements
+or purchases already classified by history. Earlier reviews are not rerun.
+
 - **Reconciled** means that page numbering, recognized controls, cardholder
   charges, payments, zero interest and the balance calculation agree. Check the
   totals under **Statement totals and file**. Daily Cash is a separate check.
@@ -108,7 +123,11 @@ same way. Check the original when something looks wrong.
   block all saves. Discard the disputed review and attach a complete, legible
   statement to start over. Nonzero interest currently
   pauses approval. Photos, bank checking statements and split charges are future work.
-- Check **Needs review** first. Open any row to see its original text, amount, date,
+- **Needs review** opens with tentative and missing categories first, followed
+  by other checks such as repeated purchases. Open an uncertain entry, review
+  the reason, keep or change the suggested category and press **Confirm category**.
+  This updates the draft. Only **Save** writes to the ledger.
+  Open any row to see its original text, amount, date,
   page and cardholder. A date before the cycle stays in its original budget month.
   When two dates are printed, use the purchase date and retain the posting date.
   A single column called Date is preserved as printed. Posted-only rows are labeled.
@@ -119,8 +138,8 @@ same way. Check the original when something looks wrong.
   purchase. A saved entry can match only one occurrence in each statement.
   Candidates share the account, type and exact cents. Same-day entries are shown
   conservatively. Nearby merchant aliases use a three-day window around either date.
-  Consistent history can suggest active categories. Edit merchant or classification
-  directly. Dates and amounts are immutable evidence in this prototype.
+  You can edit the merchant and classification. Dates and amounts remain
+  as printed in this prototype.
 - Optionally select up to 12 entries and use **Ask Astra** to preview classifications
   or a correction such as “Both book purchases were gifts.” The upload note stays
   local until included in an explicit request. The shared client sends merchant
@@ -147,23 +166,31 @@ database, the local AI flag and fictional records. Migration
 `0004_statement_imports` adds separate batch, occurrence and approval receipt
 tables. Migration `0005_astra_statement_jobs` allows unknown statement dates
 while a job is running and separates earlier local reads from Astra reviews.
+Migration `0006_statement_categories` adds the category source and a review flag
+to import rows. Existing choices and ledger transactions are unchanged.
 Run `python manage.py test myfinance.test_ai_client myfinance.test_statement_astra
-myfinance.test_statement_suggestions myfinance.test_statement_import` and
+myfinance.test_statement_suggestions myfinance.test_statement_categories
+myfinance.test_statement_import` and
 `python tools/check_js_tests.py --run`. The synthetic PDF builder is
 `myfinance.statement_fixtures.apple_pdf`. Its default sample closes at $169.50
 with two identical $24 purchases, a prior-month $4.50 purchase, a $70 charge,
-a $3 refund and a $50 payment. Offline tests simulate both Astra responses,
-including disagreements that leave the closing balance unchanged. They
-check the workflow and verification logic without measuring live model accuracy.
+a $3 refund and a $50 payment. Offline tests simulate both PDF reads and
+the category requests, including disagreements that leave the closing balance
+unchanged. They check the workflow and verification logic without measuring
+live model accuracy.
 
 Run `python manage.py process_finance_imports` in a separate process with the
 same worktree database and key configuration. The SQLite batch is the queue.
 The worker claims one PDF at a time and releases the database lock before
-calling Astra. You can close the tab while it runs. A stopped attempt becomes
+calling Astra. You can close the tab while it runs. A stopped PDF read becomes
 retryable after 15 minutes without progress when the worker is running again.
 **Retry with Astra** restarts both direct reads and can incur new charges. Only
 an explicit retry restarts a failed attempt. Discarding a running import
 prevents late results from reopening it. An in-flight call may still be billed.
+The worker stores verified rows before requesting categories. If categorization
+fails or stops for 15 minutes, the review opens with all completed groups intact.
+Resolve remaining entries manually or select them and use **Ask Astra**.
+The worker never repeats the PDF reads to recover missing categories.
 
 Private originals use random names under
 `data_store/finance_imports/`, outside public media. Completion and discard remove

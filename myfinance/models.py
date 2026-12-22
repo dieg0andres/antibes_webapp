@@ -261,6 +261,8 @@ class ImportRow(models.Model):
     evidence = models.JSONField()
     merchant = models.CharField(max_length=255, blank=True)
     proposed_subcategory = models.PositiveBigIntegerField(null=True)
+    category_source = models.CharField(max_length=12, blank=True)
+    category_review = models.BooleanField(default=False)
     reason = models.CharField(max_length=500, blank=True)
     manual = models.BooleanField(default=False)
     confirmation = models.CharField(max_length=64, blank=True)

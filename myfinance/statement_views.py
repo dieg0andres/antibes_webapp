@@ -25,7 +25,7 @@ from .statement_review import SOURCES, STALE, Review, ReviewError, update
 
 
 # Reject cached screens that described a different way of sharing the PDF.
-DISCLOSURE = "astra-inline"
+DISCLOSURE = "astra-categories"
 
 
 def _enabled():

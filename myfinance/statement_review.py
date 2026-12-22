@@ -42,7 +42,7 @@ class ReviewError(Exception):
 def prepare_rows(batch, document):
     """Build draft suggestions only after the two PDF calls have returned."""
     entries = [dict(item, id=i) for i, item in enumerate(document["rows"], 1)]
-    drafts = {item["id"]: item for item in local_suggestions(entries)}
+    drafts = {item["id"]: item for item in local_suggestions(entries, before=document["start"])}
     rows = []
     for entry in entries:
         draft = drafts.get(entry["id"], {})
@@ -50,6 +50,7 @@ def prepare_rows(batch, document):
         rows.append(ImportRow(
             batch=batch, number=entry["id"], evidence=entry, decision="excluded" if payment else "",
             merchant=draft.get("merchant", "Card payment"), proposed_subcategory=draft.get("subcategory"),
+            category_source="history" if draft.get("subcategory") else "",
             reason="Payment included in the balance only." if payment else draft["reason"],
         ))
     return rows
@@ -122,8 +123,12 @@ class Review:
                                     "cents": cents, "updated": item.updated_at.isoformat()})
         check = sha256(repr((row.number, repeat, matches)).encode()).hexdigest()
         confirmed = bool(row.confirmation and row.confirmation == check)
-        ready = (row.merchant and row.proposed_subcategory in self.subs and evidence["kind"] in SPENDING
-                 and (confirmed or not (matches or repeat)))
+        category = row.proposed_subcategory if row.proposed_subcategory in self.subs else None
+        uncertain = bool(not row.decision and evidence["kind"] in SPENDING
+                         and (row.category_review or category is None or not row.merchant))
+        ready = (not uncertain and evidence["kind"] in SPENDING and (confirmed or not (matches or repeat)))
+        if row.proposed_subcategory is not None and category is None:
+            reason = "This classification is no longer active. Choose a category."
         if evidence.get("pending"):
             reason = "Pending. Wait for the final posted charge."
         if row.decision in ("saved", "matched") and not row.transaction_id:
@@ -131,7 +136,7 @@ class Review:
         return {
             **evidence, "merchant": row.merchant, "reason": reason, "manual": row.manual,
             "bank_cents": evidence["cents"], "cents": cents,
-            "subcategory": row.proposed_subcategory if row.proposed_subcategory in self.subs else None,
+            "subcategory": category, "uncertain": uncertain, "category_source": row.category_source,
             "status": row.decision or ("pending" if evidence.get("pending") else "ready" if ready else "review"),
             "matches": matches,
             "transaction_id": row.transaction_id, "repeat": repeat, "confirmed": confirmed, "check": check,
@@ -183,6 +188,7 @@ class Review:
                 if sub is not None and (type(sub) is not int or sub not in self.subs):
                     raise ReviewError("Choose an active category.")
                 row.merchant, row.proposed_subcategory = name.strip(), sub
+                row.category_source, row.category_review = "manual", False
                 row.reason, row.manual = "Reviewed manually.", True
                 # Changing a merchant can reveal candidates absent from the original preview.
                 row.confirmation = detail["check"] if data.get("confirm") is True else ""
@@ -210,8 +216,9 @@ class Review:
             if suggestion["subcategory"] not in self.subs:
                 raise ReviewError("A classification was retired. Review the entries again.")
             row.proposed_subcategory = suggestion["subcategory"]
+            row.category_source, row.category_review = "astra", False
             row.reason = suggestion["reason"]
-            row.save(update_fields=["proposed_subcategory", "reason"])
+            row.save(update_fields=["proposed_subcategory", "category_source", "category_review", "reason"])
 
     def approve(self, numbers, request_id):
         batch = self.batch
@@ -261,7 +268,7 @@ def update(batch_id, data):
     current = ImportBatch.objects.filter(pk=batch_id, revision=revision)
     if action == "retry":
         if not current.filter(reader=READER, state="failed", expires_at__gt=timezone.now()).update(
-            state="queued", summary={}, updated_at=timezone.now(), revision=F("revision") + 1,
+            state="queued", summary={"categorize": True}, updated_at=timezone.now(), revision=F("revision") + 1,
         ):
             raise ReviewError(STALE)
         return
