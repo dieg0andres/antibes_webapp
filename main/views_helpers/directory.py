@@ -21,6 +21,7 @@ PAGE_GROUPS = {
         "myfinance_transactions": "Transactions",
         "myfinance_add": "Add transaction",
         "myfinance_budgets": "Monthly budgets",
+        "myfinance_income": "Net Income",
     },
     "Apps & games": {
         "fleet": "Fleet",

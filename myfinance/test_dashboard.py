@@ -66,6 +66,7 @@ class DashboardTests(FinanceTestCase):
             (reverse("myfinance_add"), "transactions"),
             (reverse("myfinance_edit", args=[expense.pk]), "transactions"),
             (reverse("myfinance_budgets"), "budgets"),
+            (reverse("myfinance_income"), "income"),
         ]
         for url, stylesheet in pages:
             with self.subTest(url=url):

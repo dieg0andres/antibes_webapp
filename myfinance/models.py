@@ -229,6 +229,31 @@ class MonthlyBudget(MoneyRecord):
         return f"{self.month:%Y-%m} · {self.category or 'Historical total'}"
 
 
+INCOME_BREAKDOWN_START = date(2027, 1, 1)
+INCOME_PEOPLE = {"maureen": "Maureen", "diego": "Diego"}
+INCOME_BUCKETS = {"w2": "W-2", "rsu": "RSU", "dividends": "Dividends", "other": "Other"}
+
+
+class MonthlyIncome(MoneyRecord):
+    """One take-home amount per cell. Historical months only have a total per person."""
+
+    month = models.DateField()
+    person = models.CharField(max_length=7, choices=INCOME_PEOPLE)
+    bucket = models.CharField(max_length=9, choices={"total": "Historical total", **INCOME_BUCKETS})
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["month", "person", "bucket"], name="income_month_person_bucket"),
+            models.CheckConstraint(condition=Q(month__endswith="-01"), name="income_first_of_month"),
+            models.CheckConstraint(condition=Q(person__in=tuple(INCOME_PEOPLE)), name="income_person"),
+            models.CheckConstraint(
+                condition=Q(month__lt=INCOME_BREAKDOWN_START, bucket="total") |
+                          Q(month__gte=INCOME_BREAKDOWN_START, bucket__in=tuple(INCOME_BUCKETS)),
+                name="income_bucket_for_period",
+            ),
+        ]
+
+
 class ImportBatch(models.Model):
     """Temporary review, separate from chat and the ledger. All changes advance revision."""
 

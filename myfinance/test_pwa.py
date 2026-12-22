@@ -47,7 +47,7 @@ class FinanceInstallTests(SimpleTestCase):
             self.assertEqual(self.client.post(self.home + path, secure=True).status_code, 405)
 
     def test_finance_lock_screens_have_scoped_install_and_login(self):
-        for path in ("", "budgets/", "transactions/", "add/", "transactions/7/edit/"):
+        for path in ("", "budgets/", "net-income/", "transactions/", "add/", "transactions/7/edit/"):
             page = self.client.get(self.home + path, secure=True)
             self.assertTemplateUsed(page, "main/unlock.html")
             self.assertContains(page, 'rel="manifest" href="/personal_finance/manifest.webmanifest"')
@@ -64,6 +64,8 @@ class FinanceInstallTests(SimpleTestCase):
             ({"page":"myfinance_add"}, "add/"),
             ({"page":"myfinance_transactions"}, "transactions/"),
             ({"page":"myfinance_budgets", "month":"2027-02"}, "budgets/?month=2027-02"),
+            ({"page":"myfinance_income", "month":"2027-02"}, "net-income/?month=2027-02"),
+            ({"page":"myfinance_income", "month":"2027-02&other=1"}, "net-income/"),
             ({"page":"myfinance_edit", "transaction_id":"7"}, "transactions/7/edit/"),
             ({"page":"myfinance_edit", "transaction_id":"-1"}, "transactions/"),
             ({"page":"mytodoist"}, ""),

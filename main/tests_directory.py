@@ -131,7 +131,7 @@ class DirectoryTests(SimpleTestCase):
         response = self.client.get("/")
         self.assertEqual(
             [link["name"] for link in response.context["pages"]["Finance"]],
-            ["myfinance", "myfinance_transactions", "myfinance_add", "myfinance_budgets"],
+            ["myfinance", "myfinance_transactions", "myfinance_add", "myfinance_budgets", "myfinance_income"],
         )
         self.assertContains(response, "<span>MyFinance Dashboard</span>")
         self.assertContains(response, "<span>MyFinance dashboard data</span>")

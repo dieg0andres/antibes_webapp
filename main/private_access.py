@@ -18,8 +18,9 @@ from django.views.decorators.debug import sensitive_post_parameters, sensitive_v
 COOKIE = "__Host-antibes_access"
 LOCAL_COOKIE = "antibes_local_access"
 MAX_AGE = 400 * 24 * 60 * 60
-FINANCE_PAGES = {
-    "myfinance", "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_budgets", "myfinance_ai",
+MONTH_PAGES = {"myfinance_budgets", "myfinance_income"}
+FINANCE_PAGES = MONTH_PAGES | {
+    "myfinance", "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_ai",
 }
 PAGES = FINANCE_PAGES | {"index", "mytodoist", "mytodoist_dashboard", "fleet"}
 MAX_FAILURES = 6
@@ -59,6 +60,7 @@ def _task_link(request):
 
 
 def _prompt(request, page, local, status=200):
+    data = request.POST if request.method == "POST" else request.GET
     response = render(request, "main/unlock.html", {
         "page": page,
         "finance_page": page in FINANCE_PAGES,
@@ -66,7 +68,7 @@ def _prompt(request, page, local, status=200):
         "host": settings.APP_DIRECTORY_HOST,
         "status": status,
         "task": _task_link(request),
-        "month": request.POST.get("month", "") if request.method == "POST" else request.GET.get("month", ""),
+        "month": data.get("month", "") if page in MONTH_PAGES else "",
         "transaction_id": request.resolver_match.kwargs.get("pk") or request.POST.get("transaction_id", ""),
     }, status=status)
     if status == 429:
@@ -122,7 +124,7 @@ def _access(request, view, *args, **kwargs):
             response = redirect(target)
         if target == "mytodoist" and (task := _task_link(request)):
             response["Location"] += "?task=" + task
-        if target == "myfinance_budgets" and re.fullmatch(r"[1-9][0-9]{3}-(0[1-9]|1[0-2])", request.POST.get("month", "")):
+        if target in MONTH_PAGES and re.fullmatch(r"[1-9][0-9]{3}-(0[1-9]|1[0-2])", request.POST.get("month", "")):
             response["Location"] += "?month=" + request.POST["month"]
     elif request.get_signed_cookie(cookie, default=None, salt=salt, max_age=MAX_AGE) == "unlocked":
         response = view(request, *args, **kwargs)

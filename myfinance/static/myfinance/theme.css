@@ -125,17 +125,21 @@ option { color:var(--ink); background:var(--panel); }
 .brand img { border-radius:24%; }
 .mast .wrap { height:70px; gap:16px; }
 .sections { margin:0 auto 0 clamp(16px,3vw,55px); gap:30px; align-self:stretch; }
-.sections a { color:var(--muted); display:flex; align-self:stretch; align-items:center; position:relative; font-weight:530; }
+.sections a { color:var(--muted); display:flex; align-self:stretch; align-items:center; position:relative; font-weight:530; white-space:nowrap; }
 .sections a[aria-current], .sections a:hover { color:var(--accent); }
 .sections .ai-link { gap:4px; color:var(--accent); font-weight:650; }
-@media(min-width:721px) and (max-width:850px) {
-  .mast:has(.ai-link) .wrap { gap:7px; }
-  .mast:has(.ai-link) .sections { margin-left:0; gap:12px; }
-  .mast:has(.ai-link) .primary span { display:none; }
+@media(min-width:781px) and (max-width:980px) {
+  .mast .wrap { gap:7px; }
+  .mast .sections { margin-left:0; gap:12px; }
+  .mast .primary span { display:none; }
 }
-@media(max-width:380px) {
-  .mast .sections:has(.ai-link) { gap:5px; }
-  .mast .sections:has(.ai-link) a { font-size:12px; }
+@media(max-width:460px) {
+  .mast .sections { gap:5px; }
+  .mast .sections a { font-size:clamp(11px,3.13vw,13px); }
+  .sections .ai-link { gap:2px; }
+}
+@media(max-width:350px) {
+  .sections .ai-link .icon { display:none; }
 }
 .sections a[aria-current]::after {
   content:""; position:absolute; inset:auto 0 0; height:2px; background:var(--accent); box-shadow:0 -2px 13px var(--halo);
@@ -213,13 +217,15 @@ select:disabled { background-color:var(--switch); color:var(--muted); cursor:def
   .wrap { padding-inline:18px; }
   .glass { border-radius:15px; }
 }
-@media(max-width:720px) {
+@media(max-width:780px) {
   .mast .wrap { height:auto; flex-wrap:wrap; gap:0 10px; padding-top:12px; }
   .brand { margin-right:auto; font-size:19px; gap:8px; }
   .brand img { width:30px; height:30px; }
   .directory { padding-left:12px; }
   .sections { order:4; margin:0; width:100%; justify-content:space-around; height:45px; }
   .sections a { height:100%; font-size:13px; }
+}
+@media(max-width:720px) {
   .primary { height:34px; padding:0 12px; gap:4px; }
   .heading { margin:19px 0 14px; }
   .btn { height:44px; padding:0 12px; gap:5px; }

@@ -1,8 +1,6 @@
 """The private, single-month budget editor and its calendar-year rollups."""
 
-import re
 from collections import defaultdict
-from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
 from django import forms
@@ -21,38 +19,11 @@ from django.views.decorators.http import require_http_methods
 from main.private_access import private_view
 
 from .models import Category, MonthlyBudget, Transaction
+from .monthly import MonthlyAmountField, MonthlyForm, amount, requested_month, shift
 from .views import SYMBOLS, dollars
 
 
-def shift(month, count):
-    year, index = divmod(month.year * 12 + month.month - 1 + count, 12)
-    if 1000 <= year <= 9999:
-        return date(year, index + 1, 1)
-
-
-def amount(cents):
-    return f"{cents // 100}.{cents % 100:02}"
-
-
-class AllocationField(forms.CharField):
-    def __init__(self, category, saved):
-        super().__init__(
-            required=False, label=category.name, initial=saved,
-            widget=forms.TextInput(attrs={
-                "inputmode": "decimal", "autocomplete": "off", "placeholder": "—", "data-saved": saved,
-            }),
-        )
-
-    def clean(self, value):
-        text = super().clean(value)
-        if not text:
-            return None
-        if not re.fullmatch(r"(?:[0-9]{1,16}(?:\.[0-9]{0,2})?|\.[0-9]{1,2})", text):
-            raise ValidationError("Enter a positive amount or zero, with up to two decimal places.")
-        return int(Decimal(text) * 100)
-
-
-class BudgetForm(forms.Form):
+class BudgetForm(MonthlyForm):
     def __init__(self, categories, saved, data=None, *, allow_new_basis):
         super().__init__(data)
         self.active = {}
@@ -62,7 +33,7 @@ class BudgetForm(forms.Form):
                 name = f"amount_{key}"
                 self.active[key] = name
                 row = saved.get(key)
-                self.fields[name] = AllocationField(category, amount(row.amount_cents) if row else "")
+                self.fields[name] = MonthlyAmountField(category.name, amount(row.amount_cents) if row else "")
                 # Keep a recorded explanation accessible after the month rolls over.
                 if allow_new_basis or (row and row.basis):
                     label = f"Budget basis for {category.name}"
@@ -70,13 +41,6 @@ class BudgetForm(forms.Form):
                         required=False, empty_value=None, label=label, initial=row.basis if row else None,
                         widget=forms.Textarea(attrs={"rows": 3, "aria-label": label}),
                     )
-
-    def complete(self):
-        # Never show an omitted field as an intentional blank on resubmission.
-        expected = set(self.fields) | {"version", "month"}
-        return set(self.data) - {"csrfmiddlewaretoken"} == expected and all(
-            len(self.data.getlist(key)) == 1 for key in expected
-        )
 
     def clean(self):
         data = super().clean()
@@ -222,10 +186,9 @@ def budgets(request):
     today = as_of.replace(day=1)
     post = request.method == "POST"
     data = request.POST if post else request.GET
-    key = data.get("month", "" if post else today.strftime("%Y-%m"))
-    if len(data.getlist("month")) > 1 or not re.fullmatch(r"[1-9][0-9]{3}-(0[1-9]|1[0-2])", key):
+    month = requested_month(data, None if post else today)
+    if not month:
         return HttpResponseBadRequest("Choose a valid month in YYYY-MM format.")
-    month = date.fromisoformat(key + "-01")
     status = 200
     success = False
     # Read the version and write the whole form in one SQLite transaction. A competing
@@ -260,7 +223,7 @@ def budgets(request):
         planned = any(value is not None for value in form.cleaned_data.values()) or saved.keys() - form.active.keys()
         action = "saved" if planned else "cleared" if saved else "left blank"
         messages.success(request, f"{month:%B %Y} budget {action}.")
-        return redirect(f"{reverse('myfinance_budgets')}?month={key}")
+        return redirect(f"{reverse('myfinance_budgets')}?month={month:%Y-%m}")
     plan = overview(month, categories, rows, saved, form)
     if plan["lines"] and not plan["locked"]:
         plan.update(spending_history(month, as_of, plan["lines"]))
