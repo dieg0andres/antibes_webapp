@@ -1,6 +1,7 @@
 """One shared spending ledger. Monetary values are USD cents throughout."""
 
 from datetime import date
+from uuid import uuid4
 
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
@@ -226,3 +227,67 @@ class MonthlyBudget(MoneyRecord):
 
     def __str__(self):
         return f"{self.month:%Y-%m} · {self.category or 'Historical total'}"
+
+
+class ImportBatch(models.Model):
+    """Temporary review, separate from chat and the ledger. All changes advance revision."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    # Account assignment follows both independent reads, sometimes after a user choice.
+    source = models.ForeignKey(Source, on_delete=models.PROTECT, null=True, blank=True)
+    fingerprint = models.CharField(max_length=64)
+    reader = models.CharField(max_length=48)
+    # A queued statement has no known cycle until the two reads finish.
+    start = models.DateField(null=True)
+    end = models.DateField(null=True)
+    verification = models.CharField(max_length=16)
+    summary = models.JSONField()
+    note = models.CharField(max_length=1000, blank=True)
+    state = models.CharField(max_length=12, default="open")
+    revision = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
+    expires_at = models.DateTimeField(null=True, db_index=True)
+
+    class Meta:
+        constraints = [
+            # A statement may be queued with no source. SQLite treats NULLs as distinct.
+            models.UniqueConstraint(fields=["fingerprint"], condition=Q(reader="statement/astra") &
+                                    ~Q(state="discarded"), name="unique_detected_statement"),
+            models.UniqueConstraint(fields=["source", "reader", "fingerprint"],
+                                    condition=~Q(state="discarded"), name="unique_live_statement"),
+        ]
+
+
+class ImportRow(models.Model):
+    batch = models.ForeignKey(ImportBatch, on_delete=models.CASCADE, related_name="rows")
+    number = models.PositiveIntegerField()
+    # Preserve the signed amount, original text, date, page and cardholder independently of edits.
+    evidence = models.JSONField()
+    merchant = models.CharField(max_length=255, blank=True)
+    draft_description = models.TextField(blank=True)
+    draft_comments = models.TextField(blank=True)
+    proposed_subcategory = models.PositiveBigIntegerField(null=True)
+    category_source = models.CharField(max_length=12, blank=True)
+    category_review = models.BooleanField(default=False)
+    reason = models.CharField(max_length=500, blank=True)
+    manual = models.BooleanField(default=False)
+    confirmation = models.CharField(max_length=64, blank=True)
+    decision = models.CharField(max_length=12, blank=True)
+    transaction = models.ForeignKey(Transaction, null=True, on_delete=models.SET_NULL)
+    linked_id = models.PositiveBigIntegerField(null=True)
+
+    class Meta:
+        ordering = ["number"]
+        constraints = [
+            models.UniqueConstraint(fields=["batch", "number"], name="unique_statement_occurrence"),
+            models.UniqueConstraint(fields=["batch", "transaction"], name="one_match_per_statement"),
+        ]
+
+
+class ImportReceipt(models.Model):
+    request_id = models.UUIDField(primary_key=True)
+    batch = models.ForeignKey(ImportBatch, on_delete=models.CASCADE)
+    revision = models.PositiveIntegerField()
+    selection = models.JSONField()
+    result = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)

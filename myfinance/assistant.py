@@ -17,7 +17,7 @@ from main.private_access import private_view
 
 from . import ai_chat
 from .forms import TransactionForm
-from .models import Source, Subcategory
+from .models import ImportBatch, Source, Subcategory
 from .views import duplicate_token
 
 REQUESTS_PER_MINUTE = 18
@@ -96,7 +96,9 @@ def assistant(request):
     if not settings.MYFINANCE_AI_ENABLED:
         raise Http404
     if request.method != "POST":
-        return render(request, "myfinance/assistant.html")
+        imports = (ImportBatch.objects.exclude(state__in=("complete", "discarded"))
+                   .select_related("source").order_by("-updated_at"))
+        return render(request, "myfinance/assistant.html", {"open_imports": imports})
 
     message = request.POST.get("message", "").strip()
     raw = request.POST.get("context") or "{}"

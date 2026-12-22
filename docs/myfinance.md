@@ -43,7 +43,7 @@ amount, source, type and classification of each suggestion.
   warnings before confirming a separate purchase. The assistant cannot save,
   edit existing records or delete transactions. A mixed purchase with an
   unknown split can stay unsaved while you check it. There is no automatic
-  split or permanent inbox.
+  split or permanent inbox for ordinary text drafts.
 - Ask about recorded activity, compare periods or investigate spending across
   merchants, categories and accounts. Try “How many months this year was I
   over budget?” followed by “Exclude April. What changes?” or “What would
@@ -76,8 +76,203 @@ amount, source, type and classification of each suggestion.
   results can show a provisional difference. Check the latest activity for
   each account. Transaction dates alone cannot verify complete statements.
 - **New chat**, reloading or closing the page clears the conversation,
-  exclusions and unsaved drafts. No financial information is queued for
+  exclusions and unsaved text drafts. PDF reviews survive. No financial information is queued for
   offline use.
+
+### Credit card and checking statement PDFs
+
+With MyFinance AI enabled, select **+ Upload** in the composer on a phone
+or computer. Choose one unlocked statement PDF and press **Send**. A note
+is optional. MyFinance accepts one USD credit card or checking account per
+file, up to 8 MiB, 40 pages and 1,000 activity entries.
+
+Both independent reads identify the institution and account type. The file
+name, your note and the browser cannot choose the account. A disagreement
+on the institution or type stops the import. MyFinance compares the identified
+brand and account type to active ledger names. It recognizes the existing
+**BoA Checking** abbreviation for Bank of America. A single clear match, such
+as **Apple Card**, opens the review automatically. Confirm the destination
+shown in the review before saving.
+
+When a name is unfamiliar or multiple accounts could fit, **Choose an account**
+shows the institution, dates and active local sources. Nothing is preselected.
+You can add or activate a source in MyFinance and reload. Your choice applies
+to this statement only. MyFinance retains the verified rows, checks the ledger
+for duplicates and continues categorizing without rereading the PDF. You can
+close the page and resume at any stage. If the original expired while waiting,
+review the remaining categories manually. The statement worker can keep
+processing other files while it waits for your decision.
+
+You attach the statement once. MyFinance sends the **full PDF**, including
+any personal information, directly to OpenAI in each of two billable Astra
+requests. The verifier sees the original without the first answer. Neither
+call receives the ledger, chat, optional note or tools. Both requests use
+the existing Responses access with `store=False`. There is no separate file
+to manage in the OpenAI project. Provider retention policies still apply.
+
+There is no local PDF parser. Each read identifies pages, rows, dates,
+cardholders, signed amounts and printed controls by meaning. MyFinance
+compares both reports, preserves identical occurrences and recalculates
+the totals in cents. A layout change can still confuse both reads in the
+same way. Check the original when something looks wrong.
+
+For new uploads, MyFinance looks for at least two earlier entries with the
+same normalized merchant name and a single consistent, active subcategory.
+It uses history dated before the start of the statement. Duplicate checks
+still include entries from the statement period.
+
+If purchases remain unclassified, Astra suggests categories in one additional
+paid request per group of up to 120 purchases. These requests include full bank
+descriptions, which can contain personal details and bank references. They also
+include row numbers, merchant labels, activity types, amounts, active categories
+and subcategories, relevant history summaries and agreed check text. The PDF,
+images, separate cardholder fields, private draft notes, chat and individual
+historical transactions stay out of these requests. There is no automatic
+category request for deposits, internal transfers, card payments, refunds,
+pending entries, disputed statements or purchases already classified by
+history. Earlier reviews stay unchanged. Jobs queued under the previous
+disclosure skip the expanded category step.
+
+MyFinance summarizes earlier active expense classifications by merchant and
+amount. Each unresolved purchase gets its own exact-cent matches, including
+counts on the same account. When the name differs, a repeated exact amount
+can suggest another merchant label only if all prior matches have the same
+merchant and subcategory and at least two are on this account. Astra must
+also find a compatible merchant or purpose. Equal amounts alone never approve,
+match or merge transactions.
+
+For a check, each read separately looks at the check image. The check number
+and amount must identify one register row and one image in each read, on the
+same image page. Only the payee and purpose words that agree between reads
+are used. They appear separately in the detail view, without changing the
+bank text, date, amount or draft notes. A missing image or conflicting
+handwriting leaves the disputed fields out. The check still needs review.
+
+- **Checking accounts** use the same checks across institutions. MyFinance
+  verifies page numbers, compares signed deposits, withdrawals, checks and
+  fees with printed controls, verifies any printed check count and reconciles
+  opening and closing balances. A combined register can include checks or
+  fees in withdrawals. Each amount counts once. Check images do
+  not add transactions. Debit amounts are positive for spending, and a refund
+  reduces spending. The detail view keeps the bank sign and the original
+  description, including references. A separate purchase date takes precedence
+  over the bank date. Deposits, card repayments and clear internal transfers
+  stay in **Excluded**. For cash, peer payments, wires, account funding,
+  checks and unclear debits, confirm **Count this debit as spending** or
+  choose **Exclude this entry**. A category suggestion alone cannot confirm
+  these choices. Confirm repeated debits separately. You can reopen your
+  exclusions while the review is open. Checking statements staged under the
+  earlier **Drafts only** option retain that restriction, even on re-upload.
+- **Credit cards** use card balance signs. Purchases increase the balance.
+  Payments and refunds reduce it. MyFinance checks net charges, payments,
+  interest, opening and closing balances and any printed cardholder and
+  cash reward subtotals, including Apple Card Daily Cash. Nonzero interest
+  currently pauses approval. Photos and split charges are future work.
+- **Rows checked only** allows one manually verified entry per save when controls
+  or page numbers are absent. Unreadable pages, conflicting reads or totals
+  block all saves. Discard the disputed review and attach a complete, legible
+  statement to start over.
+- **Needs review** opens with tentative and missing categories first, followed
+  by other checks such as repeated purchases. Open an uncertain entry, review
+  the reason, keep or change the suggested category and press **Confirm category**.
+  This updates the draft. Only **Save** writes to the ledger.
+  Open any row to see its original text, amount, date,
+  page and cardholder. A date before the cycle stays in its original budget month.
+  When two dates are printed, use the purchase date and retain the posting date.
+  A single column called Date is preserved as printed. Posted-only rows are labeled.
+  Confirmed refunds reduce spending, payments stay out of spending, and pending
+  or ambiguous activity cannot be saved. Check uncertain items before excluding
+  them. The importer never changes an existing transaction.
+- Open **Description & comments** on a purchase or refund to add optional
+  transaction details. The original statement text stays visible separately.
+  **Update draft** or **Confirm category** keeps your notes with the draft.
+  If a category or match still needs review, **Save notes only** lets you
+  come back to that decision. You can search both fields in the review.
+  **Ask Astra** does not send these fields. **Save** transfers them to the
+  new transaction, where you can edit them under **Transactions**.
+  **Use existing** leaves the linked transaction's notes unchanged.
+- Compare possible matches and choose **Use existing** or confirm a separate
+  purchase. A saved entry can match only one occurrence in each statement.
+  Candidates share the account, type and exact cents. Same-day entries are shown
+  conservatively. Nearby merchant aliases use a three-day window around either date.
+  You can edit the merchant and classification. Dates and amounts remain
+  as printed in this prototype.
+- Optionally select up to 12 entries and use **Ask Astra** to preview classifications
+  or a correction such as “Both book purchases were gifts.” The upload note stays
+  local until included in an explicit request. The shared client sends merchant
+  labels, amounts, transaction types, active categories and relevant aggregate history.
+  A correction also uses dates, current selections and the note. The PDF is
+  never uploaded again for a correction.
+  **Apply to drafts** changes the review only.
+- Filter to **Ready**, select a subset or all visible entries, check **Net spending**
+  and press **Save**. Selection is cleared when filters change. Each selection uses
+  standard transaction validation, a batch revision and a single database transaction
+  including an approval receipt. **Retry save** reuses the same identifier after a
+  lost response. On a stale review, reload before deciding again.
+- Resume under **MyFinance AI** or submit the identical PDF again. Re-uploading
+  an existing import keeps the original decisions and note. Discarding after a
+  partial save closes the import, preserves the saved rows and marks outstanding
+  drafts excluded. Discarding before any save allows a fresh upload. Earlier
+  local reads stay available for reference. Only an explicit new submission
+  sends those statements to Astra.
+
+#### Local testing and retention
+
+Use an isolated worktree, an environment with the pinned requirements, its blank
+database, the local AI flag and fictional records. Migration
+`0004_statement_imports` adds separate batch, occurrence and approval receipt
+tables. Migration `0005_astra_statement_jobs` allows unknown statement dates
+while a job is running and separates earlier local reads from Astra reviews.
+Migration `0006_statement_categories` adds the category source and a review flag
+to import rows. Existing choices and ledger transactions are unchanged.
+Migration `0007_statement_draft_notes` adds two initially blank text fields to
+import rows. The ledger already has description and comments fields.
+Migration `0008_detect_statement_account` lets an import wait for an account
+and enforces one current automatic import per PDF fingerprint, including
+unassigned jobs. The uploader also looks for matching earlier Astra reviews.
+The migration leaves existing ledger transactions and approvals unchanged.
+Run `python manage.py test myfinance.test_ai_client myfinance.test_statement_astra
+myfinance.test_statement_checking myfinance.test_statement_suggestions myfinance.test_statement_categories
+myfinance.test_statement_import` and
+`python tools/check_js_tests.py --run`. The synthetic PDF builder is
+`myfinance.statement_fixtures.apple_pdf`. Its default sample closes at $169.50
+with two identical $24 purchases, a prior-month $4.50 purchase, a $70 charge,
+a $3 refund and a $50 payment. The fictional `checking_report()` fixture
+has a $68.50 balance increase. Approving the purchase, fee, refund, two
+separate funding debits and check adds $31.50 in net spending.
+The fictional Harbor Community Bank sample uses a chronological register
+with separate incoming and outgoing columns. Its balance rises $115.00 and
+the four spending entries add $35.00 after the refund. `checking_pdf()` and
+`third_pdf()` build these two checking layouts. Offline tests simulate both
+PDF reads and the category requests, including disagreements that leave the
+closing balance unchanged. They test the workflow against expected model
+outputs. Live extraction accuracy on new layouts remains unverified.
+
+Run `python manage.py process_finance_imports` in a separate process with the
+same worktree database and key configuration. The SQLite batch is the queue.
+The worker claims one PDF at a time and releases the database lock before
+calling Astra. You can close the tab while it runs. A stopped PDF read becomes
+retryable after 15 minutes without progress when the worker is running again.
+**Retry with Astra** restarts both direct reads and can incur new charges. Only
+an explicit retry restarts a failed attempt. Discarding a running import
+prevents late results from reopening it. An in-flight call may still be billed.
+The worker stores verified rows before requesting categories. If categorization
+fails or stops for 15 minutes, the review opens with all completed groups intact.
+Resolve remaining entries manually or select them and use **Ask Astra**.
+The worker never repeats the PDF reads to recover missing categories.
+
+Private originals use random names under
+`data_store/finance_imports/`, outside public media. Completion and discard remove
+the file and note. An unfinished file expires seven days after upload or last
+review change. Structured entries remain reviewable after file expiry.
+The worker sweeps expired files hourly. Uploads also trigger cleanup, which
+can be run directly with `python manage.py cleanup_finance_imports`.
+Follow the [statement worker guide](finance-import-worker.md) for the
+separate systemd service, startup checks, queue health and recovery. Run
+`python manage.py process_finance_imports --status` to check an existing worker.
+The worker must be installed separately during an approved deployment.
+Check private directory access and proxy limits, obtain migration approval
+and verify the backup first.
 
 ### Data and configuration
 
@@ -124,7 +319,7 @@ environment. Use an owner-only regular file at `secret_store/openai.key`
 (mode 600 or 400) with the single Antibes service-account key. For local
 worktrees, `OPENAI_KEY_FILE` can point to the existing absolute path on the
 Mac. Never place the key itself in source, the browser, logs or a command.
-No new database tables or dedicated worker are required. Configure the
+Ordinary text chat runs without the statement worker. Configure the
 Pi separately for an approved deployment. A missing key or an API outage
 leaves manual entry and the existing reports available.
 

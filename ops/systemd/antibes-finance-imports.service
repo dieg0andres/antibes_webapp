@@ -1,0 +1,31 @@
+[Unit]
+Description=MyFinance private statement import worker
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/mnt/data/sqlite /home/diegogalindo/my_stuff/01_Projects/antibes_webapp
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=diegogalindo
+WorkingDirectory=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+UnsetEnvironment=SQLITE_PATH
+ExecStartPre=/usr/bin/mountpoint -q /mnt/data
+ExecStartPre=/usr/bin/test -s /mnt/data/sqlite/db.sqlite3
+ExecStartPre=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp/.venv/bin/python manage.py process_finance_imports --preflight /mnt/data/sqlite/db.sqlite3
+ExecStartPre=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp/.venv/bin/python manage.py migrate --check
+ExecStart=/home/diegogalindo/my_stuff/01_Projects/antibes_webapp/.venv/bin/python manage.py process_finance_imports
+Restart=always
+RestartSec=20
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectSystem=strict
+ReadWritePaths=/mnt/data/sqlite /home/diegogalindo/my_stuff/01_Projects/antibes_webapp/data_store/finance_imports
+ReadOnlyPaths=/mnt/data/sqlite/backups
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,113 @@
+{% extends "myfinance/base.html" %}
+{% load static %}
+{% block title %}Review statement{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/import_review.css' %}?v=5">{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/import_review.js' %}?v=8"></script>{% endblock %}
+{% block content %}
+<section class="statement-review" data-url="{% url 'myfinance_import_data' batch_id %}" aria-labelledby="review-title">
+  {% csrf_token %}
+  <header class="heading">
+    <h1 id="review-title">Review statement</h1>
+    <a id="back-chat" href="{% url 'myfinance_ai' %}"><svg class="icon back"><use href="#chevron"/></svg> MyFinance AI</a>
+  </header>
+  <p id="feedback" role="status">Loading statement…</p>
+  <div class="error" role="alert" id="review-error"></div>
+  <button class="btn" id="retry" type="button" hidden>Retry save</button>
+  <section id="processing" class="glass" aria-labelledby="job-title" hidden>
+    <div class="issuer">
+      <span class="badge"><svg class="icon" aria-hidden="true"><use href="#spark"/></svg></span>
+      <div>
+        <p id="job-source" class="meta"></p>
+        <h2 id="job-title" aria-live="polite"></h2>
+        <p id="job-period" class="meta" hidden></p>
+      </div>
+    </div>
+    <ol id="job-steps" aria-label="Import progress">
+      <li data-step="queued">Queued</li>
+      <li data-step="reading">Reading</li>
+      <li data-step="verifying">Verifying</li>
+      <li data-step="categorizing">Categorizing</li>
+    </ol>
+    <p id="job-error" class="error"></p>
+    <p id="job-hint"></p>
+    <form id="assign-source" autocomplete="off" hidden>
+      <label for="statement-source">MyFinance account</label>
+      <select id="statement-source" aria-describedby="job-source job-period job-hint" required></select>
+    </form>
+    <p id="job-retention" class="meta"></p>
+    <div class="job-actions">
+      <button id="confirm-source" type="submit" form="assign-source" class="btn primary" hidden disabled>Confirm account</button>
+      <button id="retry-read" type="button" class="btn primary" hidden>Retry with Astra</button>
+      <button id="discard-job" type="button" class="btn">Discard import</button>
+    </div>
+  </section>
+  <div id="review-body" hidden>
+    <div class="review-columns">
+      <aside class="overview glass" aria-label="Statement details">
+        <div class="issuer">
+          <span class="badge"><svg class="icon"><use href="#card"/></svg></span>
+          <div><h2 id="source"></h2><p id="detected-account" class="meta" hidden></p><p id="period"></p></div>
+        </div>
+        <div class="verification"><strong id="verified"></strong><span id="pages"></span></div>
+        <p class="meta" id="reader"></p>
+        <p id="draft-only" class="meta" hidden>Drafts only. You can edit and exclude entries. Ledger saves are disabled.</p>
+        <div id="issues"></div>
+        <details>
+          <summary>Statement totals and file</summary>
+          <p class="meta">Includes all posted activity, even excluded entries.<span id="save-hint"> Select ready entries to see the change in spending.</span></p>
+          <dl id="controls"></dl>
+          <p id="retention"></p>
+          <button id="discard" type="button">Discard remaining drafts</button>
+        </details>
+        <div id="note" hidden><h3>Your note</h3><p></p></div>
+      </aside>
+      <section class="entries glass" aria-label="Statement entries">
+        <header>
+          <h2 id="entry-count"></h2>
+          <p id="counts"></p>
+          <div class="filters">
+            <select id="filter" aria-label="Filter by review status" autocomplete="off"></select>
+            <input type="search" id="find" placeholder="Find an entry" aria-label="Find an entry" autocomplete="off">
+          </div>
+          <div class="pick" id="pick">
+            <label><input type="checkbox" id="pick-all" autocomplete="off"><span></span></label>
+            <button id="first" type="button">Select first 12</button>
+          </div>
+        </header>
+        <div id="rows"></div>
+      </section>
+    </div>
+    <div class="selection glass" id="selection" hidden>
+      <div aria-live="polite"><span id="selected"></span><strong id="effect"></strong></div>
+      <div class="actions">
+        <button id="suggest" class="btn" type="button"><svg class="icon"><use href="#spark"/></svg>Ask Astra</button>
+        <button id="save" class="btn primary" type="button">Save</button>
+      </div>
+    </div>
+  </div>
+  <dialog id="detail" aria-labelledby="detail-title">
+    <header><h2 id="detail-title"></h2>
+      <button class="icon-btn" type="button" id="close-entry" aria-label="Close"><svg class="icon"><use href="#close"/></svg></button>
+    </header>
+    <div id="detail-content"></div>
+    <p id="detail-progress" role="status"></p>
+    <p id="detail-error" role="alert" class="error"></p>
+  </dialog>
+  <template id="edit-fields">
+    <form autocomplete="off">
+      <label>Merchant<input type="text" name="merchant" required maxlength="255"></label>
+      <label>Category / subcategory<select name="category" required></select></label>
+      <details class="draft-notes">
+        <summary>Description &amp; comments <span class="meta">Optional</span></summary>
+        <label>Description<textarea name="description" rows="2"></textarea></label>
+        <label>Comments<textarea name="comments" rows="2"></textarea></label>
+        <button class="btn notes-only" type="button" hidden>Save notes only</button>
+      </details>
+      <label class="confirm" hidden><input type="checkbox" name="include">Count this debit as spending</label>
+      <label class="confirm"><input type="checkbox" name="separate">Keep this as a separate transaction</label>
+      <button class="btn primary" type="submit">Update draft</button>
+    </form>
+  </template>
+  <noscript>Enable JavaScript to review your statement.</noscript>
+</section>
+{% endblock %}

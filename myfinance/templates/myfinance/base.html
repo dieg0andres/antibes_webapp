@@ -23,7 +23,7 @@
       <a href="{% url 'myfinance_transactions' %}"{% if request.resolver_match.url_name == 'myfinance_transactions' or request.resolver_match.url_name == 'myfinance_edit' or request.resolver_match.url_name == 'myfinance_add' %} aria-current="page"{% endif %}>Transactions</a>
       <a href="{% url 'myfinance_budgets' %}"{% if request.resolver_match.url_name == 'myfinance_budgets' %} aria-current="page"{% endif %}>Budgets</a>
       {% if ai_enabled %}
-        <a class="ai-link" href="{% url 'myfinance_ai' %}" aria-label="MyFinance AI"{% if request.resolver_match.url_name == 'myfinance_ai' %} aria-current="page"{% endif %}>
+        <a class="ai-link" href="{% url 'myfinance_ai' %}" aria-label="MyFinance AI"{% if request.resolver_match.url_name == 'myfinance_ai' or request.resolver_match.url_name == 'myfinance_import_review' %} aria-current="page"{% endif %}>
           <svg class="icon" aria-hidden="true"><use href="#spark"/></svg>AI
         </a>
       {% endif %}

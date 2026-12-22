@@ -1,0 +1,502 @@
+import {$, button, day, el, icon, options} from "./dashboard_ui.js";
+import {money} from "./reports.js";
+
+const statuses = {review:"Needs review", ready:"Ready", matched:"Already recorded", saved:"Saved",
+  excluded:"Excluded", pending:"Pending", all:"All entries"};
+const activities = {
+  cash:"Cash withdrawal", person:"Peer payment", funding:"Account funding", wire:"Outgoing wire",
+  fee:"Service fee", check:"Check", other:"Unclear debit", payment:"Card payment", transfer:"Internal transfer",
+  deposit:"Deposit", refund:"Refund",
+};
+const checks = {reconciled:"Reconciled", rows_only:"Rows checked only", discrepancy:"Check statement"};
+const amount = cents => money(cents == null ? null : BigInt(cents));
+const editable = row => ["ready", "review"].includes(row.status) && ["expense", "refund"].includes(row.kind);
+const needsCategory = row => editable(row) && row.uncertain === true;
+const statusOf = row => needsCategory(row) ? "review" : row.status;
+const categorySources = {astra:"Astra", history:"Merchant history", manual:"Manual choice"};
+const canReview = batch => batch.state === "open" && batch.astra === true;
+const period = ({start, end}) => start && end ? day(start) + " – " + day(end) : "";
+const expiry = date => date ? "Original PDF expires " +
+  new Date(date).toLocaleDateString("en-US", {dateStyle:"medium"}) + "." : "Original PDF removed.";
+
+export function detectedAccount({institution, account_type, source}) {
+  const type = {credit_card:"Credit card", checking:"Checking"}[account_type];
+  return [institution !== source && institution, type].filter(Boolean).join(" · ");
+}
+
+export function sourceChoice(batch, value) {
+  if (batch.state !== "needs_source") return null;
+  const source = batch.sources?.find(item => String(item.id) === value);
+  return source ? {source_id:source.id} : null;
+}
+
+export function jobStatus({state, expires_at, sources = []}) {
+  const running = {
+    queued:"Waiting for Astra",
+    reading:"Astra is reading the statement",
+    verifying:"A second Astra read is verifying the statement",
+    assigned:"Waiting for category suggestions",
+    categorizing:"Astra is suggesting categories for unresolved purchases",
+  };
+  if (Object.hasOwn(running, state)) {
+    return {title:running[state], poll:true, retry:false, discard:true,
+      hint:"You can close this page and resume the import later from MyFinance AI. Nothing goes into your ledger until you approve."};
+  }
+  if (state === "needs_source") {
+    return {title:"Choose an account", poll:false, retry:false, discard:true, hint:sources.length ?
+      "MyFinance needs the account to check for duplicates and suggest categories. You’ll review the entries before anything goes into your ledger." :
+      "No active accounts are available. Add or activate a source in MyFinance admin, then reload this page."};
+  }
+  if (state === "failed") {
+    const retry = Boolean(expires_at);
+    return {title:"Import failed", poll:false, retry, discard:true, hint:retry ?
+      "Retrying sends the full PDF to OpenAI twice, once per independent Astra read. " +
+      "Both reads identify your bank and account type (credit card or checking). " +
+      "To categorize unresolved purchases, additional paid Astra requests send full bank descriptions, " +
+      "merchant names, amounts, agreed check payees and memos, active categories and history summaries " +
+      "including exact amount matches. This may include personal details and bank references. " +
+      "Your note stays local unless you use it in a correction. New API charges may apply." :
+      "The original PDF is unavailable. Discard this import and attach the file again in MyFinance AI."};
+  }
+  if (state === "discarded") {
+    return {title:"Import discarded", poll:false, retry:false, discard:false,
+      hint:"Previously saved transactions stay in your ledger."};
+  }
+  return null;
+}
+
+export function filterRows(rows, status, query) {
+  const text = query.trim().toLowerCase();
+  // Retain statement order within each group, including repeated purchases.
+  return rows.filter(row => (status === "all" || status === statusOf(row)) &&
+    (!text || [row.merchant, row.holder, row.description, row.draft_description, row.draft_comments,
+      row.check_image?.payee, row.check_image?.memo, row.date, row.posting_date, activities[row.activity], "#" + row.id, amount(row.cents)]
+      .some(value => value?.toLowerCase().includes(text))))
+    .sort((a, b) => Number(needsCategory(b)) - Number(needsCategory(a)));
+}
+
+export function categoryPrompt(row, categories) {
+  if (!needsCategory(row)) return null;
+  const category = categories.get(row.subcategory);
+  const label = category ? ["Tentative", category, categorySources[row.category_source]].filter(Boolean).join(" · ") :
+    "Missing category";
+  const reason = row.reason || (category ? "Does this category fit the purchase?" : "What was this purchase for?");
+  return {label, reason:row.caution || reason};
+}
+
+function categoryHint(prompt) {
+  return el("span", "category-hint", el("strong", "", prompt.label), prompt.reason);
+}
+
+function entryHint(row, status, categories) {
+  if (status === "pending") return row.reason;
+  if (row.balance_only) return activities[row.kind] || row.kind;
+  if (status !== "review") return categories.get(row.subcategory);
+  if (row.matches.length) return "Possible match in your ledger";
+  if (row.repeat) return "Check repeated purchase";
+  return needsCategory(row) ? activities[row.activity] || row.holder : row.reason;
+}
+
+// Only selected, visible drafts qualify. Never use a balance or a statement subtotal for this preview.
+export function selection(batch, visible, selected) {
+  const rows = canReview(batch) ? visible.filter(row => selected.has(row.id) && editable(row)) : [];
+  const ready = rows.length > 0 && rows.every(row => statusOf(row) === "ready");
+  const verified = batch.verification === "reconciled" ||
+    (batch.verification === "rows_only" && rows.length === 1);
+  const net = rows.reduce((total, row) => total + BigInt(row.cents), 0n);
+  return {rows, net, ready, save:!batch.review_only && ready && verified, suggest:rows.length > 0 && rows.length <= 12};
+}
+
+export function approval(batch, visible, selected) {
+  const result = selection(batch, visible, selected);
+  if (!result.save) throw Error("Check the selection before saving.");
+  return {action:"save", revision:batch.revision, ids:result.rows.map(row => row.id), request_id:crypto.randomUUID()};
+}
+
+export function draftChanges(row, {merchant, category, separate, description, comments, include}) {
+  const notes = {id:row.id, check:row.check, draft_description:description.value, draft_comments:comments.value};
+  const edit = {...notes, merchant:merchant.value.trim(), subcategory:Number(category.value) || null,
+    confirm:separate.required && separate.checked};
+  if (include?.required) edit.include = include.checked;
+  const notesChanged = notes.draft_description !== row.draft_description || notes.draft_comments !== row.draft_comments;
+  const onlyNotes = notesChanged && !edit.include && edit.merchant === row.merchant && edit.subcategory === row.subcategory &&
+    edit.confirm === row.confirmed;
+  return {notes, edit, onlyNotes};
+}
+
+function init() {
+  const root = document.querySelector(".statement-review");
+  const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
+  const body = $("review-body"), dialog = $("detail"), content = $("detail-content");
+  const filter = $("filter"), search = $("find"), entries = $("rows"), all = $("pick-all");
+  const selected = new Set();
+  const processing = $("processing");
+  const sourceForm = $("assign-source"), sourceSelect = $("statement-source"), confirmSource = $("confirm-source");
+  let batch, categories, visible, pollTimer, busy = false;
+
+  function show(title, ...children) {
+    $("detail-title").textContent = title;
+    $("detail-error").textContent = "";
+    content.replaceChildren(...children);
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+
+  // An ambiguous save result can only be retried with the identical selection, revision and request ID.
+  async function request(payload, message, done) {
+    if (busy) return;
+    clearTimeout(pollTimer);
+    busy = body.inert = processing.inert = content.inert = $("close-entry").disabled = true;
+    $("retry").hidden = true;
+    const progress = dialog.open ? $("detail-progress") : $("feedback");
+    const error = dialog.open ? $("detail-error") : $("review-error");
+    progress.textContent = message;
+    error.textContent = "";
+    let retry = false;
+    try {
+      const headers = {"X-MyFinance":"fragment", Accept:"application/json"};
+      if (payload) Object.assign(headers, {"Content-Type":"application/json", "X-CSRFToken":csrf});
+      const response = await fetch(root.dataset.url, {
+        method:payload ? "POST" : "GET", headers, cache:"no-store",
+        body:payload ? JSON.stringify(payload) : undefined,
+        signal:AbortSignal.timeout(payload?.action === "suggest" ? 95000 : 30000),
+      });
+      if (response.status === 403) throw Error("Access expired. Reload to unlock MyFinance.");
+      const data = await response.json();
+      if (!response.ok) {
+        if (response.status >= 500 && payload?.action === "save") throw Error("Request interrupted.");
+        error.textContent = data.error || "Could not apply that change. Reload and try again.";
+        return;
+      }
+      progress.textContent = "";
+      done(data);
+    } catch (err) {
+      retry = payload?.action === "save";
+      if (retry) {
+        error.textContent = "Couldn’t confirm the save. Retry the same selection safely or reload to check its status.";
+        $("retry").hidden = false;
+        $("retry").onclick = () => request(payload, message, done);
+      } else {
+        error.textContent = err.message.startsWith("Access expired") ? err.message :
+          "Request interrupted. Reload to check your import.";
+      }
+    } finally {
+      if (progress.textContent === message) progress.textContent = "";
+      busy = processing.inert = content.inert = $("close-entry").disabled = false;
+      body.inert = retry;
+      if (error.textContent) error.scrollIntoView({block:"center"});
+    }
+  }
+
+  function change(action, fields, success) {
+    const payload = action === "save" ? fields : {action, revision:batch.revision, ...fields};
+    request(payload, action === "save" ? "Saving transactions…" : "Updating import…", data => {
+      if (action === "discard") {
+        location.assign($("back-chat").href);
+        return;
+      }
+      dialog.close();
+      const saved = action === "save";
+      if (saved) {
+        const {count, net} = data.receipt;
+        success = count + " saved · Net spending " + amount(net);
+      }
+      render(data);
+      $("feedback").textContent = success;
+      if (saved) $("feedback").scrollIntoView({block:"center"});
+    });
+  }
+
+  function detail(row) {
+    const {id, kind, transaction_id, check} = row;
+    const status = statusOf(row);
+    const prompt = categoryPrompt(row, categories);
+    show("Entry #" + id,
+      el("div", "detail-head", el("h3", "", row.merchant || row.description), el("strong", "price", amount(row.cents))),
+      el("p", "meta", [day(row.date), row.holder, "Page " + row.page].filter(Boolean).join(" · ")),
+      el("p", "evidence", el("span", "meta", row.section ?
+        [activities[row.activity] || "On the statement", amount(row.bank_cents)].join(" · ") : "On the statement"),
+        row.description),
+      el("p", "meta", [statuses[status], kind, !prompt && categories.get(row.subcategory),
+        !prompt && categorySources[row.category_source],
+        transaction_id ? "Transaction #" + transaction_id : ""].filter(Boolean).join(" · ")));
+    if (row.check_image) {
+      const {page, payee, memo} = row.check_image;
+      const fields = [payee && "Payable to " + payee, memo && "Memo “" + memo + "”"];
+      content.append(el("p", "evidence", el("span", "meta", "Check image · Page " + page),
+        fields.filter(Boolean).join(" · ")));
+    }
+    if (row.posting_date) {
+      content.append(el("p", "meta", row.purchase_date ? "Posted " + day(row.posting_date) :
+        "The posting date is used because no purchase date was printed."));
+    }
+    if (row.repeat && !row.confirmed && status === "review") {
+      content.append(el("p", "reason", "Another entry has the same date and amount. Check both before saving."));
+    }
+    if (prompt) {
+      content.append(categoryHint(prompt));
+      if (row.caution && row.reason) content.append(el("p", "meta", row.reason));
+    } else if (row.reason) content.append(el("p", "reason", row.reason));
+    if (status === "saved") {
+      for (const [label, text] of [["Description", row.draft_description], ["Comments", row.draft_comments]]) {
+        if (text) content.append(el("p", "saved-note", el("strong", "", label), text));
+      }
+    }
+    if (!canReview(batch) || row.balance_only || kind === "payment" || status === "saved") return;
+    if (status === "matched" || status === "excluded") {
+      content.append(button("btn", () => change("reopen", {id}, "Entry reopened."), "Reopen draft"));
+      return;
+    }
+    if (editable(row)) {
+      if (row.matches.length) content.append(el("h3", "matches-title", "Possible matches"),
+        el("p", "meta", "Use existing keeps the original transaction’s description and comments."));
+      for (const match of row.matches) {
+        content.append(el("div", "match",
+          el("div", "", match.merchant, el("p", "meta", day(match.date) + " · #" + match.id)),
+          el("strong", "price", amount(match.cents)),
+          button("btn", () => change("match", {id, check, transaction_id:match.id},
+            "Linked to the existing transaction."), "Use existing")));
+      }
+      const form = $("edit-fields").content.firstElementChild.cloneNode(true);
+      const {merchant, category, separate, description, comments, include} = form.elements;
+      if (include) {
+        include.required = Boolean(row.caution);
+        include.parentElement.hidden = !include.required;
+      }
+      merchant.value = row.merchant;
+      description.value = row.draft_description || "";
+      comments.value = row.draft_comments || "";
+      const notes = form.querySelector(".draft-notes");
+      notes.open = Boolean(description.value || comments.value);
+      const notesOnly = form.querySelector(".notes-only");
+      form.oninput = () => {
+        notesOnly.hidden = status !== "review" || !draftChanges(row, form.elements).onlyNotes;
+      };
+      const updateNotes = () => change("notes", draftChanges(row, form.elements).notes, "Draft notes updated.");
+      notesOnly.onclick = updateNotes;
+      options(category, [["", "Choose a classification"], ...categories], categories.has(row.subcategory) ? row.subcategory : "");
+      if (prompt) form.querySelector("button[type=submit]").textContent = "Confirm category";
+      separate.required = Boolean(row.repeat || row.matches.length);
+      separate.parentElement.hidden = !separate.required;
+      separate.checked = row.confirmed;
+      form.onsubmit = event => {
+        event.preventDefault();
+        const changes = draftChanges(row, form.elements);
+        if (status === "ready" && changes.onlyNotes) updateNotes();
+        else change("edit", changes.edit, "Draft updated.");
+      };
+      content.append(form);
+    }
+    content.append(button("skip", () => change("exclude", {id}, "Entry excluded."), "Exclude this entry"));
+  }
+
+  function suggest(rows) {
+    const note = el("textarea", "");
+    Object.assign(note, {value:batch.note || "", maxLength:1000, rows:3,
+      placeholder:"For example, both coffee purchases were dining."});
+    const ids = rows.map(row => row.id);
+    const preview = ({proposals, token}) => {
+      if (!proposals.length) {
+        show("No changes suggested", el("p", "", "Try a more specific note or edit the entries directly."));
+        return;
+      }
+      show("Review suggestions",
+        ...proposals.map(item => {
+          const row = rows.find(entry => entry.id === item.id);
+          return el("div", "proposal",
+            el("h3", "", "#" + item.id + " · " + row.merchant + " · " + amount(row.cents)),
+            el("p", "", (categories.get(row.subcategory) || "Unclassified") + " → " +
+              (categories.get(item.subcategory) || "Needs review")),
+            el("p", "meta", item.reason));
+        }),
+        el("p", "meta", "Applying these changes updates drafts only."),
+        button("btn primary", () => change("apply", {token}, "Suggestions applied to drafts."), "Apply to drafts"));
+    };
+    show("Ask Astra",
+      el("p", "meta", "Entries " + ids.map(id => "#" + id).join(", ")),
+      el("label", "", "What should Astra know?", note),
+      el("p", "meta", "Astra receives merchant labels, amounts, relevant category history and choices. Corrections also include dates and your note. This step does not resend the PDF."),
+      button("btn primary", () => request({action:"suggest", revision:batch.revision, ids, message:note.value.trim()},
+        "Asking Astra…", preview), "Preview suggestions"));
+  }
+
+  function updateSelection() {
+    const {rows, net, save, ready, suggest:canSuggest} = selection(batch, visible, selected);
+    const count = rows.length;
+    const selectable = visible.filter(editable).length;
+    all.checked = count > 0 && count === selectable;
+    all.indeterminate = count > 0 && count < selectable;
+    $("pick").hidden = !canReview(batch) || !selectable;
+    $("pick").querySelector("span").textContent = "Select all " + selectable;
+    $("first").hidden = selectable <= 12;
+    $("selection").hidden = !count;
+    $("selected").textContent = count + " selected";
+    $("save").hidden = Boolean(batch.review_only);
+    $("effect").textContent = batch.review_only ? (ready ? "Draft spending " + money(net) : "Draft review") :
+      save ? "Net spending " + money(net) : !ready ? "Review before saving" :
+      batch.verification === "rows_only" ? "Select one at a time" : "Saving paused";
+    $("save").textContent = "Save " + count;
+    $("save").disabled = !save;
+    $("suggest").disabled = !canSuggest;
+  }
+
+  function list() {
+    selected.clear();
+    visible = filterRows(batch.rows, filter.value, search.value);
+    entries.replaceChildren();
+    for (const row of visible) {
+      const line = el("div", "entry");
+      if (canReview(batch) && editable(row)) {
+        const box = el("input", "");
+        box.type = "checkbox";
+        box.setAttribute("aria-label", "Select entry #" + row.id);
+        box.onchange = () => {
+          if (box.checked) selected.add(row.id);
+          else selected.delete(row.id);
+          updateSelection();
+        };
+        line.append(el("label", "", box));
+      }
+      const status = statusOf(row);
+      const prompt = categoryPrompt(row, categories);
+      const hint = entryHint(row, status, categories);
+      const open = button("open-entry", () => detail(row),
+        el("div", "entry-info",
+          el("span", "meta", "#" + row.id + " · " + day(row.date) +
+            ((editable(row) || status === "saved") && (row.draft_description || row.draft_comments) ? " · Notes" : "")),
+          el("h3", "", row.merchant || row.description),
+          el("span", "subtitle", hint || row.holder || row.kind)),
+        el("div", "entry-value", el("strong", "price", amount(row.cents)),
+          el("small", status, statuses[status])),
+        icon("chevron"));
+      if (prompt) open.append(categoryHint(prompt));
+      line.append(open);
+      entries.append(line);
+    }
+    if (!visible.length) entries.append(el("p", "empty", "No matching entries."));
+    updateSelection();
+  }
+
+  function poll() {
+    clearTimeout(pollTimer);
+    if (!document.hidden && batch && jobStatus(batch)?.poll) request(null, "", render);
+  }
+  document.addEventListener("visibilitychange", poll);
+
+  // Older review pages can load the current script before the template is refreshed.
+  function optionalText(id, text) {
+    const node = $(id);
+    if (!node) return;
+    node.textContent = text;
+    node.hidden = !text;
+  }
+
+  function showJob(data, job) {
+    const choosing = data.state === "needs_source";
+    $("job-source").textContent = (choosing ? detectedAccount(data) : data.source) || "Statement PDF";
+    optionalText("job-period", period(data));
+    if ($("job-title").textContent !== job.title) $("job-title").textContent = job.title;
+    $("job-steps").hidden = !job.poll;
+    const current = data.state === "assigned" ? "categorizing" : data.state;
+    for (const step of $("job-steps").children) {
+      if (step.dataset.step === current) step.setAttribute("aria-current", "step");
+      else step.removeAttribute("aria-current");
+    }
+    $("job-error").textContent = data.error || "";
+    $("job-hint").textContent = choosing && !sourceForm ? "Reload this page to choose the account." : job.hint;
+    if (sourceForm) sourceForm.hidden = confirmSource.hidden = !choosing || !data.sources?.length;
+    if (choosing && sourceForm && !sourceForm.hidden) {
+      options(sourceSelect, [["", "Choose an account"], ...data.sources.map(item => [item.id, item.name])], "");
+      confirmSource.disabled = true;
+    }
+    $("job-retention").textContent = expiry(data.expires_at);
+    $("retry-read").hidden = !job.retry;
+    $("discard-job").hidden = !job.discard;
+    if (job.poll && !document.hidden) pollTimer = setTimeout(poll, 3000);
+  }
+
+  function render(data) {
+    batch = data;
+    const job = jobStatus(data);
+    processing.hidden = !job;
+    body.hidden = Boolean(job);
+    if (job) return showJob(data, job);
+    categories = new Map(data.categories.map(item => [item.id, item.name]));
+    $("source").textContent = data.source;
+    optionalText("detected-account", detectedAccount(data));
+    $("period").textContent = period(data);
+    $("reader").textContent = data.astra ? "Two independent Astra reads" :
+      "Earlier local review. Upload the PDF again from MyFinance AI for two Astra reads. Your earlier decisions stay here.";
+    if ($("draft-only")) $("draft-only").hidden = !data.review_only;
+    $("save-hint").hidden = data.review_only || !canReview(data) || data.verification === "discrepancy";
+    $("verified").textContent = checks[data.verification];
+    $("verified").className = data.verification;
+    $("pages").textContent = data.pages + (data.pages === 1 ? " page" : " pages") + " · " + data.currency;
+    $("issues").replaceChildren(...data.issues.map(issue => el("p", "", issue)));
+    if (!data.review_only && canReview(data) && data.verification === "rows_only") {
+      $("issues").append(el("p", "", "Verify and save each entry individually."));
+    }
+    if (data.verification === "discrepancy") $("issues").append(el("p", "",
+      "Saving is paused. Check the source PDF. To start over, discard this import and attach the PDF again."));
+    $("controls").replaceChildren();
+    for (const [name, cents] of [["Opening balance", data.opening], ...Object.entries(data.totals),
+      ["Closing balance", data.closing]]) {
+      $("controls").append(el("dt", "", name), el("dd", "price", amount(cents)));
+    }
+    $("note").hidden = !data.note;
+    $("note").querySelector("p").textContent = data.note;
+    $("retention").textContent = expiry(data.expires_at);
+    $("discard").hidden = data.state !== "open";
+    $("entry-count").textContent = data.state === "open" ? data.rows.length + " entries" :
+      data.state === "complete" ? "Import complete" : "Import discarded";
+    const counts = Object.entries(statuses).map(([status, name]) => {
+      const count = status === "all" ? data.rows.length : data.rows.filter(row => statusOf(row) === status).length;
+      return [status, name + " · " + count, count];
+    }).filter(([, , count]) => count);
+    $("counts").textContent = counts.filter(([status]) => status !== "all")
+      .map(([status, , count]) => statuses[status] + " " + count).join("  ·  ");
+    const current = counts.find(([status]) => status === filter.value) ||
+      (data.state === "open" ? counts[0] : counts.at(-1));
+    options(filter, counts, current?.[0]);
+    list();
+  }
+
+  function pick(limit) {
+    selected.clear();
+    const candidates = visible.filter(editable);
+    entries.querySelectorAll("input").forEach((box, i) => {
+      box.checked = i < limit;
+      if (box.checked) selected.add(candidates[i].id);
+    });
+    updateSelection();
+  }
+  all.onchange = () => pick(all.checked ? visible.length : 0);
+  $("first").onclick = () => pick(12);
+  filter.onchange = list;
+  search.oninput = list;
+  $("close-entry").onclick = () => dialog.close();
+  dialog.oncancel = event => { if (busy) event.preventDefault(); };
+  sourceSelect?.addEventListener("change", () => { confirmSource.disabled = !sourceChoice(batch, sourceSelect.value); });
+  sourceForm?.addEventListener("submit", event => {
+    event.preventDefault();
+    const choice = sourceChoice(batch, sourceSelect.value);
+    if (choice) change("assign", choice, "Account selected.");
+  });
+  $("retry-read").onclick = () => {
+    const job = jobStatus(batch);
+    if (job?.retry && confirm(job.hint + "\n\nRetry with Astra?")) {
+      change("retry", {reader:"astra-statement"}, "");
+    }
+  };
+  $("discard-job").onclick = $("discard").onclick = () => {
+    const prompt = jobStatus(batch)?.poll ?
+      "Discard this import and remove the local PDF? Astra requests already started may still incur charges." :
+      "Discard remaining drafts and remove the local PDF? Previously saved transactions stay in your ledger.";
+    if (confirm(prompt)) change("discard", {});
+  };
+  $("save").onclick = () => change("save", approval(batch, visible, selected));
+  $("suggest").onclick = () => suggest(selection(batch, visible, selected).rows);
+  request(null, "Loading statement…", render);
+}
+
+if (typeof document !== "undefined") init();

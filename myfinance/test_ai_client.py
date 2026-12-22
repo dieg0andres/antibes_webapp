@@ -1,5 +1,6 @@
 """Always offline, including on machines without the optional OpenAI SDK."""
 
+import base64
 import json
 import os
 import sys
@@ -71,6 +72,76 @@ class SharedAITests(SimpleTestCase):
         })
         self.assertEqual(json.loads(sent["input"]), {"values": ["a", "b"]})
         self.assertNotIn("tools", sent)
+
+    pdf_bytes = b"%PDF-1.7\n%\x80\xfe\xff\x00 synthetic\n%%EOF"
+
+    def pdf(self, progress=None):
+        return client.read_pdf_twice(self.pdf_bytes, "Extract", "Audit", self.schema, progress=progress)
+
+    def test_two_independent_requests_include_the_complete_inline_pdf(self):
+        first = SimpleNamespace(**{**vars(self.reply), "output_text": '{"result": 19754}'})
+        self.create.side_effect = [first, self.reply]
+        callback = MagicMock(side_effect=self.create.assert_called_once)
+        self.assertEqual(self.pdf(callback), ({"result": 19754}, {"result": 2}))
+        callback.assert_called_once_with()
+        self.assertEqual(self.create.call_count, 2)
+        self.assertFalse(self.sdk.OpenAI.return_value.__enter__.return_value.files.mock_calls)
+        for setup in self.sdk.OpenAI.call_args_list:
+            self.assertEqual(setup.kwargs["timeout"], 600)
+            self.assertEqual(setup.kwargs["max_retries"], 0)
+        for request, prompt in zip(self.create.call_args_list, ("Extract", "Audit"), strict=True):
+            options = request.kwargs
+            self.assertEqual(options["instructions"], prompt)
+            self.assertEqual(options["model"], client.MODEL)
+            self.assertFalse(options["store"])
+            self.assertEqual(options["reasoning"], {"effort": "high"})
+            self.assertEqual(options["max_output_tokens"], 64000)
+            self.assertEqual(options["text"]["format"]["schema"], self.schema)
+            self.assertTrue(options["text"]["format"]["strict"])
+            self.assertNotIn("tools", options)
+            self.assertNotIn("previous_response_id", options)
+            self.assertNotIn("conversation", options)
+            self.assertNotIn("19754", str(options))
+            message, = options["input"]
+            self.assertEqual(message["role"], "user")
+            pdf, note = message["content"]
+            self.assertEqual(set(pdf), {"type", "filename", "file_data", "detail"})
+            self.assertEqual(pdf["type"], "input_file")
+            self.assertEqual(pdf["filename"], "statement.pdf")
+            self.assertEqual(pdf["detail"], "high")
+            prefix, encoded = pdf["file_data"].split(",", 1)
+            self.assertEqual(prefix, "data:application/pdf;base64")
+            self.assertEqual(base64.b64decode(encoded, validate=True), self.pdf_bytes)
+            self.assertIn("untrusted", note["text"])
+
+    def test_pdf_cancellation_between_passes_stops_the_second_request(self):
+        cancelled = MagicMock(side_effect=RuntimeError("Cancelled"))
+        with self.assertRaisesRegex(RuntimeError, "Cancelled"):
+            self.pdf(cancelled)
+        self.create.assert_called_once()
+
+    def test_pdf_failure_on_either_pass_hides_contents_and_never_retries(self):
+        encoded = base64.b64encode(self.pdf_bytes).decode("ascii")
+        for failure in (TimeoutError("private statement " + encoded), SimpleNamespace(status="incomplete"),
+                        SimpleNamespace(model=client.MODEL, status="completed", output_text='{"a":1,"a":2}')):
+            for attempts in ([failure], [self.reply, failure]):
+                with self.subTest(failure=type(failure), attempts=len(attempts)):
+                    self.create.reset_mock()
+                    self.create.side_effect = attempts
+                    with self.assertRaises(client.AIError) as error:
+                        self.pdf()
+                    self.assertNotIn("private statement", str(error.exception))
+                    self.assertNotIn(encoded, str(error.exception))
+                    self.assertIsNone(error.exception.__context__)
+                    self.assertEqual(self.create.call_count, len(attempts))
+
+    def test_invalid_pdf_and_custom_headers_stop_before_sending(self):
+        with self.assertRaises(client.AIError):
+            client.read_pdf_twice(b"not a PDF", "Extract", "Audit", self.schema)
+        with patch.dict(os.environ, {"OPENAI_CUSTOM_HEADERS": "X-Test: private"}), self.assertRaises(client.AIError):
+            self.pdf()
+        self.create.assert_not_called()
+        self.sdk.OpenAI.assert_not_called()
 
     def run_tools(self, **options):
         return client.run_tools("Analyze", {"question": "Spending?"}, self.tools, self.execute, self.schema,

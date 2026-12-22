@@ -37,6 +37,8 @@ BRIDGE_SCREENS = {
 }
 DATA = {
     "myfinance_ai": ("MyFinance AI", "GET + POST"),
+    "myfinance_import_review": ("Review MyFinance statement", "Import ID"),
+    "myfinance_import_data": ("MyFinance statement entries and decisions", "Import ID"),
     "myfinance_data": ("MyFinance dashboard data", "GET"),
     "myfinance_details": ("MyFinance transaction details", "Transaction ID"),
     "myfinance_edit": ("Edit MyFinance transaction", "Transaction ID"),
@@ -51,6 +53,7 @@ DATA = {
     "tag2_0_leaderboard": ("Tag 2.0 leaderboard", "GET + POST"),
 }
 ACTION_LABELS = {
+    "myfinance_import_upload": "Import MyFinance statement",
     "myfinance_unlock": "Unlock MyFinance",
     "mytodoist_push": "My Todoist push notifications",
     "fleet_push": "Fleet push notifications",
@@ -146,7 +149,7 @@ def build_directory():
             pages[section].append({**row, "title": PAGE_GROUPS[section][name]})
         elif name in DATA:
             title, note = DATA[name]
-            if name == "myfinance_ai" and not settings.MYFINANCE_AI_ENABLED:
+            if (name == "myfinance_ai" or name.startswith("myfinance_import_")) and not settings.MYFINANCE_AI_ENABLED:
                 row["url"], note = None, "Disabled"
             groups["Data endpoints"].append({**row, "title": title, "note": note})
         elif name in ACTION_LABELS:

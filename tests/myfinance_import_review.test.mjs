@@ -1,0 +1,242 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {statementUpload} from "../myfinance/static/myfinance/assistant.js";
+import {approval, categoryPrompt, detectedAccount, draftChanges, filterRows, jobStatus, selection, sourceChoice}
+  from "../myfinance/static/myfinance/import_review.js";
+
+const purchase = {date:"2026-03-31", cents:275, holder:"A. Sample", merchant:"Village Coffee",
+  description:"BRANCH 017", kind:"expense", status:"ready"};
+const rows = [
+  {...purchase, id:1},
+  {...purchase, id:2},
+  {...purchase, id:3, merchant:"Boutique", cents:-125, kind:"refund"},
+  {...purchase, id:4, status:"matched"},
+  {...purchase, id:5, status:"saved"},
+  {...purchase, id:6, status:"review"},
+  {...purchase, id:7, status:"excluded", kind:"payment"},
+  {...purchase, id:8, status:"pending"},
+  {...purchase, id:9, status:"review", kind:"review"},
+];
+const batch = {state:"open", astra:true, verification:"reconciled", revision:4, rows};
+const selected = new Set(rows.map(row => row.id));
+
+test("upload a statement without a bank after disclosure of automatic identification and paid categorization", () => {
+  const file = new File(["%PDF-test"], "example.pdf", {type:"application/pdf"});
+  for (const stale of [undefined, false, "legacy", "astra", "astra-inline", "astra-categories", "astra-evidence"]) {
+    assert.throws(() => statementUpload(file, "", stale), /Reload/);
+  }
+  for (const message of ["", "Two coffees"]) {
+    const body = statementUpload(file, message, "astra-statement");
+    assert.deepEqual([...body.keys()].sort(), ["file", "message", "reader"]);
+    assert.equal(body.get("reader"), "astra-statement");
+    assert.equal(body.get("file").name, "example.pdf");
+    assert.equal(body.get("message"), message);
+  }
+  assert.throws(() => statementUpload(file, "x".repeat(1001), "astra-statement"), /Shorten/);
+  assert.throws(() => statementUpload({size:8 * 1024 * 1024 + 1}, "", "astra-statement"), /8 MB/);
+});
+
+test("poll only queued or running jobs and offer no automatic paid retry", () => {
+  for (const state of ["queued", "reading", "verifying", "assigned", "categorizing"]) {
+    const job = jobStatus({state});
+    assert.equal(job.poll, true);
+    assert.equal(job.retry, false);
+    assert.equal(job.discard, true);
+  }
+  for (const state of ["open", "complete"]) assert.equal(jobStatus({state}), null);
+  const discarded = jobStatus({state:"discarded"});
+  assert.equal(discarded.poll || discarded.retry || discarded.discard, false);
+});
+
+test("a statement waits for an explicit account choice without polling or saving", () => {
+  const pending = {state:"needs_source", institution:"Maple Bank", account_type:"checking",
+    sources:[{id:31, name:"Household"}, {id:72, name:"Travel"}]};
+  const job = jobStatus(pending);
+  assert.equal(job.poll, false);
+  assert.equal(job.retry, false);
+  assert.equal(job.discard, true);
+  assert.match(job.hint, /duplicates/);
+  assert.equal(detectedAccount(pending), "Maple Bank · Checking");
+  assert.equal(detectedAccount({...pending, account_type:"credit_card"}), "Maple Bank · Credit card");
+  assert.equal(detectedAccount({...pending, source:"Maple Bank"}), "Checking");
+  assert.equal(detectedAccount({source:"Earlier review"}), "");
+  assert.deepEqual(sourceChoice(pending, "72"), {source_id:72});
+  for (const value of ["", "1", "Household", " 31", "31.0"]) assert.equal(sourceChoice(pending, value), null);
+  assert.equal(sourceChoice({...pending, sources:pending.sources.slice(0,1)}, ""), null);
+  assert.equal(sourceChoice({...pending, state:"assigned"}, "31"), null);
+  assert.match(jobStatus({...pending, sources:[]}).hint, /No active accounts/);
+  assert.throws(() => approval(pending, rows, selected));
+});
+
+test("only failed jobs with an original can start a new paid attempt", () => {
+  const failed = {state:"failed", expires_at:"2027-01-11T10:00:00Z"};
+  const retryable = jobStatus(failed);
+  assert.equal(retryable.retry, true);
+  assert.match(retryable.hint, /full PDF to OpenAI twice, once per independent Astra read.*API charges/);
+  assert.match(retryable.hint, /identify your bank and account type/);
+  assert.match(retryable.hint, /categorize unresolved purchases.*paid Astra requests/);
+  assert.match(retryable.hint, /full bank descriptions.*check payees and memos.*exact amount matches/);
+  assert.match(retryable.hint, /note stays local/);
+  for (const expires_at of [failed.expires_at, null]) {
+    const job = jobStatus({...failed, expires_at});
+    assert.equal(job.poll, false);
+    assert.equal(job.discard, true);
+    assert.equal(job.retry, Boolean(expires_at));
+  }
+});
+
+test("earlier local reviews stay read-only even for reconciled, ready entries", () => {
+  const ready = filterRows(rows, "ready", "");
+  for (const astra of [false, undefined]) {
+    const earlier = {...batch, astra};
+    const result = selection(earlier, ready, selected);
+    assert.deepEqual(result.rows, []);
+    assert.equal(result.suggest, false);
+    assert.throws(() => approval(earlier, ready, selected));
+  }
+});
+
+test("filter by status and trace an entry by number, holder, amount or original description", () => {
+  const ids = (query, status = "ready") => filterRows(rows, status, query).map(row => row.id);
+  assert.deepEqual(ids("CoFFee"), [1, 2]);
+  assert.deepEqual(ids("#3", "all"), [3]);
+  assert.deepEqual(ids("sample", "review"), [6, 9]);
+  assert.deepEqual(ids("1.25"), [3]);
+  assert.deepEqual(ids("017", "matched"), [4]);
+});
+
+test("draft notes are distinct from the bank text and are searchable without changing approval payloads", () => {
+  const row = {...rows[0], draft_description:"Birthday lunch", draft_comments:"For my sister"};
+  for (const query of ["Birthday", "SISTER", "branch 017"]) {
+    assert.deepEqual(filterRows([row], "ready", query), [row]);
+  }
+  assert.deepEqual(Object.keys(approval(batch, [row], new Set([row.id]))).sort(),
+    ["action", "ids", "request_id", "revision"]);
+});
+
+test("updating only description or comments does not submit merchant, category or duplicate choices", () => {
+  const row = {...rows[5], confirmed:false, check:"abc", subcategory:null, draft_description:"", draft_comments:"Old"};
+  const fields = {merchant:{value:row.merchant}, category:{value:""}, separate:{required:true,checked:false},
+    description:{value:"Café\nbreak"}, comments:{value:""}};
+  const {onlyNotes, notes} = draftChanges(row, fields);
+  assert.equal(onlyNotes, true);
+  assert.deepEqual(notes, {id:6, check:"abc", draft_description:"Café\nbreak", draft_comments:""});
+  fields.category.value = "7";
+  fields.separate.checked = true;
+  const changes = draftChanges(row, fields);
+  assert.equal(changes.onlyNotes, false);
+  assert.deepEqual(changes.edit, {...notes, merchant:row.merchant, subcategory:7, confirm:true});
+});
+
+test("uncertain categories come first, preserving statement order and occurrence IDs within each group", () => {
+  const entries = [
+    {...purchase, id:1, status:"review", repeat:true},
+    {...purchase, id:2, status:"review", uncertain:true, subcategory:7, repeat:true},
+    {...purchase, id:3},
+    {...purchase, id:4, status:"review", uncertain:true, subcategory:null},
+    {...purchase, id:5, status:"matched"},
+  ];
+  const ids = status => filterRows(entries, status, "Coffee").map(row => row.id);
+  assert.deepEqual(ids("review"), [2,4,1]);
+  assert.deepEqual(ids("all"), [2,4,1,3,5]);
+  assert.deepEqual(ids("ready"), [3]);
+  assert.deepEqual(entries.map(row => row.id), [1,2,3,4,5]);
+});
+
+test("show the tentative category, source and question, or ask for a missing active category", () => {
+  const categories = new Map([[7, "Food / Coffee"]]);
+  const draft = {...purchase, status:"review", uncertain:true, subcategory:7,
+    category_source:"astra", reason:"Was this a gift?"};
+  assert.deepEqual(categoryPrompt(draft, categories), {label:"Tentative · Food / Coffee · Astra", reason:"Was this a gift?"});
+  assert.match(categoryPrompt({...draft, category_source:"history"}, categories).label, /Merchant history/);
+  for (const subcategory of [null, 10]) {
+    assert.deepEqual(categoryPrompt({...draft, subcategory, reason:""}, categories),
+      {label:"Missing category", reason:"What was this purchase for?"});
+  }
+  assert.equal(categoryPrompt({...draft, uncertain:false}, categories), null);
+  assert.equal(categoryPrompt({...draft, status:"matched"}, categories), null);
+});
+
+test("an uncertain category cannot enter a save even if a stale status says ready", () => {
+  const uncertain = {...purchase, id:2, uncertain:true, subcategory:7};
+  const visible = [rows[0], uncertain];
+  assert.deepEqual(filterRows(visible, "ready", ""), [rows[0]]);
+  assert.deepEqual(filterRows(visible, "review", ""), [uncertain]);
+  assert.equal(selection(batch, visible, selected).save, false);
+  assert.throws(() => approval(batch, visible, new Set([2])));
+  assert.throws(() => approval(batch, visible, selected));
+  assert.deepEqual(approval(batch, visible, new Set([1])).ids, [1]);
+});
+
+test("only selected, visible ready rows count toward net spending and approval", () => {
+  const visible = filterRows(rows, "ready", "");
+  assert.equal(selection(batch, visible, selected).net, 425n);
+  assert.equal(selection(batch, rows, selected).save, false);
+  const request = approval(batch, visible, selected);
+  assert.deepEqual(request, {action:"save", revision:4, ids:[1,2,3], request_id:request.request_id});
+  assert.match(request.request_id, /^[0-9a-f-]{36}$/);
+  selected.delete(2);
+  assert.deepEqual(request.ids, [1,2,3]);
+  assert.deepEqual(approval(batch, visible, selected).ids, [1,3]);
+  selected.add(2);
+  for (const status of ["saved","matched","excluded","pending"]) {
+    assert.throws(() => approval(batch, filterRows(rows, status, ""), selected));
+  }
+});
+
+test("unreconciled statements restrict approvals, and completed imports are read-only", () => {
+  const ready = filterRows(rows, "ready", "");
+  const partial = {...batch, verification:"rows_only"};
+  assert.throws(() => approval(partial, ready, selected));
+  assert.deepEqual(approval(partial, ready, new Set([2])).ids, [2]);
+  for (const delta of [{state:"complete"}, {state:"discarded"}, {verification:"discrepancy"}, {verification:"unknown"}]) {
+    assert.throws(() => approval({...batch, ...delta}, ready, new Set([1])));
+  }
+});
+
+test("Astra can suggest changes only for small groups of editable drafts", () => {
+  const many = Array.from({length:13}, (_, i) => ({...purchase, id:i}));
+  assert.equal(selection(batch, rows, new Set([4,5,7,8,9])).suggest, false);
+  assert.equal(selection(batch, rows, new Set([6])).suggest, true);
+  assert.equal(selection(batch, many, new Set(many.map(row => row.id))).suggest, false);
+  assert.equal(selection(batch, many, new Set(many.slice(0,12).map(row => row.id))).suggest, true);
+});
+
+test("checking previews net spending and approves only selected ready entries", () => {
+  const checking = {...batch, review_only:false, source:"BoA Checking", rows:[
+    {...purchase, id:1, kind:"deposit", status:"excluded", cents:20000},
+    {...purchase, id:2, kind:"refund", bank_cents:250, cents:-250},
+    {...purchase, id:5, bank_cents:-300, cents:300},
+    {...purchase, id:6, status:"pending"},
+    {...purchase, id:7, status:"review", activity:"funding", uncertain:true},
+  ]};
+  const ready = filterRows(checking.rows, "ready", "");
+  assert.equal(selection(checking, ready, selected).net, 50n);
+  assert.deepEqual(approval(checking, ready, selected).ids, [2, 5]);
+  assert.throws(() => approval(checking, checking.rows, selected));
+  const legacy = {...checking, review_only:true};
+  assert.equal(selection(legacy, ready, selected).suggest, true);
+  assert.throws(() => approval(legacy, ready, selected));
+});
+
+test("spending confirmation is independent of draft notes and repeated debits", () => {
+  const row = {...rows[5], activity:"wire", posting_date:"2026-04-01", confirmed:false,
+    uncertain:true, caution:"Check the transfer", reason:"Suggestion", subcategory:1, draft_description:""};
+  const controls = {merchant:{value:row.merchant}, category:{value:"1"}, separate:{required:true,checked:false},
+    description:{value:"Bank note"}, comments:{value:""}, include:{required:true,checked:false}};
+  assert.equal(draftChanges(row, controls).onlyNotes, true);
+  controls.include.checked = true;
+  const changes = draftChanges(row, controls);
+  assert.equal(changes.edit.include, true);
+  assert.equal(changes.edit.confirm, false);
+  assert.equal(changes.onlyNotes, false);
+  assert.equal(categoryPrompt(row, new Map()).reason, row.caution);
+  for (const query of ["Wire", "2026-04-01"]) assert.deepEqual(filterRows([row], "review", query), [row]);
+});
+
+test("search includes independently verified check payees and memos", () => {
+  const check = {...rows[5], description:"120", check_image:{page:4, payee:"Studio", memo:"Art lessons"}};
+  for (const query of ["Studio", "LESSONS", "120"]) {
+    assert.deepEqual(filterRows([check], "review", query), [check]);
+  }
+});

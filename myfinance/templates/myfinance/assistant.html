@@ -1,14 +1,34 @@
 {% extends "myfinance/base.html" %}
 {% load static %}
 {% block title %}MyFinance AI{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=5">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=6"></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=10">{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=14"></script>{% endblock %}
 {% block content %}
 <section class="assistant" aria-labelledby="ai-title">
   <header class="heading">
     <h1 id="ai-title">MyFinance AI</h1>
     <button class="btn" id="start-over" type="button" hidden><svg class="icon"><use href="#plus"/></svg>New chat</button>
   </header>
+  {% if open_imports %}
+    <details class="imports glass">
+      <summary>Resume an import <strong>{{ open_imports|length }}</strong></summary>
+      {% for item in open_imports %}
+        <a href="{% url 'myfinance_import_review' item.pk %}">
+          <span>
+            {% firstof item.source.name item.summary.institution "Statement PDF" %} · {% if item.start and item.end %}{{ item.start|date:"M j, Y" }} – {{ item.end|date:"M j, Y" }}{% else %}{{ item.updated_at|date:"M j, Y · g:i A" }}{% endif %}
+            <small>
+              {% if item.reader == 'apple_card/1' %}Earlier local review · Read only
+              {% elif item.state == 'open' %}Ready for review
+              {% elif item.state == 'needs_source' %}Choose an account
+              {% elif item.state == 'assigned' %}Waiting for categories
+              {% else %}Astra · {{ item.state|capfirst }}{% endif %}
+            </small>
+          </span>
+          <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg>
+        </a>
+      {% endfor %}
+    </details>
+  {% endif %}
   <div id="conversation" aria-live="polite" aria-relevant="additions"></div>
   <h2 id="welcome">How can I help?</h2>
   <div class="composer">
@@ -17,12 +37,27 @@
       <button type="button" id="stop" hidden>Stop</button>
     </div>
     <div role="alert" class="error" id="ai-error"></div>
-    <form id="message" class="glass" method="post" action="{% url 'myfinance_ai' %}" autocomplete="off">
+    <form id="message" class="glass" method="post" action="{% url 'myfinance_ai' %}" autocomplete="off"
+          data-upload="{% url 'myfinance_import_upload' %}">
       {% csrf_token %}
+      <input id="statement-file" type="file" hidden accept=".pdf,application/pdf">
+      <div id="attachment" hidden>
+        <button type="button" id="remove-file" class="icon-btn" aria-label="Remove attachment"><svg class="icon"><use href="#close"/></svg></button>
+        <strong></strong>
+        <small id="pdf-disclosure" data-reader="astra-statement">MyFinance sends the full PDF to OpenAI twice, once per independent Astra read.
+          Both reads identify your bank and account type (credit card or checking).
+          To categorize unresolved purchases, additional paid Astra requests send full bank descriptions,
+          merchant names, amounts, agreed check payees and memos, active categories and history summaries
+          including exact amount matches. This may include personal details and bank references.
+          API charges may apply. Your optional note stays local unless you use it in a correction.</small>
+      </div>
       <textarea aria-label="Message MyFinance AI" name="message" rows="2" required
                 placeholder="Describe a transaction or ask about your finances…"></textarea>
       <div class="compose-row">
-        <button class="btn primary" type="submit" disabled><span>Send</span><svg class="icon"><use href="#arrow"/></svg></button>
+        <button class="btn" id="attach" type="button" aria-label="Upload statement PDF">
+          <svg class="icon" aria-hidden="true"><use href="#plus"/></svg>Upload
+        </button>
+        <button class="btn primary" type="submit" disabled>Send</button>
       </div>
     </form>
   </div>
