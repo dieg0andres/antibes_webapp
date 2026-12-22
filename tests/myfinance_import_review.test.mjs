@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {statementUpload} from "../myfinance/static/myfinance/assistant.js";
-import {approval, categoryPrompt, detectedAccount, draftChanges, filterRows, jobStatus, pageEntries, selection, sourceChoice}
+import {approval, categoryPrompt, detectedAccount, draftChanges, effect, filterRows, incomeChanges, jobStatus,
+  pageEntries, selection, sourceChoice}
   from "../myfinance/static/myfinance/import_review.js";
 
 const purchase = {date:"2026-03-31", cents:275, holder:"A. Sample", merchant:"Village Coffee",
@@ -277,5 +278,72 @@ test("search includes independently verified check payees and memos", () => {
   const check = {...rows[5], description:"120", check_image:{page:4, payee:"Studio", memo:"Art lessons"}};
   for (const query of ["Studio", "LESSONS", "120"]) {
     assert.deepEqual(filterRows([check], "review", query), [check]);
+  }
+});
+
+const transfer = {id:10, date:"2027-02-01", posting_date:"2027-02-01", description:"Transfer from checking",
+  cents:123456, kind:"deposit", activity:"deposit", status:"ready", check:"snapshot",
+  income:{person:"maureen", bucket:"w2", month:"2027-01", warning:"", suggested:true}};
+
+test("income tags can move an incoming transfer into another month without changing its bank evidence", () => {
+  const draft = {...transfer, status:"review", income:{person:"", bucket:"", month:"2027-02", warning:""}};
+  const fields = {person:{value:"maureen"}, bucket:{value:"w2"}, month:{value:"2027-01"}};
+  assert.deepEqual(incomeChanges(draft, fields), {
+    id:10, check:"snapshot", person:"maureen", bucket:"w2", month:"2027-01", confirm:false,
+  });
+  assert.equal(draft.posting_date, "2027-02-01");
+  assert.equal(draft.income.month, "2027-02");
+  for (const query of ["MAUREEN", "W-2", "2027-02-01", "2027-01", "Jan 2027", "Suggested income"]) {
+    assert.deepEqual(filterRows([transfer], "ready", query), [transfer]);
+  }
+  for (const bucket of ["rsu", "dividends", "other"]) {
+    const row = {...transfer, income:{...transfer.income, person:"diego", bucket}};
+    assert.deepEqual(filterRows([row], "ready", bucket), [row]);
+  }
+});
+
+test("confirming an existing income amount is specific to its person, month and subcategory", () => {
+  const warning = {...transfer, income:{...transfer.income, warning:"Already entered", current_cents:0}};
+  const fields = {person:{value:"maureen"}, bucket:{value:"w2"}, month:{value:"2027-01"}};
+  assert.equal(incomeChanges(transfer, fields).confirm, false);
+  assert.equal(incomeChanges(warning, fields).confirm, true);
+  for (const [name, value] of Object.entries({person:"diego", month:"2027-02", bucket:"rsu"})) {
+    assert.equal(incomeChanges(warning, {...fields, [name]:{value}}).confirm, false);
+  }
+});
+
+test("one Save separates spending from income, sends selected snapshots and keeps deposits out of Ask Astra", () => {
+  const second = {...transfer, id:11, check:"another", cents:1};
+  const entries = [rows[0], rows[2], transfer, second];
+  const all = new Set([1,3,10,11]);
+  const mixed = selection(batch, entries, all);
+  assert.equal(mixed.suggest, false);
+  assert.equal(mixed.net, 150n);
+  assert.equal(mixed.income, 123457n);
+  assert.equal(mixed.income_count, 2);
+  assert.equal(effect(mixed), "Net spending $1.50 · Net income $1,234.57");
+  assert.equal(effect({count:2, income_count:2, income:123457, net:0}), "Net income $1,234.57");
+  assert.equal(effect({count:2, net:-5}), "Net spending −$0.05");
+  assert.deepEqual(approval(batch, entries, all).income_checks, {10:"snapshot", 11:"another"});
+  const incomeOnly = selection(batch, [transfer], all);
+  assert.equal(incomeOnly.net, 0n);
+  assert.equal(incomeOnly.suggest, false);
+  assert.deepEqual(approval(batch, [transfer], all).income_checks, {10:"snapshot"});
+  assert.deepEqual(approval(batch, entries, new Set([11])).income_checks, {11:"another"});
+  assert.equal(approval(batch, entries, new Set([1])).income_checks, undefined);
+});
+
+test("unresolved, historical, saved and excluded deposits stay out of approval", () => {
+  const picked = new Set([10]);
+  for (const change of [{status:"review", uncertain:true}, {status:"saved"}, {status:"excluded"}, {income:null},
+    {income:{...transfer.income, warning:"Review this deposit."}}, {income:{...transfer.income, bucket:""}},
+    {income:{...transfer.income, person:""}}]) {
+    const row = {...transfer, ...change};
+    assert.equal(categoryPrompt(row, new Map()), null);
+    assert.equal(selection(batch, [row], picked).suggest, false);
+    assert.throws(() => approval(batch, [row], picked));
+  }
+  for (const change of [{state:"complete"}, {review_only:true}, {verification:"discrepancy"}]) {
+    assert.throws(() => approval({...batch, ...change}, [transfer], picked));
   }
 });

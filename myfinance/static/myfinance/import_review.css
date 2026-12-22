@@ -74,7 +74,7 @@
   padding:15px 20px; margin-top:15px; background:var(--sheet); border-color:var(--halo);
   box-shadow:0 0 24px #04071424;
 }
-#effect { display:block; white-space:nowrap; overflow-x:auto; }
+#effect { display:block; }
 .selection > div { max-width:100%; }
 #selected { color:var(--secondary); font-size:13px; }
 #save { min-width:110px; }
@@ -97,6 +97,10 @@
 #detail label.confirm { display:flex; align-items:center; color:var(--gold); gap:10px; }
 #detail textarea { padding:10px 12px; height:88px; resize:vertical; }
 #detail .primary { width:100%; }
+#detail .income-draft { border-top:1px solid var(--rim); }
+.income-destination { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.income-draft .included { width:100%; }
+#detail .income-link { color:var(--accent); }
 .match { border-top:1px solid var(--rim); padding-top:12px; flex-wrap:wrap; }
 .match > div { flex:1 1 120px; }
 .match .btn { margin-left:auto; }
@@ -129,6 +133,7 @@
   .selection button { flex:1; }
 }
 @media(max-width:365px) {
+  .income-destination { grid-template-columns:minmax(0,1fr); }
   #job-steps { gap:4px; }
   #job-steps li { font-size:12px; }
 }
