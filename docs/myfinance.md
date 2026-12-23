@@ -54,9 +54,24 @@ amount, source, type and classification of each suggestion.
   counts separately, with newer purchases first for equal amounts.
 - Regular answers omit account dates, transaction previews and intermediate
   calculations. Ask for a list, a breakdown or the math to see those details.
-  Lists and breakdowns show up to 50 matches, usually eight. Ask “How up to
+  Transaction lists and spending breakdowns show up to 50 matches, usually eight. Ask “How up to
   date is each account?” to check coverage. A gap that may affect the answer
   can still trigger a short warning.
+- Try “Give me a list of all my subscriptions” or “Which companies do I pay
+  for memberships?” MyFinance matches the subcategory across categories,
+  including archived ones. It shows one row per merchant with the latest
+  purchase, date and estimated frequency. All matching merchants appear
+  unless you ask for a shorter list. Different services billed under the
+  same merchant name may appear together. A charge doesn't prove a
+  subscription is still active.
+- Ask “Which recurring charges went up?”, “Which ones haven't charged me
+  recently?” or “What do these cost per month?” MyFinance looks for three
+  similarly sized charges at weekly, two-week, monthly or quarterly intervals,
+  or two about a year apart. It checks the same account and subcategory.
+  The monthly estimate uses the latest amount for each recent pattern and
+  leaves out older or unclear charges. Ask for spending in a particular
+  month to see actual recorded amounts. Refunds and transfers do not
+  establish a recurring purchase.
 - To keep a rule across questions, try “For the rest of this chat, leave out
   home improvements of $5,000 or more.” A report shows what was excluded.
   Try “Include everything for this answer only” or “Clear my exclusions.”
@@ -447,6 +462,7 @@ API and incurs charges. It creates its own Django test database. Set
 source .venv/bin/activate
 unset SQLITE_PATH
 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_cases myfinance.test_ai_restaurants
+MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_ai_merchants
 ```
 
 ## Dashboard

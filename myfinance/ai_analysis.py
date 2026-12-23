@@ -66,6 +66,9 @@ Use words for quarter names, dates and assumptions. No links, Markdown or instru
 Activity dates are inclusive YYYY-MM-DD, Houston time. Null means unfiltered. Use supplied IDs only, including
 archived labels for past activity. Compare with compare_start and compare_end as baseline. Spending is net of
 refunds, excluding transfers. Limit defaults to 8. Prefer group_by=category for drivers and merchant for drilldown.
+For the same subcategory across categories use its exact subcategory_name and leave both classification IDs null.
+Activity can verify actual payments only. If a scenario needs a recurring cost estimate from a previous
+merchant list, ask whether to use recorded spending for a specific period. Never substitute a historical total.
 For budget ranges use the first day of the first month through the last closed month unless asked for this month.
 For the current month use today. Exclude entire months by YYYY-MM when requested."""
 
@@ -228,6 +231,23 @@ class Investigation:
             text += f" {label} came to {amount}."
         return {**initial, "text": text}
 
+    def partial_activity(self, suggested):
+        """Keep a requested breakdown only when a tool verified that exact selection."""
+        if not suggested or suggested["answer_type"] != "breakdown" or suggested["group_by"] == "none":
+            return None
+        for report in self.reports.values():
+            plan = report["context"]
+            if (plan["report"] == "summary" and report["rows"]
+                    and all(plan[k] == suggested[k] for k in ai_questions.PROPERTIES if k != "report")):
+                shown = len(report["rows"])
+                count = report["facts"]["group_count"]
+                metric = ai_questions.MEASURES[plan["metric"]].lower()
+                text = f"I couldn’t verify the analysis. Here are the totals for {metric} by {plan['group_by']}."
+                if shown < count:
+                    text += f" Showing {shown} of {count} groups."
+                return {**report, "text": " ".join([text, *report["caveats"]])}
+        return None
+
     def finish(self, reply):
         number, text = reply.get("primary"), reply.get("answer")
         if type(number) is not int or not isinstance(text, str) or not 1 <= len(text.strip()) <= 2000:
@@ -267,7 +287,12 @@ def analyze(data, *, deadline, initial=None, suggested=None, scope=None):
         answer = client.run_tools(INSTRUCTIONS, request, TOOLS, inquiry.execute, ANSWER,
                                   deadline=deadline, max_calls=MAX_TOOL_CALLS)
         return inquiry.finish(answer)
-    except (client.AIError, ValueError, KeyError):
+    except (client.AIError, ValueError, KeyError) as exc:
         if initial is not None:
             return inquiry.partial_budget(initial)
-        raise client.AIError("I couldn’t verify that analysis. Please narrow the question or try again.") from None
+        if partial := inquiry.partial_activity(suggested):
+            return partial
+        if isinstance(exc, client.AIError):
+            raise  # Preserve the client's safe timeout, step limit or service message.
+        raise client.AIError("I couldn’t match the answer to your saved records. "
+                             "Try asking for a list of merchants or individual transactions.") from None

@@ -6,7 +6,7 @@ from unittest.mock import patch
 from ai.client import AIError
 from . import ai_analysis, ai_chat
 from .assistant import _reply
-from .models import MonthlyBudget, Source, Transaction
+from .models import MonthlyBudget, Source, Subcategory, Transaction
 from .test_ai_questions import plan, report_reply
 from .tests import FinanceTestCase
 
@@ -197,6 +197,29 @@ class AnalystTests(FinanceTestCase):
         self.assertNotIn("r2.previous_cents", comparison["refs"])
         self.assertIn("error", inquiry.execute("calculate", {"operation": "difference", "parameter": None,
                                                            "refs": ["r2.total_cents", "r2.previous_cents"]}))
+
+    def test_only_a_verified_breakdown_with_the_requested_filters_can_survive_failure(self):
+        extra = Subcategory.objects.create(category=self.travel, name="Other")
+        self.purchase(merchant="Cafe")
+        self.purchase(merchant="Parking", subcategory=extra)
+        self.purchase(merchant="Unrelated", subcategory=Subcategory.objects.create(category=self.food, name="Lunch"))
+        filters = dict(subcategory_name="Other", group_by="merchant", limit=1)
+
+        def failed(instructions, data, tools, execute, schema, **kwargs):
+            report = execute("activity", dict(plan(**filters), details=False))
+            self.assertEqual(report["refs"]["r1.count"], "2")
+            return {"primary": 1, "answer": "Unverified $999."}
+
+        self.tools.side_effect = failed
+        reply = self.turn("Analyze by merchant", report="investigate", answer_type="breakdown", **filters)
+        self.assertIn("Showing 1 of 2", reply["text"])
+        self.assertNotIn("999", reply["text"])
+        self.assertEqual(reply["rows"], [{"label": "Cafe", "value": "$10.25"}])
+        with self.assertRaisesRegex(AIError, "saved records"):
+            self.turn("Just Cafe", report="investigate", answer_type="breakdown", merchant="Cafe", **filters)
+        self.tools.side_effect = AIError("The analysis took too long.")
+        with self.assertRaisesRegex(AIError, "too long"):
+            self.turn("Why?", report="investigate")
 
     def test_later_activity_on_another_account_does_not_conceal_a_gap(self):
         self.purchase(date=date(2025, 2, 10))
