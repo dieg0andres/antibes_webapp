@@ -11,7 +11,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, override_settings
 from django.urls import reverse
 
-from .models import ImportReceipt, MonthlyIncome, Source, Transaction
+from .models import ImportReceipt, ImportRow, MonthlyIncome, Source, Transaction
+from .statement_csv import read_csv
 from .statement_evidence import StatementError
 from .statement_jobs import process_next
 from .tests import FinanceTestCase
@@ -75,8 +76,8 @@ class CheckingCsvFlowTests(FinanceTestCase):
             ],
         }
 
-    def upload(self, mode="checking"):
-        file = SimpleUploadedFile("checking.csv", CSV, content_type="text/csv")
+    def upload(self, mode="checking", data=CSV):
+        file = SimpleUploadedFile("checking.csv", data, content_type="text/csv")
         response = self.client.post(reverse("myfinance_import_upload"), {
             "file": file, "reader": "astra-csv", "account_type": mode,
         })
@@ -105,6 +106,93 @@ class CheckingCsvFlowTests(FinanceTestCase):
             self.assertEqual(response.status_code, status)
         self.assertFalse(process_next())
         self.read.assert_not_called()
+
+    def december(self):
+        # Exercise the real CSV reader and worker with two independent simulated replies.
+        data = (b"Date,Description,Amount\n"
+                b"11/30/2026,Transfer from savings,90\n"
+                b"12/01/2026,Example brokerage transfer,500\n"
+                b"12/03/2026,Equity plan,300\n"
+                b"12/04/2026,Online transfer from savings,200\n"
+                b"12/05/2026,Transfer to savings,-50\n"
+                b"12/06/2026,Card payment,-40\n")
+
+        def reply(incoming):
+            entries = [("2026-11-30", 9000, incoming), ("2026-12-01", 50000, "transfer"),
+                       ("2026-12-03", 30000, "deposit"), ("2026-12-04", 20000, incoming),
+                       ("2026-12-05", -5000, "transfer"), ("2026-12-06", -4000, "payment")]
+            return {"statement": dict(
+                account_type="checking", currency="USD", institution="", complete=True, preamble_roles=[],
+                convention="negative_charges", date_order="MDY",
+                columns=dict(posting_date=1, purchase_date=0, description=2, amount=3, credit=0, balance=0),
+                rows=[dict(record=n, posting_date=day, purchase_date="", cents=cents, activity=kind, merchant="")
+                      for n, (day, cents, kind) in enumerate(entries, 2)])}
+
+        self.read.side_effect = read_csv
+        self.ask.side_effect = [reply("transfer"), reply("deposit")]
+        self.url = self.upload("auto", data)
+        self.assertTrue(process_next())
+        self.review = self.client.get(self.url).json()
+        self.assertEqual(self.review["state"], "needs_source")
+        self.post("assign", source_id=self.source.pk)
+        self.assertEqual(self.review["state"], "open")
+
+    def tag(self, number, person, bucket, expected=200, **options):
+        row = self.review["rows"][number - 1]
+        fields = dict(id=number, month="2026-12", person=person, bucket=bucket, check=row["check"])
+        self.post("income", expected, **{**fields, **options})
+
+    def test_cutoff_uses_posting_date_and_all_incoming_transfers_allow_independent_choices(self):
+        self.december()
+        self.assertContains(self.client.get(self.url.removesuffix("data/")), 'min="2026-12"')
+        self.assertEqual([row["status"] for row in self.review["rows"]],
+                         ["excluded", "review", "review", "review", "excluded", "excluded"])
+        for n in (1, 5, 6):
+            self.assertNotIn("income", self.review["rows"][n-1])
+            self.tag(n, "maureen", "w2", 409)
+        self.tag(4, "maureen", "w2", 409, month="2026-11")
+        self.post("exclude", id=2)
+        self.tag(3, "diego", "rsu")
+        self.tag(4, "maureen", "w2")
+        self.assertFalse(MonthlyIncome.objects.exists())
+        checks = {str(r["id"]): r["check"] for r in self.review["rows"] if r["status"] == "ready"}
+        self.post("save", ids=[3, 4], income_checks=checks, request_id=str(uuid4()))
+        self.assertEqual(self.review["state"], "complete")
+        self.assertEqual(self.review["receipt"]["income"], 50000)
+        self.assertCountEqual(MonthlyIncome.objects.values_list("month", "person", "bucket", "amount_cents"), [
+            (date(2026, 12, 1), "diego", "rsu", 30000), (date(2026, 12, 1), "maureen", "w2", 20000)])
+        self.assertFalse(Transaction.objects.exists())
+        self.tag(2, "maureen", "other", 409)
+
+    def test_existing_open_csv_preserves_exclusions_until_tagged_and_checks_prior_totals(self):
+        self.december()
+        prior = MonthlyIncome.objects.create(month=date(2026, 12, 1), person="maureen",
+                                             bucket="total", amount_cents=20000)
+        # Simulate an open review staged before December deposits were eligible.
+        old = ImportRow.objects.filter(number__in=[2, 3, 4])
+        old.update(decision="excluded", income=None)
+        self.review = self.client.get(self.url).json()
+        self.assertTrue(all(r["status"] == "excluded" for r in self.review["rows"]))
+        self.assertEqual(old.filter(income__isnull=True).count(), 3)
+        self.tag(3, "diego", "rsu", 409, check="stale")
+        self.tag(3, "diego", "rsu")
+        self.assertEqual(self.review["rows"][2]["status"], "ready")
+        self.tag(4, "maureen", "w2")
+        warned = self.review["rows"][3]
+        self.assertEqual(warned["status"], "review")
+        self.assertIn("unallocated income of $200.00", warned["income"]["warning"])
+        self.post("save", 409, ids=[4], income_checks={"4": warned["check"]}, request_id=str(uuid4()))
+        self.tag(4, "maureen", "w2", confirm=True)
+        approved = self.review["rows"][3]
+        self.assertEqual(approved["status"], "ready")
+        prior.amount_cents += 1
+        prior.save()
+        self.post("save", 409, ids=[4], income_checks={"4": approved["check"]}, request_id=str(uuid4()))
+        self.review = self.client.get(self.url).json()
+        self.post("exclude", id=4, check=self.review["rows"][3]["check"])
+        self.assertEqual(MonthlyIncome.objects.get(), prior)
+        self.assertEqual(old.filter(number=2, decision="excluded", income__isnull=True).count(), 1)
+        self.assertEqual(self.ask.call_count, 2)
 
     def test_unclear_type_allows_explicit_retry_on_the_original_file(self):
         self.read.side_effect = StatementError("The CSV account type is unclear.")

@@ -377,7 +377,8 @@ function init() {
       const {confirm} = incomeChanges(row, form.elements);
       warning.hidden = included.hidden = !confirm;
       skip.hidden = confirm;
-      add.textContent = confirm ? "Add deposit" : income.person && income.bucket ? "Update draft" : "Tag as income";
+      const updating = row.status !== "excluded" && income.person && income.bucket;
+      add.textContent = confirm ? "Add deposit" : updating ? "Update draft" : "Tag as income";
     }
     form.oninput = refresh;
     refresh();
@@ -436,6 +437,12 @@ function init() {
       }
     }
     if (!canReview(batch) || row.balance_only || kind === "payment" || status === "saved") return;
+    if (status === "excluded" && batch.checking_csv && row.income) {
+      const keep = button("skip", () => dialog.close(), "Keep excluded");
+      incomeForm(row, keep);
+      content.append(keep);
+      return;
+    }
     if (status === "matched" || status === "excluded") {
       content.append(button("btn", () => change("reopen", {id}, "Entry reopened."), "Reopen draft"));
       return;
@@ -559,7 +566,8 @@ function init() {
       }
       const status = statusOf(row);
       const prompt = categoryPrompt(row, categories);
-      const hint = entryHint(row, status, categories);
+      const hint = canReview(batch) && batch.checking_csv && status === "excluded" && row.income ?
+        "Deposit · Can count as income" : entryHint(row, status, categories);
       const open = button("open-entry", () => detail(row),
         el("div", "entry-info",
           el("span", "meta", "#" + row.id + " · " + day(row.income ? row.posting_date : row.date) +

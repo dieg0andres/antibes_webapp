@@ -59,6 +59,10 @@
         {% csrf_token %}
         <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
         <input type="hidden" name="version" value="{{ version }}">
+        {% if form.has_prior_total %}
+          <p class="save-row">Unallocated includes income recorded before categories were available.
+            When you move an amount into a category, subtract it from Unallocated to avoid counting it twice.</p>
+        {% endif %}
         <table aria-label="Income by source">
           <thead><tr>
             <th scope="col">Source</th>

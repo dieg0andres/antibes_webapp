@@ -96,6 +96,14 @@ def _purchase_date(printed, reported, posted, description, activity, error):
     return reported or None
 
 
+def _normalize_transfer(entry):
+    # Like checking PDFs, accept either name for a transfer in. The signed
+    # amount must still agree between reads and match the original bank cells.
+    if entry["activity"] == "transfer" and entry["cents"] > 0:
+        return {**entry, "activity": "deposit"}
+    return entry
+
+
 def _row(source, entry, audit, report, controls, signs, edge):
     number = source["record"]
     error = f"Check CSV record {number}. Its dates, type or amount could not be verified."
@@ -179,6 +187,7 @@ def reconcile(table, first, second):
     controls = _summary(table, first)
     rows, signs = [], {}
     for index, (source, entry, audit) in enumerate(zip(table["records"], first["rows"], second["rows"], strict=True)):
+        entry, audit = _normalize_transfer(entry), _normalize_transfer(audit)
         _require({**entry, "merchant": ""} == {**audit, "merchant": ""},
                  f"The two Astra reads disagree on CSV record {source['record']}. Check the original file.")
         edge = index in (0, len(table["records"]) - 1)

@@ -81,7 +81,7 @@ amount, source, type and classification of each suggestion.
 
 ### Credit card and checking CSV exports
 
-Choose **Upload PDF or CSV** in **MyFinance AI** and attach an activity export
+Choose **Upload** in **MyFinance AI** and attach an activity export
 for one USD account. Leave **Detect automatically** selected or choose
 **Checking / debit card** or **Credit card** if the account type is unclear.
 Press **Send**. Use a UTF-8 CSV with one transaction table, up to 1,000 records
@@ -112,7 +112,7 @@ totals with the original file. Pending activity stays out of posted totals.
   transfers count toward account activity and stay excluded from spending.
   Refunds reduce spending. Cash, checks, peer payments, wires, investment
   funding and uncertain debits need your confirmation. CSVs have no check
-  images. Eligible deposits from January 2027 onward can be
+  images. Eligible deposits from December 2026 onward can be
   [tagged as income](#income-from-checking-statements) before approval.
 - **Credit card** shows purchases, refunds, payments and net spending under
   **Calculated totals and file**. These totals cannot establish that the export
@@ -131,7 +131,7 @@ starts another paid pair of reads.
 
 ### Credit card and checking statement PDFs
 
-With MyFinance AI enabled, select **Upload PDF or CSV** in the composer on a phone
+With MyFinance AI enabled, select **Upload** in the composer on a phone
 or computer. Choose one unlocked statement PDF and press **Send**. A note
 is optional. MyFinance accepts one USD credit card or checking account per
 file, up to 8 MiB, 40 pages and 1,000 activity entries.
@@ -207,7 +207,7 @@ handwriting leaves the disputed fields out. The check still needs review.
   reduces spending. The detail view keeps the bank sign and the original
   description, including references. A separate purchase date takes precedence
   over the bank date for spending. Card repayments and outgoing internal
-  transfers stay in **Excluded**. New checking deposits from January 2027,
+  transfers stay in **Excluded**. New checking deposits from December 2026,
   including incoming transfers, can be [tagged as income](#income-from-checking-statements).
   For cash, peer payments, wires, account funding,
   checks and unclear debits, confirm **Count this debit as spending** or
@@ -281,8 +281,10 @@ handwriting leaves the disputed fields out. The check still needs review.
 #### Income from checking statements
 
 1. Upload a checking PDF or CSV in **MyFinance AI**. In statement review,
-   choose **Deposits** to see incoming transfers and direct deposits. Open
-   an entry and choose **Maureen** or **Diego** and **W-2**, **RSU**,
+   choose **Deposits** to see posted deposits from December 1, 2026 onward.
+   Incoming transfers from any sender or account are eligible, including
+   transfers from savings. Open an entry and choose **Maureen** or **Diego**
+   and **W-2**, **RSU**,
    **Dividends** or **Other**. Use **Exclude this entry** for non-income deposits.
 2. The income month starts at the bank posting month. For a February 1
    transfer of January pay, choose January. The original date, bank balance
@@ -303,8 +305,11 @@ as another deposit, or a manual total exists. Choose **Already included** to
 leave the total alone. Choose **Add deposit** only when the payment is missing,
 then select and save the draft. A changed total or suggestion requires a fresh
 review. Corrections in Net Income preserve the statement's approval history.
-Deposits posted through December 2026, pending credits and merchant refunds
-cannot be tagged as income. Previously staged statements keep their decisions.
+Deposits posted through November 2026, pending credits and merchant refunds
+cannot be tagged as income. For an open CSV review with previously excluded
+December deposits, select **Deposits** or **Excluded**. Open a deposit and
+choose **Keep excluded** or fill in the fields and choose **Tag as income**.
+You can reuse the existing review without another pair of Astra reads.
 
 #### Local testing and retention
 
@@ -322,7 +327,9 @@ and enforces one current automatic import per file fingerprint, including
 unassigned jobs. The uploader also looks for matching earlier Astra reviews.
 Migration `0010_statement_income` adds a nullable income tag to statement rows
 and marks totals sourced entirely from statements. Legacy totals retain
-manual protection. No data import or backfill is needed. Run the offline
+manual protection. Migration `0011_december_income` allows detailed income
+from December 2026 while preserving existing monthly totals. No data import
+or backfill is needed. Run the offline
 tests with `python manage.py test myfinance.test_income_statement_flow
 myfinance.test_statement_income myfinance.test_income_matching myfinance.test_income`.
 The migration leaves existing ledger transactions and approvals unchanged.
@@ -595,14 +602,17 @@ menu, use the arrows, or open a recorded month in the annual table.
 Links such as `/personal_finance/net-income/?month=2027-01` keep the month
 when you unlock MyFinance.
 
-- Through December 2026, the page shows one read-only take-home amount per
+- Through November 2026, the page shows one read-only take-home amount per
   person per recorded month. The first year covers August through December 2025.
-- From January 2027, enter each person's monthly net USD amount for **W-2**,
+- From December 2026, enter each person's monthly net USD amount for **W-2**,
   **RSU**, **Dividends** and **Other**. Combine multiple payments in the same
   field. You can paste an amount such as `$1,234.56`. Leave a field blank to
   skip or clear it. Enter `0` to record zero.
+- Previously recorded December totals appear as **Unallocated**. When moving
+  an amount to a category, reduce the unallocated amount by the same amount.
+  Statement review warns if a deposit could already be counted there.
 - The monthly and calendar-year totals update while you type. **Save month**
-  saves all eight fields together. If another tab has saved the same month,
+  saves all fields together. If another tab has saved the same month,
   review the latest amounts before trying again.
 - A dash means no amount was entered. Year totals cover recorded amounts only.
   The count includes months with at least one entry, including an explicit zero.

@@ -179,6 +179,7 @@ class AssistantTests(FinanceTestCase):
     def test_unified_page_and_single_interpretation_for_each_turn(self):
         self.assertContains(self.page, "How can I help?")
         self.assertContains(self.page, 'href="#plus"/></svg>Upload')
+        self.assertNotContains(self.page, "Upload PDF or CSV")
         self.assertContains(self.page, 'type="submit" disabled>Send</button>')
         self.assertContains(self.page, 'accept=".pdf,application/pdf,.csv,text/csv"')
         self.assertContains(self.page, 'id="pdf-disclosure"')

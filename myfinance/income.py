@@ -35,12 +35,18 @@ class IncomeForm(MonthlyForm):
     def __init__(self, saved, data=None):
         super().__init__(data)
         self.cells = {}
-        for bucket, label in INCOME_BUCKETS.items():
+        self.buckets = dict(INCOME_BUCKETS)
+        self.has_prior_total = any(bucket == "total" for person, bucket in saved)
+        if self.has_prior_total:
+            self.buckets["total"] = "Unallocated"
+        for bucket, label in self.buckets.items():
             for person, name in INCOME_PEOPLE.items():
                 key = (person, bucket)
                 field = self.cells[key] = f"{person}_{bucket}"
                 initial = amount(saved[key].amount_cents) if key in saved else ""
                 self.fields[field] = IncomeAmountField(f"{name} {label} in USD", initial)
+                if bucket == "total" and key not in saved:
+                    self.fields[field].widget.attrs["readonly"] = True
 
     def save(self, month, saved):
         for (person, bucket), field in self.cells.items():
@@ -49,6 +55,8 @@ class IncomeForm(MonthlyForm):
             if value is None:
                 if row:
                     row.delete()
+            elif bucket == "total" and row is None:
+                raise ValidationError("Choose an income category for new amounts.")
             elif not row or row.amount_cents != value:
                 row = row or MonthlyIncome(month=month, person=person, bucket=bucket)
                 row.amount_cents = value
@@ -75,7 +83,8 @@ def month_choices(month, today):
     years = {day.year for day in choices} | {today.year + 1, month.year + 1}
     for year in years:
         if INCOME_BREAKDOWN_START.year <= year <= 9999:
-            choices.update(month.replace(year=year, month=i) for i in range(1, 13))
+            first = INCOME_BREAKDOWN_START.month if year == INCOME_BREAKDOWN_START.year else 1
+            choices.update(month.replace(year=year, month=i) for i in range(first, 13))
     return sorted(choices)
 
 
@@ -95,7 +104,7 @@ def overview(month, rows, form):
             year_label = f"{first:%b}–{last:%b %Y}" if first != last else f"{first:%b %Y}"
     lines = []
     if form is not None:
-        for bucket, label in INCOME_BUCKETS.items():
+        for bucket, label in form.buckets.items():
             fields = [form[form.cells[person, bucket]] for person in INCOME_PEOPLE]
             subtotal = totals(row for row in current if row.bucket == bucket)[-1]
             lines.append({"label": label, "fields": fields, "total": display(subtotal)})

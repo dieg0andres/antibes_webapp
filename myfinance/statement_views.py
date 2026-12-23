@@ -17,7 +17,7 @@ from main.private_access import private_view
 
 from . import statement_csv
 from .assistant import _admit
-from .models import ImportBatch
+from .models import INCOME_BREAKDOWN_START, ImportBatch
 from .statement_accounts import READERS, existing
 from .statement_astra import MAX_BYTES
 from .statement_categories import DISCLOSURE
@@ -100,7 +100,9 @@ def upload(request):
 def review(request, batch_id):
     _enabled()
     get_object_or_404(ImportBatch.objects.only("pk"), pk=batch_id)
-    return render(request, "myfinance/import_review.html", {"batch_id": batch_id})
+    return render(request, "myfinance/import_review.html", {
+        "batch_id": batch_id, "income_start": INCOME_BREAKDOWN_START,
+    })
 
 
 @transaction.atomic

@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from . import statement_csv
 from .forms import TransactionForm
-from .models import ImportBatch, ImportReceipt, ImportRow, Source, Subcategory, Transaction
+from .models import INCOME_BREAKDOWN_START, ImportBatch, ImportReceipt, ImportRow, Source, Subcategory, Transaction
 from .statement_accounts import LEGACY_CHECKING, READERS, compatible_source, existing, source_valid
 from .statement_astra import READER
 from .statement_categories import DISCLOSURE
@@ -133,6 +133,14 @@ class Review:
             active=True, category__active=True,
         )}
         self.rows = {row.number: row for row in batch.rows.select_related("transaction")}
+        # Earlier checking CSVs automatically excluded December deposits. Offer
+        # the income form in open reviews without changing a decision on GET.
+        self.checking_csv = (batch.is_csv and batch.summary.get("checking_csv") is True
+                             and batch.verification == "csv_verified")
+        if self.checking_csv and batch.state == "open":
+            for row in self.rows.values():
+                if row.decision == "excluded" and row.income is None:
+                    row.income = initial_income(batch.summary, row.evidence)
         self.deposits = DepositReview(batch, self.rows.values())
         self.page_review = page_review(batch, self.rows.values())
         self.linked = {row.transaction_id for row in self.rows.values() if row.transaction_id}
@@ -165,6 +173,9 @@ class Review:
         ready = (not uncertain and evidence["kind"] in SPENDING and (confirmed or not (matches or repeat)))
         if row.proposed_subcategory is not None and category is None:
             reason = "This classification is no longer active. Choose a category."
+        if (self.batch.is_csv and evidence["kind"] == "deposit" and row.decision == "excluded"
+                and date.fromisoformat(evidence["posting_date"]) < INCOME_BREAKDOWN_START):
+            reason = f"Income tagging starts with deposits posted in {INCOME_BREAKDOWN_START:%B %Y}."
         if evidence.get("pending"):
             reason = "Pending. Wait for the final posted charge."
         if row.income is None and row.decision in ("saved", "matched") and not row.transaction_id:
@@ -208,10 +219,14 @@ class Review:
             "rows": [self.details(row) for row in self.rows.values()],
         }
 
-    def open_row(self, number):
-        if type(number) is not int or number not in self.rows or self.rows[number].decision:
+    def open_row(self, number, *, tag_income=False):
+        row = self.rows.get(number) if type(number) is int else None
+        if (tag_income and self.checking_csv and row and row.decision == "excluded"
+                and row.income is not None and initial_income(self.batch.summary, row.evidence)):
+            return row
+        if not row or row.decision:
             raise ReviewError("Choose an open entry.")
-        return self.rows[number]
+        return row
 
     def change(self, data):
         action, number = data["action"], data.get("id")
@@ -222,7 +237,7 @@ class Review:
                 raise ReviewError("This decision cannot be reopened.")
             row.decision, row.transaction, row.linked_id, row.confirmation = "", None, None, ""
         else:
-            row = self.open_row(number)
+            row = self.open_row(number, tag_income=action == "income")
             detail = self.details(row)
             if action == "exclude":
                 # "Already included" relies on the total in another tab still being current.
@@ -233,7 +248,8 @@ class Review:
             elif action == "income":
                 tag = destination(data)
                 if row.income is None or not tag:
-                    raise ReviewError("Choose a posted deposit, person, income type and month from January 2027.")
+                    raise ReviewError("Choose a posted deposit, person, income type and month from "
+                                      f"{INCOME_BREAKDOWN_START:%B %Y}.")
                 if data.get("check") != detail["check"]:
                     raise ReviewError("Income has changed. Reload and check this deposit again.")
                 if data.get("confirm") is True:
@@ -242,7 +258,7 @@ class Review:
                     row.confirmation = detail["check"]
                 else:
                     row.confirmation = ""
-                row.income, row.manual = tag, True
+                row.income, row.manual, row.decision = tag, True, ""
             elif row.evidence["kind"] not in SPENDING:
                 raise ReviewError("Leave this entry for review or exclude it.")
             elif data.get("check") != detail["check"]:
