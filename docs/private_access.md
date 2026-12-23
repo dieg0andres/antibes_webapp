@@ -12,8 +12,8 @@ keep their existing access.
 ## App directory
 
 Open **MyFinance**, **My Todoist**, **Fleet**, **Bridge**, **GioTube** or
-**Tag 2.0** from the six tiles. The **Home** button at the top right of
-each app returns to the directory. On phones it shows just the house icon.
+**Tag 2.0** from the six tiles. The house icon at the top right of
+each app returns to the directory.
 Bridge has Home on the phone remote only. Its full-screen displays keep
 their usual controls.
 

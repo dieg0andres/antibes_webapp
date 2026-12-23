@@ -1,21 +1,15 @@
-/* Keep the same target, label and focus treatment within each app's own palette. */
+/* Keep a full tap target around the small icon in each app's own palette. */
 a.antibes-home {
   box-sizing: border-box;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-width: 44px;
-  min-height: 44px;
-  padding-inline: 8px;
+  width: 44px;
+  height: 44px;
   border-radius: 11px;
   color: inherit;
   opacity: .8;
-  font: 550 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  letter-spacing: normal;
-  text-transform: none;
-  text-decoration: none;
 }
 a.antibes-home > svg { display: block; width: 19px; height: 19px; }
 a.antibes-home:is(:hover, :focus-visible) {
@@ -23,6 +17,3 @@ a.antibes-home:is(:hover, :focus-visible) {
   background: color-mix(in srgb, currentColor 9%, transparent);
 }
 a.antibes-home:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-@media (max-width: 600px) {
-  a.antibes-home > span { display: none; }
-}

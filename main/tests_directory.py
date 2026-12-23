@@ -6,8 +6,10 @@ from urllib.parse import urlsplit
 from django.contrib.auth.hashers import make_password
 from django.contrib.staticfiles import finders
 from django.core.management import get_commands
+from django.template.loader import render_to_string
 from django.test import SimpleTestCase, override_settings
 from django.urls import URLResolver, get_resolver, include, path, resolve, reverse
+from django.utils.html import strip_tags
 from PIL import Image
 
 from main.views_helpers.directory import build_directory
@@ -32,6 +34,13 @@ urlpatterns = [
 class DirectoryTests(SimpleTestCase):
     def setUp(self):
         self.client.defaults["HTTP_HOST"] = "127.0.0.1:8000"
+
+    def test_shared_home_link_is_icon_only_with_an_accessible_name(self):
+        link = render_to_string("main/home_link.html")
+        self.assertIn('href="/"', link)
+        self.assertIn('aria-label="Antibes home"', link)
+        self.assertIn("<svg", link)
+        self.assertEqual(strip_tags(link).strip(), "")
 
     def test_directory_shares_finance_controls_but_keeps_its_own_preferences_and_identity(self):
         page = self.client.get("/")
