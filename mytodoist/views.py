@@ -31,6 +31,7 @@ ASSET_ROOT = Path(__file__).with_name("static") / "mytodoist"
 APP_SHELL = (
     "mytodoist/templates/mytodoist/workspace.html",
     "mytodoist/templates/mytodoist/pwa_head.html",
+    "main/templates/main/home_link.html",
     "main/templates/main/mytodoist_dashboard.html",
     "mytodoist/service-worker.js",
 )

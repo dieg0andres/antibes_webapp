@@ -30,6 +30,7 @@ button:active, a:active { opacity: .65; }
     background: linear-gradient(var(--paper) calc(100% - 9px), transparent);
     pointer-events: none;
 }
+#toolbar .antibes-home { pointer-events: auto; }
 .view-controls, .tab-strip, .round {
     background: rgb(255 255 255 / .86);
     -webkit-backdrop-filter: blur(15px) saturate(140%);
@@ -184,6 +185,13 @@ h2 { font-size: clamp(18px, 4.9vw, 21px); font-weight: 680; letter-spacing: -.02
     color: var(--blue); border-bottom: 1px solid var(--line); font-size: 16px;
 }
 .selecting #toolbar button { min-height: 44px; }
+@media (max-width: 379px) {
+    /* Keep the native appearance picker and all actions on one line. */
+    #appearance { width: 44px; padding-inline: 42px 0; }
+    .theme-switch svg { left: 14px; }
+    .theme-switch .i-down { display: none; }
+    .selecting #toolbar { font-size: 14px; }
+}
 .selecting h1 { margin-top: 10px; }
 .pick-task { text-align: left; }
 .pick-task .ring { color: transparent; border: 1.5px solid #abb0bb; }

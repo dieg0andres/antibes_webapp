@@ -83,6 +83,17 @@ class WorkspaceTests(TestCase):
         self.assertEqual(self.client.get(self.url, HTTP_HOST="app.antibesln.com", secure=True).status_code, 503)
         self.assertEqual(self.client.get(self.url, REMOTE_ADDR="192.0.2.1").status_code, 404)
 
+    def test_single_home_link_is_outside_the_dynamic_task_controls(self):
+        for path in (self.url, reverse("mytodoist_dashboard")):
+            with self.subTest(path=path):
+                page = self.client.get(path)
+                self.assertTemplateUsed(page, "main/home_link.html")
+                self.assertContains(page, 'href="/"', count=1)
+                self.assertContains(page, '/static/main/css/home_link.css')
+                toolbar = page.content.decode().split('<header id="toolbar">')[1].split('</header>')[0]
+                self.assertIn('<div id="task-tools"></div>', toolbar)
+                self.assertIn('aria-label="Antibes home"', toolbar)
+
     def test_workspace_and_dashboard_version_styles_and_all_imports(self):
         for url in (self.url, reverse("mytodoist_dashboard")):
             with self.subTest(url=url):

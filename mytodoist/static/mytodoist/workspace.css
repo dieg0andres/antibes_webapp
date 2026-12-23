@@ -161,8 +161,9 @@ main { margin-left: var(--side); padding: 0 55px 100px; }
 #toolbar {
     position: sticky; top: 0; z-index: 2; height: var(--controls-height);
     padding-top: var(--top); margin-inline: -35px;
-    display: flex; align-items: center; gap: 6px; background: var(--paper);
+    display: flex; align-items: center; justify-content: flex-end; gap: 6px; background: var(--paper);
 }
+#task-tools { display: contents; }
 .display { display: flex; gap: 8px; align-items: center; height: 30px; padding: 0 9px;
     color: var(--ink); border-radius: 5px; font-size: 13px; font-weight: 500; }
 .theme-switch { display: flex; align-items: center; position: relative; pointer-events: auto; }

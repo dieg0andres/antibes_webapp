@@ -8,6 +8,17 @@ const names = items => items.map(i => [i.id, i.name]);
 export const priorities = [1, 2, 3, 4].map(n => [n, "Priority " + n]);
 const close = tool("cancel", "close", "Close");
 
+// Snapshot the actual form once the picker defaults are applied. Unnamed search
+// boxes and camera inputs stay out, as they do on submit. Pictures are separate.
+export function watchDraft(readFields, pictures) {
+    const original = JSON.stringify([...readFields()]);
+    return () => {
+        const fields = readFields();
+        pictures?.appendTo(fields);
+        return fields.has("pictures") || fields.has("remove_picture") || JSON.stringify([...fields]) !== original;
+    };
+}
+
 export function quickDates(today) {
     const choices = Object.entries(dateChoices(today));
     return `<div class="quick-dates">${choices.map(([label, day]) =>

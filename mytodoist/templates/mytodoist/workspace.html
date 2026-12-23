@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="{% static 'mytodoist/dashboard.css' %}?v={{ version }}">
   <link rel="stylesheet" href="{% static 'mytodoist/phone.css' %}?v={{ version }}" media="(max-width: 600px)">
   <link rel="stylesheet" href="{% static 'mytodoist/push-settings.css' %}?v={{ version }}">
+  <link rel="stylesheet" href="{% static 'main/css/home_link.css' %}?v=1">
   <script type="importmap">{{ import_map|safe }}</script>
   <script type="module" src="{% static 'mytodoist/workspace.js' %}?v={{ version }}"></script>
 </head>
@@ -21,7 +22,10 @@
   <aside id="sidebar" aria-label="Task navigation"></aside>
   <button type="button" id="scrim" data-action="sidebar" aria-label="Close sidebar"></button>
   <main id="content" tabindex="-1">
-    <header id="toolbar"></header>
+    <header id="toolbar">
+      <div id="task-tools"></div>
+      {% include "main/home_link.html" %}
+    </header>
     <div id="page">{% block content %}{% endblock %}</div>
   </main>
   <nav id="dock" aria-label="Task views" hidden></nav>
@@ -44,7 +48,6 @@
 
   <template id="account">
     <button type="button" class="menu-row" data-push-settings>Notifications</button>
-    <a class="menu-row" href="{% url 'index' %}">App directory</a>
     <a class="menu-row" href="{% url 'mytodoist_dashboard' %}">Dashboard</a>
     {% if can_lock %}
       <form action="{% url 'mytodoist' %}" method="post">
