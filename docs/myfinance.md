@@ -79,9 +79,44 @@ amount, source, type and classification of each suggestion.
   exclusions and unsaved text drafts. PDF reviews survive. No financial information is queued for
   offline use.
 
+### Credit card CSV exports
+
+Choose **Upload PDF or CSV** in **MyFinance AI**, attach one USD credit card
+activity export, and press **Send**. Use a UTF-8 CSV with one header and up to
+1,000 transactions (512 KiB). Commas, semicolons and tabs are supported.
+Use the PDF option for checking accounts.
+
+MyFinance checks the table structure locally before queuing a paid job.
+It sends the CSV contents, including any personal information, to OpenAI in
+two independent paid Astra requests. Each receives the header, any introductory
+fields and the original numbered records. Neither receives the filename, your
+note, history, chat, tools or the other answer. Astra identifies the columns,
+date order, card balance signs and transaction types for this upload. The layout
+can vary by issuer. MyFinance checks that the reads agree, that every record
+appears once in order and that dates and exact cents match the source cells.
+It copies descriptions and cardholder names directly from those cells.
+If the issuer is missing or ambiguous, **Choose an account** lets you select
+the card without repeating the reads.
+
+**CSV verified** means the entries passed these checks. The date range comes
+from the entries. **Calculated totals and file** shows purchases, refunds,
+payments and net spending from the rows. These totals cannot establish that
+the export covers a complete billing cycle or reconciles to the card balance.
+Compare them with your export, especially the signs of charges and credits.
+Pending and unclear activity stays out of the totals and cannot be saved.
+Payments are excluded from spending. Interest charges stop the import.
+
+The same duplicate warnings, local category history, additional paid Astra
+category suggestions, **Ask Astra**, and explicit **Save** apply to both
+formats. Previously saved PDF entries can appear as possible matches. Use
+**Ready** to select and approve multiple entries together. Uploading the
+identical CSV resumes the original review. If the reads disagree or the rows
+fail validation, no transactions are staged. Check the file before retrying,
+as a retry starts another paid pair of reads.
+
 ### Credit card and checking statement PDFs
 
-With MyFinance AI enabled, select **+ Upload** in the composer on a phone
+With MyFinance AI enabled, select **Upload PDF or CSV** in the composer on a phone
 or computer. Choose one unlocked statement PDF and press **Send**. A note
 is optional. MyFinance accepts one USD credit card or checking account per
 file, up to 8 MiB, 40 pages and 1,000 activity entries.
@@ -268,7 +303,7 @@ to import rows. Existing choices and ledger transactions are unchanged.
 Migration `0007_statement_draft_notes` adds two initially blank text fields to
 import rows. The ledger already has description and comments fields.
 Migration `0008_detect_statement_account` lets an import wait for an account
-and enforces one current automatic import per PDF fingerprint, including
+and enforces one current automatic import per file fingerprint, including
 unassigned jobs. The uploader also looks for matching earlier Astra reviews.
 Migration `0010_statement_income` adds a nullable income tag to statement rows
 and marks totals sourced entirely from statements. Legacy totals retain
@@ -278,7 +313,7 @@ myfinance.test_statement_income myfinance.test_income_matching myfinance.test_in
 The migration leaves existing ledger transactions and approvals unchanged.
 Run `python manage.py test myfinance.test_ai_client myfinance.test_statement_astra
 myfinance.test_statement_checking myfinance.test_statement_suggestions myfinance.test_statement_categories
-myfinance.test_statement_import` and
+myfinance.test_statement_import myfinance.test_statement_csv myfinance.test_csv_statement_flow` and
 `python tools/check_js_tests.py --run`. The synthetic PDF builder is
 `myfinance.statement_fixtures.apple_pdf`. Its default sample closes at $169.50
 with two identical $24 purchases, a prior-month $4.50 purchase, a $70 charge,
@@ -295,8 +330,8 @@ outputs. Live extraction accuracy on new layouts remains unverified.
 
 Run `python manage.py process_finance_imports` in a separate process with the
 same worktree database and key configuration. The SQLite batch is the queue.
-The worker claims one PDF at a time and releases the database lock before
-calling Astra. You can close the tab while it runs. A stopped PDF read becomes
+The worker claims one statement at a time and releases the database lock before
+calling Astra. You can close the tab while it runs. A stopped read becomes
 retryable after 15 minutes without progress when the worker is running again.
 **Retry with Astra** restarts both direct reads and can incur new charges. Only
 an explicit retry restarts a failed attempt. Discarding a running import
@@ -304,7 +339,7 @@ prevents late results from reopening it. An in-flight call may still be billed.
 The worker stores verified rows before requesting categories. If categorization
 fails or stops for 15 minutes, the review opens with all completed groups intact.
 Resolve remaining entries manually or select them and use **Ask Astra**.
-The worker never repeats the PDF reads to recover missing categories.
+The worker never repeats the original reads to recover missing categories.
 
 Private originals use random names under
 `data_store/finance_imports/`, outside public media. Completion and discard remove

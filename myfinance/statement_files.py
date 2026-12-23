@@ -14,19 +14,24 @@ from .models import ImportBatch
 RETENTION = timedelta(days=7)
 
 
-def original(key):
-    return settings.MYFINANCE_IMPORT_DIR / f"{key.hex}.pdf"
+def original(key, *, csv=False):
+    suffix = ".csv" if csv else ".pdf"
+    return settings.MYFINANCE_IMPORT_DIR / (key.hex + suffix)
 
 
-def store(key, data):
-    path = original(key)
+def store(key, data, *, csv=False):
+    path = original(key, csv=csv)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as stream:
         stream.write(data)
 
 
 def remove_after_commit(key):
-    transaction.on_commit(lambda: original(key).unlink(missing_ok=True), robust=True)
+    def remove():
+        for csv in (False, True):
+            original(key, csv=csv).unlink(missing_ok=True)
+
+    transaction.on_commit(remove, robust=True)
 
 
 def expire_files():
@@ -37,10 +42,12 @@ def expire_files():
         with transaction.atomic():
             if expired.filter(pk=key).update(expires_at=None):
                 remove_after_commit(key)
-    for path in settings.MYFINANCE_IMPORT_DIR.glob("*.pdf"):
+    for path in settings.MYFINANCE_IMPORT_DIR.glob("*"):
+        if path.suffix not in (".pdf", ".csv"):
+            continue
         try:
             key = UUID(path.stem)
-            if path != original(key) or path.stat().st_mtime > (now - RETENTION).timestamp():
+            if path.stem != key.hex or path.stat().st_mtime > (now - RETENTION).timestamp():
                 continue
         except (FileNotFoundError, ValueError):
             continue

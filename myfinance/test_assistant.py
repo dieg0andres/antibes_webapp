@@ -180,8 +180,10 @@ class AssistantTests(FinanceTestCase):
         self.assertContains(self.page, "How can I help?")
         self.assertContains(self.page, 'href="#plus"/></svg>Upload')
         self.assertContains(self.page, 'type="submit" disabled>Send</button>')
-        self.assertContains(self.page, 'accept=".pdf,application/pdf"')
+        self.assertContains(self.page, 'accept=".pdf,application/pdf,.csv,text/csv"')
         self.assertContains(self.page, 'id="pdf-disclosure"')
+        self.assertContains(self.page, 'id="csv-disclosure"')
+        self.assertContains(self.page, 'data-reader="astra-card-csv"')
         for text in ("data-task", "Describe up to", "USD · Houston", "GPT-6.3 Astra", 'maxlength="4000"',
                      'class="spark"', 'id="examples"', 'name="research"', "Look up unknown merchants"):
             self.assertNotContains(self.page, text)

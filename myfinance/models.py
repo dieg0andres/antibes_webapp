@@ -276,6 +276,12 @@ class ImportBatch(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     expires_at = models.DateTimeField(null=True, db_index=True)
 
+    @property
+    def is_csv(self):
+        # Both formats use the same statement reader and exact-file uniqueness constraint.
+        # Reviews created before CSV support are PDFs.
+        return self.summary.get("format") == "csv"
+
     class Meta:
         constraints = [
             # A statement may be queued with no source. SQLite treats NULLs as distinct.

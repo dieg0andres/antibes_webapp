@@ -1,5 +1,6 @@
 """Offline credit card CSV integration through the shared statement worker and review API."""
 
+import os
 from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,9 +16,11 @@ from django.utils import timezone
 from ai.client import AIError
 
 from .models import ImportBatch, ImportReceipt, Transaction
+from .statement_csv import MAX_BYTES, read_csv
 from .statement_files import expire_files
 from .statement_fixtures import apple_pdf, astra_report
 from .statement_jobs import process_next
+from .test_statement_csv import EXPORT, report
 from .tests import FinanceTestCase
 
 
@@ -94,6 +97,78 @@ class CardCsvFlowTests(FinanceTestCase):
         self.assertEqual(response.status_code, expected, response.content[:250])
         if expected == 200:
             self.review = response.json()
+
+    def test_csv_requires_a_matching_disclosure_and_valid_private_upload(self):
+        url = reverse("myfinance_import_upload")
+        for code, name, data, mime, reader in (
+            (409, "card.csv", CSV, "text/csv", "astra-statement"),
+            (409, "card.pdf", apple_pdf(), "application/pdf", "astra-card-csv"),
+            (422, "card.csv", CSV, "application/pdf", "astra-card-csv"),
+            (422, "card.csv", apple_pdf(), "text/csv", "astra-card-csv"),
+            (422, "card.csv", CSV + b"x" * MAX_BYTES, "text/csv", "astra-card-csv"),
+            (422, "card.csv", b"not a table", "text/csv", "astra-card-csv"),
+        ):
+            response = self.client.post(url, {"file": SimpleUploadedFile(name, data, content_type=mime),
+                                              "reader": reader}, HTTP_X_CSRFTOKEN=self.csrf)
+            self.assertEqual(response.status_code, code)
+        self.assertFalse(ImportBatch.objects.exists())
+        self.assertFalse(process_next())
+        self.ask.assert_not_called()
+
+    def test_real_csv_reader_through_worker_stops_on_disagreement_before_categories(self):
+        self.read.side_effect = read_csv
+        self.source.name = "Example Card"
+        self.source.save()
+        self.url = self.upload("private-filename.CSV", EXPORT, "application/vnd.ms-excel")
+        other = report()
+        other["rows"][1]["cents"] += 1
+        self.ask.side_effect = [report(), other]
+        self.process()
+        self.assertEqual(self.review["state"], "failed")
+        self.assertIn("disagree", self.review["error"])
+        self.assertFalse(ImportBatch.objects.get().rows.exists())
+        self.assertFalse(Transaction.objects.exists())
+        self.assertEqual(self.ask.call_count, 2)
+        for call in self.ask.call_args_list:
+            self.assertNotIn("private-filename", str(call))
+            self.assertNotIn("Private note", str(call))
+        self.post("retry", reader="astra-card-csv")
+        self.ask.side_effect = [report(), report(), {
+            "choices": [dict(id=n, subcategory=self.other.pk, review=False, basis="Food") for n in (1, 2)]}]
+        self.process()
+        self.assertEqual(self.review["state"], "open")
+        self.assertEqual(self.review["source"], "Example Card")
+        self.assertEqual(self.ask.call_count, 5)
+        self.assertEqual([r["status"] for r in self.review["rows"]], ["review", "review", "review", "excluded"])
+        self.assertTrue(self.review["rows"][0]["repeat"])
+        self.post("save", 409, ids=[1, 2], request_id=str(uuid4()))
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_changed_csv_or_stalled_attempt_keeps_format_and_never_auto_retries(self):
+        self.url = self.upload()
+        batch = ImportBatch.objects.get()
+        ImportBatch.objects.update(state="reading", updated_at=timezone.now() - timedelta(minutes=20))
+        self.assertFalse(process_next())
+        self.review = self.client.get(self.url).json()
+        self.assertEqual((self.review["state"], self.review["format"]), ("failed", "csv"))
+        self.post("retry", reader="astra-card-csv")
+        (self.folder / f"{batch.pk.hex}.csv").write_bytes(CSV + b"\n")
+        self.process()
+        self.assertEqual(self.review["state"], "failed")
+        self.assertIn("changed", self.review["error"])
+        self.read.assert_not_called()
+        self.ask.assert_not_called()
+
+    def test_only_csv_verified_credit_card_rows_allow_csv_approval(self):
+        self.url = self.upload()
+        self.process()
+        batch = ImportBatch.objects.get()
+        for verification, overrides in (("reconciled", {}), ("csv_verified", {"format": "pdf"}),
+                                        ("csv_verified", {"account_type": "checking"}),
+                                        ("csv_verified", {"currency": "CAD"})):
+            ImportBatch.objects.update(verification=verification, summary={**batch.summary, **overrides})
+            self.post("save", 409, ids=[1], request_id=str(uuid4()))
+        self.assertFalse(Transaction.objects.exists())
 
     def test_private_resume_bulk_approval_and_exactly_once_receipt(self):
         self.url = self.upload()
@@ -199,8 +274,15 @@ class CardCsvFlowTests(FinanceTestCase):
         self.upload("card.pdf", apple_pdf(), "application/pdf", "astra-statement")
         pdf = ImportBatch.objects.exclude(pk=batch.pk).get()
         ImportBatch.objects.filter(pk=batch.pk).update(expires_at=timezone.now() - timedelta(days=1))
+        orphan = self.folder / f"{uuid4().hex}.csv"
+        untouched = self.folder / "non-import.csv"
+        for path in (orphan, untouched):
+            path.write_bytes(CSV)
+            os.utime(path, (1, 1))
         with self.captureOnCommitCallbacks(execute=True):
             expire_files()
+        self.assertFalse(orphan.exists())
+        self.assertTrue(untouched.exists())
         self.assertFalse((self.folder / f"{batch.pk.hex}.csv").exists())
         self.assertTrue((self.folder / f"{pdf.pk.hex}.pdf").exists())
         review = self.client.get(self.url).json()
