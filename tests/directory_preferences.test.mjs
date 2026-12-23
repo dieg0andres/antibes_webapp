@@ -14,21 +14,29 @@ function useStorage(t, descriptor) {
     });
 }
 
-test("favorites retain pin order and the compact view without modifying theme preferences", t => {
+test("compact by default, existing pins and path choices persist independently of the theme", t => {
     const store = new Map([["antibes.directory.appearance", "theme"]]);
     useStorage(t, {value: {getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value)}});
     const preferences = readPreferences(pages);
-    assert.equal(preferences.showPaths, true);
+    assert.equal(preferences.showPaths, false);
     assert.equal(preferences.favorites.size, 0);
-    preferences.showPaths = false;
+    preferences.showPaths = true;
     preferences.favorites.add("photos").add("myfinance");
     savePreferences(preferences);
     assert.deepEqual([...readPreferences(pages).favorites], ["photos", "myfinance"]);
-    assert.equal(readPreferences(pages).showPaths, false);
+    assert.equal(readPreferences(pages).showPaths, true);
     assert.equal(store.get("antibes.directory.appearance"), "theme");
     preferences.favorites.delete("photos");
     savePreferences(preferences);
-    assert.deepEqual(JSON.parse(store.get(preferencesKey)), {favorites: ["myfinance"], showPaths: false});
+    assert.deepEqual(JSON.parse(store.get(preferencesKey)), {favorites: ["myfinance"], showPaths: true});
+});
+
+test("old Bridge route pins map to one shortcut per screen without reordering favorites", t => {
+    const favorites = ["bridge_glance", "myfinance", "glance", "bridge", "bridge_balance", "myfinance_ai"];
+    useStorage(t, {value: {getItem: () => JSON.stringify({favorites, showPaths: false})}});
+    const prefs = readPreferences(new Set([...pages, "bridge", "glance", "myfinance_ai"]));
+    assert.deepEqual([...prefs.favorites], ["glance", "myfinance", "bridge", "myfinance_ai"]);
+    assert.equal(prefs.showPaths, false);
 });
 
 test("retired pages, arbitrary URLs, duplicate pins and non-page endpoints are ignored", t => {
@@ -46,7 +54,7 @@ test("invalid preferences and storage restrictions leave the directory usable", 
     }});
     for (raw of ["bad JSON", "null", '{"showPaths":0,"favorites":"myfinance"}', ""]) {
         const preferences = readPreferences(pages);
-        assert.equal(preferences.showPaths, true);
+        assert.equal(preferences.showPaths, false);
         assert.equal(preferences.favorites.size, 0);
     }
     const preferences = readPreferences(pages);

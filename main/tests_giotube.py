@@ -36,6 +36,8 @@ class GioTubeTests(SimpleTestCase):
         probe.assert_not_called()
         self.assertContains(response, "Play random")
         self.assertContains(response, "Browse")
+        self.assertContains(response, 'aria-label="Antibes home"', count=1)
+        self.assertContains(response, 'href="#top"')
         self.assertContains(response, '<span class="duration">3:42</span>')
         self.assertContains(response, '<span class="duration">1:00:05</span>')
         self.assertContains(response, 'class="duration"', count=2)
@@ -46,6 +48,8 @@ class GioTubeTests(SimpleTestCase):
     def test_empty_library_has_no_player_buttons_or_directory_instructions(self):
         response = self.client.get(reverse("giotube"))
         self.assertContains(response, "No videos yet.")
+        self.assertContains(response, 'aria-label="Antibes home"', count=1)
+        self.assertContains(response, 'href="/"', count=1)
         for removed in ("<video", "<button", "media/videos"):
             self.assertNotContains(response, removed)
 

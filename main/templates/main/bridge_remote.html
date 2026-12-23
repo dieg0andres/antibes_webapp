@@ -9,10 +9,20 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <title>Bridge Remote</title>
     <link rel="stylesheet" href="{% static 'main/css/bridge_remote.css' %}?v={{ version }}">
+    <style>
+        #remote-control main {
+            grid-template-rows: auto 1fr;
+            padding-top: max(4px, env(safe-area-inset-top));
+            padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
+        }
+        #remote-control .antibes-home { justify-self: end; }
+    </style>
+    <link rel="stylesheet" href="{% static 'main/css/home_link.css' %}?v=1">
     <script type="module" src="{% static 'main/js/bridge_remote.js' %}?v={{ version }}"></script>
 </head>
 <body id="remote-control">
     <main>
+        {% include "main/home_link.html" %}
         <form id="pair-form" action="{% url 'bridge_remote_pair' %}" method="post" hidden>
             {% csrf_token %}
             <svg class="remote-mark" viewBox="0 0 64 64" aria-hidden="true">

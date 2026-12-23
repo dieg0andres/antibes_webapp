@@ -8,14 +8,27 @@
   <meta name="referrer" content="same-origin">
   <title>Fleet · Antibes</title>
   {% include "fleet/pwa_head.html" %}
-  <link rel="stylesheet" href="{% static 'fleet/dashboard.css' %}?v=5">
-  <link rel="stylesheet" href="{% static 'fleet/alerts.css' %}">
-  <script type="module" src="{% static 'fleet/dashboard.js' %}?v=5"></script>
+  <link rel="stylesheet" href="{% static 'fleet/dashboard.css' %}?v=6">
+  <link rel="stylesheet" href="{% static 'fleet/alerts.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'main/css/home_link.css' %}?v=1">
+  <script type="module" src="{% static 'fleet/dashboard.js' %}?v=6"></script>
 </head>
 <body>
-  <main id="fleet-machine-profile" data-url="{% url 'fleet_data' %}" data-home="{% url 'index' %}"{% if local %} data-local{% endif %}>
-    <div role="status" id="fleet-message">Loading Fleet…</div>
-    <div class="af-app" data-layout="fleet" hidden></div>
+  <main id="fleet-machine-profile" data-url="{% url 'fleet_data' %}"{% if local %} data-local{% endif %}>
+    <div class="af-app" data-layout="fleet">
+      <header class="af-banner">
+        <div class="af-bar">
+          <a class="af-brand" href="{% url 'fleet' %}{% if local and request.GET.demo == '1' %}?demo=1{% endif %}">
+            <img class="af-logo" src="{% static 'fleet/icons/icon-192.png' %}" alt="" width="34" height="34">Fleet
+          </a>
+          <div class="af-tools"></div>
+          {% include "main/home_link.html" %}
+        </div>
+        <div role="status" id="fleet-message">Loading Fleet…</div>
+        <div class="af-title"></div>
+      </header>
+      <div class="af-readings"></div>
+    </div>
     <dialog id="fleet-alerts" aria-labelledby="fleet-alert-title"></dialog>
     {% csrf_token %}
     {{ options|json_script:"fleet-options" }}

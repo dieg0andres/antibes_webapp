@@ -1,11 +1,40 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {pictureDraft, pastedPictures, pictureFields} from "../mytodoist/static/mytodoist/pictures.js";
-import {editorMarkup} from "../mytodoist/static/mytodoist/editors.js";
+import {editorMarkup, watchDraft} from "../mytodoist/static/mytodoist/editors.js";
 import {fixedViews, pageMarkup} from "../mytodoist/static/mytodoist/lists.js";
 
 const limits = {count: 3, fileMB: 2, batchMB: 3};
 const file = name => new File(["sample"], name, {type: "image/png"});
+
+test("Dismissal checks include unsaved pictures, removals and reverted fields", () => {
+    const pictures = pictureDraft([12], limits);
+    const fields = new FormData();
+    fields.set("title", "Original");
+    fields.append("labels", "1");
+    fields.append("labels", "2");
+    const changed = watchDraft(() => {
+        const copy = new FormData();
+        fields.forEach((value, name) => copy.append(name, value));
+        return copy;
+    }, pictures);
+    assert.equal(changed(), false);
+    fields.set("title", "Revised");
+    assert.equal(changed(), true);
+    fields.set("title", "Original");
+    assert.equal(changed(), false);
+    fields.set("labels", "1");
+    assert.equal(changed(), true);
+    fields.append("labels", "2");
+    assert.equal(changed(), false);
+    pictures.add([file("one.png")]);
+    assert.equal(changed(), true);
+    pictures.remove(1);
+    assert.equal(changed(), false);
+    pictures.remove(0);
+    assert.equal(changed(), true);
+    assert.equal(changed(), true, "declining to discard keeps pending removals");
+});
 
 test("Only completed one-time tasks with a known completion time warn about picture expiry", () => {
     const done = {completed:true, completed_at:"2026-12-20T12:00:00Z"};

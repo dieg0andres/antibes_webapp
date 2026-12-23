@@ -1,3 +1,4 @@
+{% load static %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -91,7 +92,17 @@
       text-align: center;
     }
 
+    .game-nav {
+      display: grid;
+      width: 100%;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+    }
+    .game-nav .antibes-home { justify-self: end; }
     .eyebrow {
+      grid-column: 2;
+      text-decoration: none;
+      min-height: 44px;
       display: inline-flex;
       align-items: center;
       gap: 8px;
@@ -384,12 +395,16 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="{% static 'main/css/home_link.css' %}?v=1">
 </head>
 <body>
   <main class="page">
     <section class="leaderboard" aria-labelledby="leaderboard-title">
       <header class="hero">
-        <div class="eyebrow">TAG 2.0 Online</div>
+        <nav class="game-nav" aria-label="Game navigation">
+          <a class="eyebrow" href="{% url 'tag2_0' %}">TAG 2.0 Online</a>
+          {% include "main/home_link.html" %}
+        </nav>
         <h1 id="leaderboard-title">High Scores</h1>
         <p class="subtitle">Top 10 online scores</p>
         <p class="status-line" id="statusLine">Loading high scores...</p>

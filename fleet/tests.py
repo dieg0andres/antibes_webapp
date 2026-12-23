@@ -74,6 +74,16 @@ class FleetTests(TestCase):
         self.assertEqual(Client(**PUBLIC).get("/fleet/", secure=True).status_code, 503)
         self.assertEqual(self.client.get("/fleet/", REMOTE_ADDR="192.0.2.33").status_code, 404)
 
+    def test_navigation_is_present_before_readings_load_and_preserves_demo(self):
+        for suffix in ("", "?demo=1"):
+            with self.subTest(suffix=suffix):
+                page = self.client.get("/fleet/" + suffix)
+                self.assertContains(page, 'aria-label="Antibes home"', count=1)
+                self.assertContains(page, 'href="/"', count=1)
+                self.assertContains(page, f'class="af-brand" href="/fleet/{suffix}"')
+                self.assertContains(page, "Loading Fleet")
+                self.assertNotContains(page, 'data-layout="fleet" hidden')
+
     def test_password_unlock_and_lock(self):
         client = Client(**PUBLIC)
         with self.settings(PRIVATE_PASSWORD_HASH=make_password("test")):

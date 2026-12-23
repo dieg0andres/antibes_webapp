@@ -7,9 +7,9 @@
   <title>App directory · Antibes</title>
   {% include "main/directory_head.html" %}
   <script src="{% static 'myfinance/appearance.js' %}?v=2"></script>
-  <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=3">
-  <link rel="stylesheet" href="{% static 'main/css/directory.css' %}?v=4">
-  <script type="module" src="{% static 'main/js/directory.js' %}?v=3"></script>
+  <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=6">
+  <link rel="stylesheet" href="{% static 'main/css/directory.css' %}?v=5">
+  <script type="module" src="{% static 'main/js/directory.js' %}?v=4"></script>
 </head>
 <body>
   {% include "main/directory_icons.html" %}
@@ -19,9 +19,6 @@
         <img src="{% static 'main/icons/icon-192.png' %}" width="34" height="34" alt="">Antibes
       </a>
       <span class="environment">{% if local %}Local<span>&nbsp;development</span>{% else %}Production{% endif %}</span>
-      <a class="admin-link" href="{% url 'admin:index' %}">
-        Django admin <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
-      </a>
       {% include "myfinance/appearance.html" only %}
       {% if can_lock %}
         <form method="post" action="{% url 'index' %}">
@@ -36,16 +33,13 @@
       {% endif %}
     </div>
   </header>
-  <main class="wrap">
+  <main class="wrap hide-paths">
+    {% if messages %}<div id="notice">{% for message in messages %}{{ message }}{% endfor %}</div>{% endif %}
     <div class="heading">
       <h1>App directory</h1>
-      <label class="path-toggle" hidden>
-        Show paths
-        <input id="show-paths" type="checkbox" role="switch" checked autocomplete="off">
-      </label>
       <label class="search" hidden>
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
-        <input type="search" aria-label="Search pages and endpoints" placeholder="Search by name or path" aria-keyshortcuts="/" autocomplete="off">
+        <input type="search" aria-label="Search apps, shortcuts and paths" placeholder="Find an app or shortcut" aria-keyshortcuts="/" autocomplete="off">
         <kbd aria-hidden="true">/</kbd>
       </label>
     </div>
@@ -68,42 +62,67 @@
         </button>
       </div>
     </template>
-    <nav class="pages" aria-label="App pages">
-      {% for section, links in pages.items %}
-        {% if links %}
-          <section class="glass" data-group="{{ section }}">
-            <h2>
-              {{ section }}
-              <svg class="art" aria-hidden="true"><use href="#art-{{ section|slugify }}"/></svg>
-            </h2>
-            {% for link in links %}
-              <div class="page-row" data-name="{{ link.name }}">
-                <a class="page" href="{{ link.url }}">
-                  <svg class="icon" aria-hidden="true"><use href="#page-{{ link.name }}"/></svg>
-                  <span>{{ link.title }}</span>
-                  <code>{{ link.path }}</code>
-                </a>
-              </div>
-              {% if link.name == 'bridge_enhanced' %}
-                <div class="screens">
+    <div class="pages">
+      <nav class="apps" data-group="Apps" aria-labelledby="apps-heading">
+        <h2 id="apps-heading">Apps</h2>
+        <div class="tiles">
+          {% for link in pages.Apps %}
+            <div class="page-row" data-name="{{ link.name }}" data-keywords="{{ link.keywords }}">
+              <a class="page" href="{{ link.url }}">
+                <svg class="art" aria-hidden="true"><use href="#art-{{ link.name }}"/></svg>
+                <svg class="icon" aria-hidden="true"><use href="#page-{{ link.name }}"/></svg>
+                <span>{{ link.title }}</span>
+                <code>{{ link.path }}</code>
+              </a>
+            </div>
+          {% endfor %}
+        </div>
+      </nav>
+      <details class="shortcuts glass">
+        <summary>Shortcuts <svg class="icon chevron" aria-hidden="true"><use href="#down"/></svg></summary>
+        <nav aria-label="App shortcuts">
+          {% for section, links in pages.items %}
+            {% if section != "Apps" and links %}
+              <section data-group="{{ section }}">
+                <h3>{{ section }}</h3>
+                {% for link in links %}
+                  <div class="page-row" data-name="{{ link.name }}" data-keywords="{{ link.keywords }}">
+                    <a class="page" href="{{ link.url }}">
+                      <svg class="icon" aria-hidden="true"><use href="#page-{{ link.name }}"/></svg>
+                      <span>{{ link.title }}</span>
+                      <code>{{ link.path }}</code>
+                    </a>
+                  </div>
+                {% endfor %}
+                {% if section == "Bridge" %}
                   {% for fragment, title in screens.items %}
                     <div class="page-row" data-name="{{ fragment }}">
-                      <a class="page" href="{{ link.url }}#{{ fragment }}">
+                      <a class="page" href="{% url 'bridge_enhanced' %}#{{ fragment }}">
                         <svg class="icon" aria-hidden="true"><use href="#screen-{{ fragment }}"/></svg>
                         <span>{{ title }}</span>
-                        <code>{{ link.path }}#{{ fragment }}</code>
+                        <code>{% url 'bridge_enhanced' %}#{{ fragment }}</code>
                       </a>
                     </div>
                   {% endfor %}
-                </div>
-              {% endif %}
-            {% endfor %}
-          </section>
-        {% endif %}
-      {% endfor %}
-    </nav>
-    <section class="reference" aria-labelledby="reference-heading">
-      <h2 id="reference-heading">Technical reference</h2>
+                {% endif %}
+              </section>
+            {% endif %}
+          {% endfor %}
+        </nav>
+      </details>
+    </div>
+    <details class="reference">
+      <summary>Advanced <span class="reference-count" hidden></span><svg class="icon chevron" aria-hidden="true"><use href="#down"/></svg></summary>
+      <div class="advanced-tools">
+        <a class="admin-link" href="{% url 'admin:index' %}">
+          Django admin <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg>
+        </a>
+        <label class="path-toggle" hidden>
+          Show paths
+          <input id="show-paths" type="checkbox" role="switch" autocomplete="off">
+        </label>
+      </div>
+      <h2>Technical reference</h2>
       <div class="glass">
         {% for section, rows in groups.items %}
           {% if rows %}
@@ -112,7 +131,7 @@
                 <svg class="icon" aria-hidden="true"><use href="#ref-{{ section|slugify }}"/></svg>
                 {{ section }}
                 <span class="count">{{ rows|length }}</span>
-                <svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                <svg class="icon chevron" aria-hidden="true"><use href="#down"/></svg>
               </summary>
               {% for row in rows %}
                 <div class="endpoint" data-name="{{ row.name }}">
@@ -130,8 +149,8 @@
           {% endif %}
         {% endfor %}
       </div>
-    </section>
-    <p class="empty" hidden>No matches. Try another name or path.</p>
+    </details>
+    <p class="empty" hidden>No matches. Try another app, shortcut or path.</p>
     <div role="status" class="sr-only"></div>
   </main>
 </body>

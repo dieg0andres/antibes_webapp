@@ -1,12 +1,15 @@
 from html import escape
 from itertools import chain
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from django.contrib.auth.hashers import make_password
 from django.contrib.staticfiles import finders
 from django.core.management import get_commands
+from django.template.loader import render_to_string
 from django.test import SimpleTestCase, override_settings
 from django.urls import URLResolver, get_resolver, include, path, resolve, reverse
+from django.utils.html import strip_tags
 from PIL import Image
 
 from main.views_helpers.directory import build_directory
@@ -32,6 +35,13 @@ class DirectoryTests(SimpleTestCase):
     def setUp(self):
         self.client.defaults["HTTP_HOST"] = "127.0.0.1:8000"
 
+    def test_shared_home_link_is_icon_only_with_an_accessible_name(self):
+        link = render_to_string("main/home_link.html")
+        self.assertIn('href="/"', link)
+        self.assertIn('aria-label="Antibes home"', link)
+        self.assertIn("<svg", link)
+        self.assertEqual(strip_tags(link).strip(), "")
+
     def test_directory_shares_finance_controls_but_keeps_its_own_preferences_and_identity(self):
         page = self.client.get("/")
         self.assertContains(page, 'data-appearance-key="antibes.directory.appearance"', count=1)
@@ -56,7 +66,9 @@ class DirectoryTests(SimpleTestCase):
 
     def test_only_app_pages_and_bridge_screens_can_be_pinned(self):
         page = self.client.get("/")
-        self.assertContains(page, 'id="show-paths" type="checkbox" role="switch" checked', count=1)
+        self.assertContains(page, '<main class="wrap hide-paths">')
+        self.assertContains(page, 'id="show-paths" type="checkbox" role="switch"', count=1)
+        self.assertNotContains(page, 'role="switch" checked')
         self.assertContains(page, 'id="favorites-heading"', count=1)
         self.assertContains(page, 'id="pin-button"', count=1)
         names = [link["name"] for links in page.context["pages"].values() for link in links]
@@ -127,13 +139,45 @@ class DirectoryTests(SimpleTestCase):
         self.assertContains(dashboard, f'data-action-url="{url}"')
         self.assertNotContains(dashboard, "/todoist/")
 
+    def test_six_apps_and_separate_shortcuts_preserve_technical_routes(self):
+        response = self.client.get("/")
+        apps = [row["name"] for row in response.context["pages"]["Apps"]]
+        self.assertEqual(apps, ["myfinance", "mytodoist", "fleet", "bridge_enhanced", "giotube", "tag2_0"])
+        for name in apps:
+            self.assertContains(response, f'id="art-{name}"')
+        for alias in ("bridge_balance", "bridge_glance"):
+            self.assertNotContains(response, f'class="page-row" data-name="{alias}"')
+            self.assertContains(response, f'class="endpoint" data-name="{alias}"')
+        self.assertContains(response, 'class="page-row" data-name="glance"', count=1)
+        self.assertContains(response, '<details class="shortcuts glass">')
+        self.assertContains(response, '<details class="reference">')
+        advanced = response.content.decode().split('<details class="reference">')[1]
+        self.assertIn('id="show-paths"', advanced)
+        self.assertIn(f'href="{reverse("admin:index")}"', advanced)
+
+    @override_settings(MYFINANCE_AI_ENABLED=True)
+    def test_astra_is_a_searchable_pinnable_shortcut_only_when_enabled(self):
+        response = self.client.get("/")
+        ai = next(row for row in response.context["pages"]["MyFinance"] if row["name"] == "myfinance_ai")
+        self.assertEqual(ai["title"], "Astra")
+        self.assertIn("imports", ai["keywords"])
+        self.assertContains(response, 'class="page-row" data-name="myfinance_ai"', count=1)
+        self.assertContains(response, f'href="{reverse("myfinance_ai")}"', count=1)
+        self.assertNotContains(response, 'class="endpoint" data-name="myfinance_ai"')
+        with self.settings(MYFINANCE_AI_ENABLED=False):
+            disabled = self.client.get("/")
+            self.assertNotContains(disabled, 'class="page-row" data-name="myfinance_ai"')
+            self.assertNotContains(disabled, f'href="{reverse("myfinance_ai")}"')
+
+    @override_settings(MYFINANCE_AI_ENABLED=False)
     def test_finance_lists_only_myfinance_pages_and_data(self):
         response = self.client.get("/")
         self.assertEqual(
-            [link["name"] for link in response.context["pages"]["Finance"]],
-            ["myfinance", "myfinance_transactions", "myfinance_add", "myfinance_budgets", "myfinance_income"],
+            [link["name"] for link in response.context["pages"]["MyFinance"]],
+            ["myfinance_transactions", "myfinance_add", "myfinance_budgets", "myfinance_income"],
         )
-        self.assertContains(response, "<span>MyFinance Dashboard</span>")
+        self.assertContains(response, "<span>MyFinance</span>")
+        self.assertContains(response, f'href="{reverse("myfinance_add")}?from=home"', count=1)
         self.assertContains(response, "<span>MyFinance dashboard data</span>")
         self.assertContains(response, f'href="{reverse("myfinance_data")}"')
         self.assertNotContains(response, "/personal_finance/dashboard/")
@@ -216,7 +260,7 @@ class DirectoryTests(SimpleTestCase):
                 self.assertContains(response, f'<code>{escape(row["path"])}</code>')
                 if row["url"]:
                     self.assertContains(response, f'href="{row["url"]}"')
-                    self.assertEqual(resolve(row["url"]).view_name, row["name"])
+                    self.assertEqual(resolve(urlsplit(row["url"]).path).view_name, row["name"])
                 else:
                     self.assertNotContains(response, f'href="{escape(row["path"])}"')
 

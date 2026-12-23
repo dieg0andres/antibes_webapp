@@ -447,6 +447,14 @@ class BridgeRemoteTests(SimpleTestCase):
             self.phone.post(REMOTE + "command/", {"direction": "up"}, secure=True)
             self.assertEqual(self.display.post(REMOTE + "poll/", secure=True).json()["commands"], ["up"])
 
+    def test_home_link_is_always_outside_the_pairing_form_and_only_on_the_phone(self):
+        phone = self.phone.get(REMOTE + "control/")
+        self.assertContains(phone, 'aria-label="Antibes home"', count=1)
+        self.assertContains(phone, 'href="/"', count=1)
+        html = phone.content.decode()
+        self.assertLess(html.index('aria-label="Antibes home"'), html.index('<form id="pair-form"'))
+        self.assertNotContains(self.display.get("/bridge/enhanced/"), "antibes-home")
+
     def test_host_method_and_csrf_guards(self):
         strict = Client(HTTP_HOST=HOST, enforce_csrf_checks=True)
         for action in ("start/", "cancel/", "pair/", "rename/", "rename_remote/", "remove/",

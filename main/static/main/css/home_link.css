@@ -1,0 +1,19 @@
+/* Keep a full tap target around the small icon in each app's own palette. */
+a.antibes-home {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  color: inherit;
+  opacity: .8;
+}
+a.antibes-home > svg { display: block; width: 19px; height: 19px; }
+a.antibes-home:is(:hover, :focus-visible) {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+a.antibes-home:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }

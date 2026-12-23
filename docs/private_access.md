@@ -11,22 +11,27 @@ keep their existing access.
 
 ## App directory
 
-Under **Finance**, open **MyFinance Dashboard** or go straight to
-**Transactions**, **Add transaction** or **Monthly budgets**. Under
-**Apps & games**, choose **My Todoist** to manage tasks or **My Todoist
-Dashboard** for the ten-day view.
+Open **MyFinance**, **My Todoist**, **Fleet**, **Bridge**, **GioTube** or
+**Tag 2.0** from the six tiles. The house icon at the top right of
+each app returns to the directory.
+Bridge has Home on the phone remote only. Its full-screen displays keep
+their usual controls.
 
-Select the star beside a page or Bridge shortcut to pin it to **Favorites**.
-On a computer, hover over a Bridge shortcut or focus it with Tab to see its
-star. Select the star again or use **×** in Favorites to unpin it.
-Turn off **Show paths** for a compact view. This browser remembers your pins
-and path setting. The palette button changes the directory's theme and accent.
+Expand **Shortcuts** to jump to a specific page or Bridge screen. This
+includes **My Todoist Dashboard** for the ten-day view and **Astra** when
+MyFinance AI is enabled. Select the star on a tile or shortcut to pin it
+to **Favorites** above the apps. Select the star again or use **×** in
+Favorites to unpin it.
 
-Press **/** to search by name or path and **Escape** to clear the search.
-Search and copy still work with paths hidden. The **Technical reference**
-sections open automatically for matching results. You can copy paths that
-require a POST or a record ID. Use the app to perform the action or select
-the record.
+Press **/** to search by name, keyword or path and **Escape** to clear
+the search. Matching shortcuts appear automatically. **Advanced** contains
+Django admin, **Show paths** and the technical reference. It opens during
+search when only technical results match. You can copy a path even when
+it requires a POST or a record ID. Use the app to perform the action or
+select the record.
+
+Paths are hidden by default. This browser remembers your pins and path
+setting. The palette button changes the directory's theme and accent.
 
 ## Django administration
 

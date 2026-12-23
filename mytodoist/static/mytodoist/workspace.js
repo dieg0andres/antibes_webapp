@@ -1,7 +1,7 @@
 import {dayInZone, defaultsFor, offset, relative} from "./tasks.js";
 import {icon, titleCase} from "./ui.js";
 import {fixedViews, key, pageMarkup, projectRows, searchResults, sideMarkup, toolbarMarkup} from "./lists.js";
-import {collectionFields, displayMarkup, editorMarkup, labelOption, collectionAppearance, projectCaption} from "./editors.js";
+import {collectionFields, displayMarkup, editorMarkup, labelOption, collectionAppearance, projectCaption, watchDraft} from "./editors.js";
 import {bindAppearance, bindIconSearch, collectionValues, renameCollection} from "./project-edit.js";
 import {enableQuickAdd} from "./quick-entry.js";
 import {bindPictures} from "./pictures.js";
@@ -69,11 +69,11 @@ function drawPage() {
     $("#page").innerHTML = pageMarkup({data, view, today, start, display, phone: phone.matches, selection});
     if (selection) {
         const tools = selectionTools(selection.size, $("#page").querySelectorAll(".pick-task").length);
-        $("#toolbar").innerHTML = tools.header;
+        $("#task-tools").innerHTML = tools.header;
         dock.innerHTML = tools.dock;
         return;
     }
-    $("#toolbar").innerHTML = phone.matches ? phoneToolbar(view, display) : toolbarMarkup(view, display);
+    $("#task-tools").innerHTML = phone.matches ? phoneToolbar(view, display) : toolbarMarkup(view, display);
     $("#appearance").value = document.documentElement.dataset.appearance || "system";
     dock.innerHTML = phone.matches ? dockMarkup(view, today) : "";
 }
@@ -105,7 +105,12 @@ function closeSidebar() {
     $("#sidebar").inert = mobile.matches;
 }
 
-function navigate() {
+function navigate(event) {
+    if (editor.open && !canDismiss(editor)) {
+        // hashchange fires after the address has already changed.
+        if (event?.oldURL) history.replaceState(history.state, "", event.oldURL);
+        return;
+    }
     selection = null;
     menu.hidePopover();
     $("#project-picker[open]")?.close();
@@ -335,16 +340,43 @@ function selectTasks(ids) {
     if (!selection) updates.resume();
 }
 
+function unsaved(dialog) {
+    if (!editor.open || !editor.contains(dialog)) return false;
+    if ($("#project-picker[open]") && editing.projectChanged?.()) return true;
+    return dialog === editor && editing.changed();
+}
+
+function canDismiss(dialog) {
+    return !pending && (!unsaved(dialog) || confirm("Discard your unsaved changes?"));
+}
+
+function guardCancel(event) {
+    if (!canDismiss(event.target)) event.preventDefault();
+}
+
+function warnUnsaved(event) {
+    if (!unsaved(editor)) return;
+    event.preventDefault();
+    event.returnValue = true;
+}
+
+function watchEditor() {
+    const form = $("#edit-form");
+    editing.changed = watchDraft(() => new FormData(form), editing.pictures);
+    window.addEventListener("beforeunload", warnUnsaved);
+}
+
 function editSelection(field) {
     if (!selection?.size || pending) return;
     editing = {item: {kind: "task"}, action: "batch", ids: [...selection]};
     editor.className = "";
     editor.innerHTML = batchMarkup(field, selection.size, data, today);
     editor.showModal();
+    watchEditor();
 }
 
 function openEditor(item, action = "save") {
-    if (pending) return;
+    if (!canDismiss(editor)) return;
     closeSidebar();
     if (search.open) search.close();
     menu.hidePopover();
@@ -362,6 +394,7 @@ function openEditor(item, action = "save") {
     }
     editor.querySelector("[autofocus]")?.focus();
     if (item.kind !== "task" && action === "save") bindIconSearch($("#edit-form"));
+    watchEditor();
 }
 
 function syncTaskFields() {
@@ -423,6 +456,7 @@ function enableProjectPicker(form) {
     }
     $("#project-button").addEventListener("click", () => {
         if (pending) return;
+        editing.projectChanged = null;
         choices.hidden = false;
         projectForm.hidden = true;
         picker.setAttribute("aria-label", "Select a project");
@@ -437,6 +471,7 @@ function enableProjectPicker(form) {
         picker.setAttribute("aria-label", "Add project");
         projectForm.querySelector(".form-body").innerHTML = `<h2>Add project</h2>${collectionFields({kind: "project"}, data, config)}`;
         bindIconSearch(projectForm);
+        editing.projectChanged = watchDraft(() => new FormData(projectForm));
         projectForm.elements.namedItem("name").focus();
     });
     projectForm.addEventListener("submit", async event => {
@@ -446,6 +481,7 @@ function enableProjectPicker(form) {
         select(await createCollection(name, {kind: "project", name: name.value.trim()}, new FormData(projectForm)));
     });
     picker.addEventListener("click", closeOutside);
+    picker.addEventListener("cancel", guardCancel);
 }
 
 async function newLabel() {
@@ -647,8 +683,11 @@ document.addEventListener("click", async event => {
             editor.querySelector(".reminder-picker summary").focus();
             break;
         case "schedule": case "delete": openEditor(item, action); break;
-        case "cancel": editor.close(); break;
-        case "close-picker": $("#project-picker").close(); break;
+        case "cancel": case "close-picker": {
+            const dialog = button.closest("dialog");
+            if (canDismiss(dialog)) dialog.close();
+            break;
+        }
         case "inline-label": await newLabel(); break;
         case "pick-day":
             editor.querySelector("[name=due]").value = date;
@@ -676,11 +715,21 @@ menu.addEventListener("change", ({target}) => {
 });
 
 editor.addEventListener("submit", submitEditor);
-editor.addEventListener("cancel", event => {
-    if (pending) event.preventDefault();
+editor.addEventListener("cancel", guardCancel);
+// Repeated Escape can produce a non-cancelable native dialog close. Decide
+// before the browser closes it, letting suggestions and picture previews go first.
+editor.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    const dialog = event.target.closest("dialog");
+    if (dialog !== editor && dialog.id !== "project-picker") return;
+    event.preventDefault();
+    if (canDismiss(dialog)) dialog.close();
 });
 editor.addEventListener("close", () => {
-    if (!editor.open) editing?.pictures?.dispose();
+    if (!editor.open) {
+        window.removeEventListener("beforeunload", warnUnsaved);
+        editing?.pictures?.dispose();
+    }
     updates.resume();
 });
 editor.addEventListener("change", ({target}) => {
@@ -762,8 +811,9 @@ function closeOutside(event) {
     const dialog = event.currentTarget;
     if (event.target !== dialog || pending) return;
     const rect = dialog.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right ||
-        event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+    const outside = event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom;
+    if (outside && canDismiss(dialog)) dialog.close();
 }
 
 for (const dialog of [search, editor, $("#copy-link")]) {

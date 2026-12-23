@@ -115,7 +115,7 @@ option { color:var(--ink); background:var(--panel); }
   border-bottom:1px solid var(--line);
 }
 .mast .wrap, .heading { display:flex; align-items:center; }
-.brand, .sections, .directory, .primary, .icon-btn, .badge {
+.brand, .sections, .primary, .icon-btn, .badge {
   display:inline-flex;
   align-items:center;
   justify-content:center;
@@ -144,8 +144,6 @@ option { color:var(--ink); background:var(--panel); }
 .sections a[aria-current]::after {
   content:""; position:absolute; inset:auto 0 0; height:2px; background:var(--accent); box-shadow:0 -2px 13px var(--halo);
 }
-.directory { color:var(--muted); padding-left:18px; border-left:1px solid var(--rim); font-size:13px; }
-.directory:hover { color:var(--ink); }
 .primary { background:var(--accent); border-radius:10px; color:var(--on-accent); font-weight:650;
   height:38px; padding:0 15px; font-size:13px; box-shadow:inset 0 1px #ffffff60,0 4px 20px var(--tint); }
 .primary:hover { filter:brightness(1.09); }
@@ -211,7 +209,6 @@ select:disabled { background-color:var(--switch); color:var(--muted); cursor:def
 @media(max-width:1120px) {
   .wrap { padding-inline:24px; }
   .sections { margin-left:8px; gap:19px; }
-  .directory span { display:none; }
 }
 @media(max-width:925px) {
   .wrap { padding-inline:18px; }
@@ -221,7 +218,6 @@ select:disabled { background-color:var(--switch); color:var(--muted); cursor:def
   .mast .wrap { height:auto; flex-wrap:wrap; gap:0 10px; padding-top:12px; }
   .brand { margin-right:auto; font-size:19px; gap:8px; }
   .brand img { width:30px; height:30px; }
-  .directory { padding-left:12px; }
   .sections { order:4; margin:0; width:100%; justify-content:space-around; height:45px; }
   .sections a { height:100%; font-size:13px; }
 }
@@ -290,7 +286,6 @@ select:disabled { background-color:var(--switch); color:var(--muted); cursor:def
 @media(max-width:400px) {
   .mast .wrap { column-gap:6px; }
   .mast .brand { font-size:17px; gap:6px; }
-  .mast .directory { padding-left:7px; }
   .mast .primary { padding-inline:9px; }
   .mast .icon-btn { width:32px; height:34px; }
 }
