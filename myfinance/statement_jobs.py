@@ -19,10 +19,12 @@ from .statement_review import prepare_rows
 
 
 @transaction.atomic
-def enqueue(fingerprint, note, data, *, csv=False):
+def enqueue(fingerprint, note, data, *, csv=False, csv_mode=None):
     summary = {"categorize": statement_categories.DISCLOSURE}
     if csv:
         summary["format"] = "csv"
+        if csv_mode is not None:
+            summary["csv_mode"] = csv_mode
     batch = ImportBatch.objects.create(
         fingerprint=fingerprint, reader=READER, verification="pending", note=note,
         summary=summary, state="queued", expires_at=timezone.now() + RETENTION,
@@ -82,8 +84,16 @@ def _process(batch):
         data = f.read(limit + 1)
     if len(data) > limit or hashlib.sha256(data).hexdigest() != batch.fingerprint:
         raise StatementError("The original file changed. Discard this import and upload the statement again.")
-    read = statement_csv.read_csv if batch.is_csv else statement_astra.read_pdf
-    _stage(batch, attempt, read(data, verifying))
+    if batch.is_csv:
+        # Already queued card-only uploads retain their original scope.
+        mode = batch.summary.get("csv_mode")
+        document = (statement_csv.read_csv(data, verifying, account_type=mode) if mode
+                    else statement_csv.read_csv(data, verifying))
+        if mode != "auto" and document["account_type"] != (mode or "credit_card"):
+            raise StatementError("The CSV does not match the selected account type.")
+    else:
+        document = statement_astra.read_pdf(data, verifying)
+    _stage(batch, attempt, document)
 
 
 def _stage(batch, attempt, document):
@@ -94,6 +104,9 @@ def _stage(batch, attempt, document):
     )}
     if batch.is_csv:
         summary["format"] = "csv"
+        if document["account_type"] == "checking":
+            summary["checking_csv"] = True
+            summary["running_balances_checked"] = document.get("running_balances_checked", False)
     if document["verification"] == "discrepancy":
         # An explicit empty list is a hard stop, distinct from pre-upgrade reviews.
         summary["entry_review_pages"] = document.get("entry_review_pages", [])
@@ -148,6 +161,8 @@ def _fail(jobs, error):
         summary = {"error": error}
         if batch.is_csv:
             summary["format"] = "csv"
+            if "csv_mode" in batch.summary:
+                summary["csv_mode"] = batch.summary["csv_mode"]
         jobs.filter(pk=batch.pk, revision=batch.revision).update(
             state="failed", summary=summary, revision=F("revision") + 1, updated_at=timezone.now(),
         )

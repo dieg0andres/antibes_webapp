@@ -11,15 +11,19 @@ export function draftData(formData) {
 
 const isCSV = file => /\.csv$/i.test(file?.name);
 
-export function statementUpload(file, message, reader) {
+export function statementUpload(file, message, reader, accountType = "auto") {
   // A stale composer without the disclosure must never opt into paid reads.
   const csv = isCSV(file);
-  if (reader !== (csv ? "astra-card-csv" : "astra-statement")) throw Error("Reload to review how statement imports work.");
-  if (!csv && file.name && !/\.pdf$/i.test(file.name)) throw Error("Choose a statement PDF or credit card CSV.");
+  if (reader !== (csv ? "astra-csv" : "astra-statement")) throw Error("Reload to review how statement imports work.");
+  if (!csv && file.name && !/\.pdf$/i.test(file.name)) throw Error("Choose a statement PDF or CSV.");
   if (message.length > 1000) throw Error("Shorten the statement note to 1,000 characters.");
-  if (csv && file.size > 512 * 1024) throw Error("Choose a credit card CSV up to 512 KiB.");
+  if (csv && file.size > 512 * 1024) throw Error("Choose a CSV up to 512 KiB.");
   if (file.size > 8 * 1024 * 1024) throw Error("Choose a PDF up to 8 MB.");
   const data = new FormData();
+  if (csv) {
+    if (!["auto", "checking", "credit_card"].includes(accountType)) throw Error("Check the CSV account type.");
+    data.set("account_type", accountType);
+  }
   data.set("reader", reader);
   data.set("file", file);
   data.set("message", message);
@@ -259,6 +263,7 @@ function init() {
   const submit = composer.querySelector("button[type=submit]");
   const picker = find("#statement-file");
   const attachment = find("#attachment");
+  const csvType = find("#csv-account-type");
   const error = find("#ai-error");
   const progress = find("#progress");
   const stop = find("#stop");
@@ -278,6 +283,7 @@ function init() {
     input.required = !file;
     submit.disabled = busy || (!file && !input.value.trim());
     const disclosure = isCSV(file) ? "csv-disclosure" : "pdf-disclosure";
+    if (csvType) find("#csv-type").hidden = !isCSV(file);
     for (const item of attachment.querySelectorAll("[data-reader]")) item.hidden = item.id !== disclosure;
     if (file) submit.setAttribute("aria-describedby", disclosure);
     else submit.removeAttribute("aria-describedby");
@@ -417,6 +423,7 @@ function init() {
   find("#attach").onclick = () => picker.click();
   picker.onchange = () => {
     error.textContent = "";
+    if (csvType) csvType.value = "auto";
     update();
   };
   find("#remove-file").onclick = () => {
@@ -427,7 +434,7 @@ function init() {
 
   async function upload(file, message) {
     const disclosure = attachment.querySelector("[data-reader]:not([hidden])");
-    const data = statementUpload(file, message, !attachment.hidden && disclosure?.dataset.reader);
+    const data = statementUpload(file, message, !attachment.hidden && disclosure?.dataset.reader, csvType?.value);
     const reply = await post(composer, data, false, composer.dataset.upload);
     controller.signal.throwIfAborted();
     const url = new URL(reply.url, location.href);

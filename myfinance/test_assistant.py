@@ -183,7 +183,8 @@ class AssistantTests(FinanceTestCase):
         self.assertContains(self.page, 'accept=".pdf,application/pdf,.csv,text/csv"')
         self.assertContains(self.page, 'id="pdf-disclosure"')
         self.assertContains(self.page, 'id="csv-disclosure"')
-        self.assertContains(self.page, 'data-reader="astra-card-csv"')
+        self.assertContains(self.page, 'data-reader="astra-csv"')
+        self.assertContains(self.page, 'id="csv-account-type"')
         for text in ("data-task", "Describe up to", "USD · Houston", "GPT-6.3 Astra", 'maxlength="4000"',
                      'class="spark"', 'id="examples"', 'name="research"', "Look up unknown merchants"):
             self.assertNotContains(self.page, text)

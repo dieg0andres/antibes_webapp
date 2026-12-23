@@ -1,8 +1,8 @@
 {% extends "myfinance/base.html" %}
 {% load static %}
 {% block title %}Review statement{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/import_review.css' %}?v=8">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/import_review.js' %}?v=11"></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/import_review.css' %}?v=9">{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/import_review.js' %}?v=12"></script>{% endblock %}
 {% block content %}
 <section class="statement-review" data-url="{% url 'myfinance_import_data' batch_id %}"
          data-income-url="{% url 'myfinance_income' %}" aria-labelledby="review-title">
@@ -31,6 +31,13 @@
     </ol>
     <p id="job-error" class="error"></p>
     <p id="job-hint"></p>
+    <label id="retry-type" hidden>Account type for retry
+      <select id="retry-account-type" autocomplete="off">
+        <option value="auto">Detect automatically</option>
+        <option value="checking">Checking / debit card</option>
+        <option value="credit_card">Credit card</option>
+      </select>
+    </label>
     <form id="assign-source" autocomplete="off" hidden>
       <label for="statement-source">MyFinance account</label>
       <select id="statement-source" aria-describedby="job-source job-period job-hint" required></select>

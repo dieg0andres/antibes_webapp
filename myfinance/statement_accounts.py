@@ -31,6 +31,16 @@ def _words(name):
     return " ".join(re.findall(r"[^\W_]+", _key(name)))
 
 
+def compatible_source(batch, name):
+    """Unlabeled local accounts need a manual choice. Don't offer an obviously wrong CSV destination."""
+    if not batch.is_csv:
+        return True
+    words = set(_words(name).split())
+    if batch.summary.get("account_type") == "checking":
+        return not (words & {"card", "savings"}) or "checking" in words or "debit" in words
+    return not (words & {"checking", "savings", "debit"})
+
+
 def identify(document):
     """Auto-select only a full, unambiguous institution and account type match."""
     brand = _words(document["institution"])

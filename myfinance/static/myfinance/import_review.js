@@ -59,10 +59,11 @@ export function jobStatus(batch) {
   }
   if (state === "failed") {
     const retry = Boolean(expires_at);
+    const reader = !csv ? "astra-statement" : batch.csv_mode ? "astra-csv" : "astra-card-csv";
     const disclosure = csv ? "Retrying sends the full CSV to OpenAI twice for two independent paid Astra reads. " :
       "Retrying sends the full PDF to OpenAI twice, once per independent Astra read. " +
       "Both reads identify your bank and account type (credit card or checking). ";
-    return {title:"Import failed", poll:false, retry, discard:true, reader:csv ? "astra-card-csv" : "astra-statement",
+    return {title:"Import failed", poll:false, retry, discard:true, reader,
       hint:retry ? disclosure +
         "To categorize unresolved purchases, additional paid Astra requests send full bank descriptions, " +
         "merchant names, amounts, " + (csv ? "" : "agreed check payees and memos, ") +
@@ -76,6 +77,13 @@ export function jobStatus(batch) {
       hint:"Previously saved transactions stay in your ledger."};
   }
   return null;
+}
+
+export function retryFields(job, accountType) {
+  if (!job?.retry) return null;
+  if (job.reader !== "astra-csv") return {reader:job.reader};
+  return ["auto", "checking", "credit_card"].includes(accountType) ?
+    {reader:job.reader, account_type:accountType} : null;
 }
 
 function incomeLabel({person, bucket, month, suggested}) {
@@ -137,17 +145,30 @@ export function pageEntries(rows, page) {
 }
 
 export function entryEvidence(row) {
-  if (row.csv_record) return {location:"CSV record " + row.csv_record, label:"In the CSV · " + amount(row.csv_cents)};
+  if (row.csv_record) {
+    const activity = activities[row.activity] || {expense:"Expense", pending:"Pending"}[row.activity];
+    const parts = ["In the CSV", activity, amount(row.csv_cents)];
+    if (row.running_balance != null) parts.push("Running balance " + amount(row.running_balance));
+    return {location:"CSV record " + row.csv_record, label:parts.filter(Boolean).join(" · ")};
+  }
   const label = row.section ? [activities[row.activity] || "On the statement", amount(row.bank_cents)].join(" · ") :
     "On the statement";
   return {location:"Page " + row.page, label};
+}
+
+export function statementTotals(data) {
+  const values = Object.entries(data.totals);
+  if (data.format !== "csv" || data.opening != null) values.unshift(["Opening balance", data.opening]);
+  if (data.format !== "csv" || data.closing != null) values.push(["Closing balance", data.closing]);
+  return values;
 }
 
 // Only selected, visible drafts qualify. Never use a balance or a statement subtotal for this preview.
 export function selection(batch, visible, selected) {
   const rows = canReview(batch) ? visible.filter(row => selected.has(row.id) && editable(row)) : [];
   const ready = rows.length > 0 && rows.every(row => statusOf(row) === "ready");
-  const verified = batch.format === "csv" ? batch.verification === "csv_verified" && batch.account_type === "credit_card" :
+  const csvAccount = batch.account_type === (batch.checking_csv === true ? "checking" : "credit_card");
+  const verified = batch.format === "csv" ? batch.verification === "csv_verified" && csvAccount :
     batch.verification === "reconciled" ||
     (batch.verification === "rows_only" && rows.length === 1) || manuallyChecked(batch);
   const deposits = rows.filter(row => row.income);
@@ -198,6 +219,7 @@ function init() {
   const filter = $("filter"), search = $("find"), entries = $("rows"), all = $("pick-all");
   const selected = new Set();
   const processing = $("processing");
+  const retryType = $("retry-account-type");
   const sourceForm = $("assign-source"), sourceSelect = $("statement-source"), confirmSource = $("confirm-source");
   let batch, categories, visible, pollTimer, busy = false;
 
@@ -277,12 +299,7 @@ function init() {
   }
 
   function totals(data) {
-    const values = Object.entries(data.totals);
-    if (data.format !== "csv") {
-      values.unshift(["Opening balance", data.opening]);
-      values.push(["Closing balance", data.closing]);
-    }
-    return values.flatMap(([name, cents]) => [el("dt", "", name), el("dd", "price", amount(cents))]);
+    return statementTotals(data).flatMap(([name, cents]) => [el("dt", "", name), el("dd", "price", amount(cents))]);
   }
 
   function checkPage(page, checked) {
@@ -593,7 +610,14 @@ function init() {
       confirmSource.disabled = true;
     }
     $("job-retention").textContent = expiry(data);
-    $("retry-read").hidden = !job.retry;
+    const chooseType = job.retry && job.reader === "astra-csv";
+    if (retryType) {
+      $("retry-type").hidden = !chooseType;
+      if (chooseType) retryType.value = data.csv_mode;
+    } else if (chooseType) {
+      $("job-hint").textContent = "Reload this review to select an account type before retrying.";
+    }
+    $("retry-read").hidden = !job.retry || (chooseType && !retryType);
     $("discard-job").hidden = !job.discard;
     if (job.poll && !document.hidden) pollTimer = setTimeout(poll, 3000);
   }
@@ -609,7 +633,11 @@ function init() {
     optionalText("detected-account", detectedAccount(data));
     $("period").textContent = period(data);
     const csv = data.format === "csv";
-    $("reader").textContent = csv ? "Astra read the CSV twice. MyFinance calculated the totals from the rows without reconciling balances." :
+    const checkingCSV = csv && data.account_type === "checking";
+    $("reader").textContent = checkingCSV ? (data.running_balances_checked ?
+      "Astra read the CSV twice. MyFinance checked the running balances against the transactions." :
+      "Astra read the CSV twice. MyFinance calculated account activity from the posted entries.") :
+      csv ? "Astra read the CSV twice. MyFinance calculated the totals from the rows without reconciling balances." :
       data.astra ? "Two independent Astra reads" :
       "Earlier local review. Upload the PDF again from MyFinance AI for two Astra reads. Your earlier decisions stay here.";
     if ($("draft-only")) $("draft-only").hidden = !data.review_only;
@@ -626,8 +654,11 @@ function init() {
       $("issues").append(el("p", "", "Verify and save each entry individually."));
     }
     if (csv) {
-      optionalText("totals-title", "Calculated totals and file");
-      optionalText("totals-hint", "Includes posted purchases, refunds and payments, even excluded entries. " +
+      optionalText("totals-title", checkingCSV ? "Account activity and file" : "Calculated totals and file");
+      optionalText("totals-hint", checkingCSV ?
+        "Credits and debits include all posted activity, even excluded transfers and card payments. " +
+        "Your selection shows spending and income separately." :
+        "Includes posted purchases, refunds and payments, even excluded entries. " +
         "Totals omit pending and unclear activity.");
     } else if (data.verification === "discrepancy") pageChecks(data);
     $("controls").replaceChildren(...totals(data));
@@ -675,8 +706,9 @@ function init() {
   });
   $("retry-read").onclick = () => {
     const job = jobStatus(batch);
-    if (job?.retry && confirm(job.hint + "\n\nRetry with Astra?")) {
-      change("retry", {reader:job.reader}, "");
+    const fields = retryFields(job, retryType?.value);
+    if (fields && confirm(job.hint + "\n\nRetry with Astra?")) {
+      change("retry", fields, "");
     }
   };
   $("discard-job").onclick = $("discard").onclick = () => {

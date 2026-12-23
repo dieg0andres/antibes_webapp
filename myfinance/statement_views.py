@@ -44,14 +44,20 @@ def upload(request):
     _enabled()
     files = request.FILES.getlist("file")
     if len(files) != 1 or len(request.FILES) != 1:
-        return _error("Choose one statement PDF or credit card CSV.")
+        return _error("Choose one statement PDF or CSV.")
     file = files[0]
     csv = file.name.lower().endswith(".csv")
-    if request.POST.get("reader") != (statement_csv.DISCLOSURE if csv else DISCLOSURE):
+    reader = request.POST.get("reader")
+    mode = None
+    if csv and reader == statement_csv.DISCLOSURE:
+        mode = request.POST.get("account_type", "auto")
+        if mode not in statement_csv.MODES:
+            return _error("Choose automatic detection, checking or credit card.")
+    elif reader != (statement_csv.CARD_DISCLOSURE if csv else DISCLOSURE) or "account_type" in request.POST:
         return _error("Reload MyFinance AI to review how the file is shared with Astra.", 409)
     if csv:
         if file.size > statement_csv.MAX_BYTES or file.content_type not in statement_csv.MIME_TYPES:
-            return _error("Choose a credit card CSV up to 512 KiB.")
+            return _error("Choose a credit card or checking CSV up to 512 KiB.")
     elif (not file.name.lower().endswith(".pdf") or file.size > MAX_BYTES
             or file.content_type not in ("application/pdf", "application/octet-stream", "")):
         return _error("Choose a PDF up to 8 MB.")
@@ -78,7 +84,7 @@ def upload(request):
                 return JsonResponse({"error": "Wait a moment before uploading another statement."},
                                     status=429, headers={"Retry-After": str(wait)})
             try:
-                batch = enqueue(fingerprint, note, data, csv=csv)
+                batch = enqueue(fingerprint, note, data, csv=csv, csv_mode=mode)
             except IntegrityError:
                 # A concurrent tab can finish reading this same file first.
                 batch = prior.first()

@@ -12,12 +12,12 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
+from . import statement_csv
 from .forms import TransactionForm
 from .models import ImportBatch, ImportReceipt, ImportRow, Source, Subcategory, Transaction
-from .statement_accounts import LEGACY_CHECKING, READERS, existing, source_valid
+from .statement_accounts import LEGACY_CHECKING, READERS, compatible_source, existing, source_valid
 from .statement_astra import READER
 from .statement_categories import DISCLOSURE
-from .statement_csv import DISCLOSURE as CSV_DISCLOSURE
 from .statement_files import RETENTION, remove_after_commit
 from .statement_income import DepositReview, destination, initial_income
 from .statement_pages import page_review
@@ -191,9 +191,12 @@ class Review:
             return {**metadata, "state": b.state, "revision": b.revision, "source": "Choose account",
                     "institution": b.summary["institution"], "account_type": b.summary["account_type"],
                     "start": b.start, "end": b.end, "expires_at": b.expires_at,
-                    "sources": list(Source.objects.filter(active=True).values("id", "name"))}
+                    "sources": [s for s in Source.objects.filter(active=True).values("id", "name")
+                                if compatible_source(b, s["name"])]}
         if b.state not in ("open", "complete"):
-            fallback = "Credit card CSV" if b.is_csv else "Statement PDF"
+            if b.is_csv and "csv_mode" in b.summary:
+                metadata["csv_mode"] = b.summary["csv_mode"]
+            fallback = "Statement CSV" if b.is_csv else "Statement PDF"
             return {**metadata, "revision": b.revision, "state": b.state, "source": b.source.name if b.source else fallback,
                     "error": b.summary.get("error", ""), "expires_at": b.expires_at}
         return {
@@ -324,9 +327,10 @@ class Review:
         if batch.verification == "rows_only" and len(numbers) != 1:
             raise ReviewError("No independent totals. Review and save one entry at a time.")
         if batch.is_csv:
+            expected = "checking" if batch.summary.get("checking_csv") is True else "credit_card"
             if (batch.reader != READER or batch.verification != "csv_verified" or manual_pages is not None
-                    or batch.summary.get("account_type") != "credit_card" or batch.summary.get("currency") != "USD"):
-                raise ReviewError("Check the credit card CSV before saving.")
+                    or batch.summary.get("account_type") != expected or batch.summary.get("currency") != "USD"):
+                raise ReviewError("Check the statement CSV before saving.")
         elif batch.verification == "discrepancy":
             if not self.pages_checked or manual_pages != self.page_review["pages"]:
                 raise ReviewError("Resolve the statement discrepancy before saving.")
@@ -390,6 +394,8 @@ def _assign(batch_id, current, source_id):
     if not source:
         raise ReviewError("Choose an active account.")
     batch = ImportBatch.objects.get(pk=batch_id)
+    if not compatible_source(batch, source.name):
+        raise ReviewError("Choose an account that matches the CSV type.")
     batch.source = source
     batch.summary["source_name"] = source.name
     now = timezone.now()
@@ -421,13 +427,21 @@ def update(batch_id, data):
         ):
             raise ReviewError(STALE)
         batch = ImportBatch.objects.get(pk=batch_id)
-        if data.get("reader") != (CSV_DISCLOSURE if batch.is_csv else DISCLOSURE):
+        summary = {"categorize": DISCLOSURE}
+        reader = DISCLOSURE
+        if batch.is_csv:
+            summary["format"] = "csv"
+            reader = statement_csv.CARD_DISCLOSURE
+            if "csv_mode" in batch.summary:
+                reader = statement_csv.DISCLOSURE
+                mode = data.get("account_type", batch.summary["csv_mode"])
+                if mode not in statement_csv.MODES:
+                    raise ReviewError("Choose automatic detection, checking or credit card.")
+                summary["csv_mode"] = mode
+        if data.get("reader") != reader or ("account_type" in data and "csv_mode" not in summary):
             raise ReviewError("Reload this review to see how the file is shared before retrying.")
         if existing(batch.fingerprint).first().pk != batch_id:
             raise ReviewError("This file already has another import. Reattach it to resume that review.")
-        summary = {"categorize": DISCLOSURE}
-        if batch.is_csv:
-            summary["format"] = "csv"
         ImportBatch.objects.filter(pk=batch_id).update(
             state="queued", source=None, reader=READER, summary=summary, updated_at=timezone.now(),
         )

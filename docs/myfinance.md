@@ -76,43 +76,58 @@ amount, source, type and classification of each suggestion.
   results can show a provisional difference. Check the latest activity for
   each account. Transaction dates alone cannot verify complete statements.
 - **New chat**, reloading or closing the page clears the conversation,
-  exclusions and unsaved text drafts. PDF reviews survive. No financial information is queued for
+  exclusions and unsaved text drafts. Statement reviews survive. No financial information is queued for
   offline use.
 
-### Credit card CSV exports
+### Credit card and checking CSV exports
 
-Choose **Upload PDF or CSV** in **MyFinance AI**, attach one USD credit card
-activity export, and press **Send**. Use a UTF-8 CSV with one header and up to
-1,000 transactions (512 KiB). Commas, semicolons and tabs are supported.
-Use the PDF option for checking accounts.
+Choose **Upload PDF or CSV** in **MyFinance AI** and attach an activity export
+for one USD account. Leave **Detect automatically** selected or choose
+**Checking / debit card** or **Credit card** if the account type is unclear.
+Press **Send**. Use a UTF-8 CSV with one transaction table, up to 1,000 records
+and a maximum size of 512 KiB. Commas, semicolons and tabs are supported.
+An introductory balance summary can appear above the transaction header.
 
 MyFinance checks the table structure locally before queuing a paid job.
 It sends the CSV contents, including any personal information, to OpenAI in
 two independent paid Astra requests. Each receives the header, any introductory
 fields and the original numbered records. Neither receives the filename, your
 note, history, chat, tools or the other answer. Astra identifies the columns,
-date order, card balance signs and transaction types for this upload. The layout
+date order, amount signs and transaction types for this upload. The layout
 can vary by issuer. MyFinance checks that the reads agree, that every record
 appears once in order and that dates and exact cents match the source cells.
 It copies descriptions and cardholder names directly from those cells.
 If the issuer is missing or ambiguous, **Choose an account** lets you select
-the card without repeating the reads.
+the destination without repeating the reads. For a Bank of America checking
+export, choose **BoA Checking**.
 
-**CSV verified** means the entries passed these checks. The date range comes
-from the entries. **Calculated totals and file** shows purchases, refunds,
-payments and net spending from the rows. These totals cannot establish that
-the export covers a complete billing cycle or reconciles to the card balance.
-Compare them with your export, especially the signs of charges and credits.
-Pending and unclear activity stays out of the totals and cannot be saved.
-Payments are excluded from spending. Interest charges stop the import.
+**CSV verified** means the entries passed these checks. The dates come from
+the entries. An export can cover only part of a statement period. Compare the
+totals with the original file. Pending activity stays out of posted totals.
+
+- **Checking / debit card** shows credits, debits and net change under
+  **Account activity and file**. MyFinance checks available summary totals,
+  opening and closing balances and running balances against posted activity.
+  Balance rows never become transactions. Card repayments and outgoing internal
+  transfers count toward account activity and stay excluded from spending.
+  Refunds reduce spending. Cash, checks, peer payments, wires, investment
+  funding and uncertain debits need your confirmation. CSVs have no check
+  images. Eligible deposits from January 2027 onward can be
+  [tagged as income](#income-from-checking-statements) before approval.
+- **Credit card** shows purchases, refunds, payments and net spending under
+  **Calculated totals and file**. These totals cannot establish that the export
+  reconciles to the card balance. Unclear activity stays out of the totals and
+  cannot be saved. Payments are excluded from spending. Interest charges stop
+  the import.
 
 The same duplicate warnings, local category history, additional paid Astra
 category suggestions, **Ask Astra**, and explicit **Save** apply to both
 formats. Previously saved PDF entries can appear as possible matches. Use
 **Ready** to select and approve multiple entries together. Uploading the
 identical CSV resumes the original review. If the reads disagree or the rows
-fail validation, no transactions are staged. Check the file before retrying,
-as a retry starts another paid pair of reads.
+fail validation, no transactions are staged. If automatic detection was
+inconclusive, select the account type before **Retry with Astra**. Each retry
+starts another paid pair of reads.
 
 ### Credit card and checking statement PDFs
 
@@ -265,7 +280,7 @@ handwriting leaves the disputed fields out. The check still needs review.
 
 #### Income from checking statements
 
-1. Upload a checking PDF in **MyFinance AI** as usual. In statement review,
+1. Upload a checking PDF or CSV in **MyFinance AI**. In statement review,
    choose **Deposits** to see incoming transfers and direct deposits. Open
    an entry and choose **Maureen** or **Diego** and **W-2**, **RSU**,
    **Dividends** or **Other**. Use **Exclude this entry** for non-income deposits.
@@ -313,7 +328,8 @@ myfinance.test_statement_income myfinance.test_income_matching myfinance.test_in
 The migration leaves existing ledger transactions and approvals unchanged.
 Run `python manage.py test myfinance.test_ai_client myfinance.test_statement_astra
 myfinance.test_statement_checking myfinance.test_statement_suggestions myfinance.test_statement_categories
-myfinance.test_statement_import myfinance.test_statement_csv myfinance.test_csv_statement_flow` and
+myfinance.test_statement_import myfinance.test_statement_csv myfinance.test_csv_statement_flow
+myfinance.test_statement_csv_checking myfinance.test_checking_csv_flow` and
 `python tools/check_js_tests.py --run`. The synthetic PDF builder is
 `myfinance.statement_fixtures.apple_pdf`. Its default sample closes at $169.50
 with two identical $24 purchases, a prior-month $4.50 purchase, a $70 charge,
