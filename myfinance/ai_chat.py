@@ -103,7 +103,8 @@ def _context(context, options):
     filters = context.get("filters", {})
     if filters != {}:
         if isinstance(filters, dict):
-            filters = {"exclude_months": None, "answer_type": "answer", "rank": None, "fields": [],
+            filters = {"exclude_months": None, "subcategory_name": None,
+                       "answer_type": "answer", "rank": None, "fields": [],
                        **filters}  # Pre-upgrade tab
         ai_questions.validate(filters)
     previous = _previous(context, options)
@@ -141,6 +142,9 @@ def _report(result, data, deadline):
         return {"action": "report", "text": text, "context": context,
                 "rows": [], "transactions": [], "history": _remember(data["history"], standing)}
 
+    # An unlimited merchant list can be followed by a bounded transaction preview.
+    if isinstance(plan, dict) and plan.get("report") != "merchants" and plan.get("limit", 8) is None:
+        plan = {**plan, "limit": 8}
     ai_questions.validate(plan)
     if plan["report"] == "investigate":
         report = ai_analysis.analyze(data, suggested=plan, deadline=deadline, scope=scope)
