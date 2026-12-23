@@ -8,9 +8,10 @@
   {% include "myfinance/pwa_head.html" %}
   <script src="{% static 'myfinance/appearance.js' %}?v=2"></script>
   <title>{% block title %}Transactions{% endblock %} · MyFinance</title>
-  <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=5">
-  {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}?v=6">{% endblock %}
-  {% block assets %}<script type="module" src="{% static 'myfinance/transactions.js' %}?v=6"></script>{% endblock %}
+  <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=6">
+  {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}?v=7">{% endblock %}
+  <link rel="stylesheet" href="{% static 'main/css/home_link.css' %}?v=1">
+  {% block assets %}<script type="module" src="{% static 'myfinance/transactions.js' %}?v=7"></script>{% endblock %}
 </head>
 <body>
   {% include "myfinance/icons.html" %}
@@ -31,7 +32,7 @@
     </nav>
     {% block actions %}{% endblock %}
     {% include "myfinance/appearance.html" with install_finance=True only %}
-    <a href="{% url 'index' %}" class="directory" aria-label="Antibes"><svg class="icon"><use href="#grid"/></svg><span>Antibes</span></a>
+    {% include "main/home_link.html" %}
   </div></header>
   <main class="wrap">
     <div role="status" id="notice">{% for message in messages %}{{ message }}{% endfor %}</div>
