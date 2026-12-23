@@ -1,3 +1,4 @@
+{% load static %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -159,6 +160,7 @@
     .nav {
       display: flex;
       align-items: center;
+      margin-left: auto;
       gap: 6px;
       color: var(--muted);
       font-size: 0.86rem;
@@ -329,6 +331,7 @@
 
     .section {
       position: relative;
+      scroll-margin-top: 24px;
       padding: clamp(62px, 9vw, 110px) clamp(20px, 4vw, 48px);
     }
 
@@ -778,19 +781,24 @@
 
     @media (max-width: 720px) {
       .topbar {
-        align-items: stretch;
-        flex-direction: column;
+        flex-wrap: wrap;
+        row-gap: 0;
       }
 
       .nav {
+        order: 1;
         width: 100%;
         justify-content: space-between;
+        gap: 0;
+        font-size: clamp(0.72rem, 3.5vw, 0.86rem);
       }
 
       .nav a {
-        flex: 1;
+        padding-inline: 2px;
         text-align: center;
       }
+
+      .section { scroll-margin-top: 80px; }
 
       .hero {
         min-height: auto;
@@ -838,6 +846,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="{% static 'main/css/home_link.css' %}?v=1">
 </head>
 <body>
   <div class="page-shell">
@@ -852,6 +861,7 @@
         <a href="#characters">Killers</a>
         <a href="#download">Download</a>
       </nav>
+      {% include "main/home_link.html" %}
     </header>
 
     <main id="top">
@@ -868,7 +878,7 @@
             <div class="hero-actions">
               <a class="button button-primary" href="{{ download_url }}" download>Download Tag 2.0 for Mac</a>
               <a class="button button-secondary" href="#gameplay">Watch Gameplay</a>
-              <a class="button button-scoreboard" href="/tag2_0/leaderboard/ui/" target="_blank" rel="noopener noreferrer">View Global Top 10</a>
+              <a class="button button-scoreboard" href="{% url 'tag2_0_leaderboard_ui' %}">View Global Top 10</a>
             </div>
             <div class="hero-meta" aria-label="Game highlights">
               <span>ZIP download</span>
@@ -981,7 +991,7 @@
               <p>Grab the ZIP file, unzip it, and open the app on your Mac. The arena is waiting, and the killers are already moving.</p>
               <div class="download-actions">
                 <a class="button button-primary" href="{{ download_url }}" download>Download Tag 2.0 for Mac</a>
-                <a class="button button-scoreboard" href="/tag2_0/leaderboard/ui/" target="_blank" rel="noopener noreferrer">View Global Top 10 Leaderboard</a>
+                <a class="button button-scoreboard" href="{% url 'tag2_0_leaderboard_ui' %}">View Global Top 10 Leaderboard</a>
               </div>
               <p class="download-note">Download format: ZIP file. After downloading, unzip the file before launching the app.</p>
             </div>

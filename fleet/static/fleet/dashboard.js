@@ -1,4 +1,4 @@
-import {icon, logo, svgDefs, wave} from "./icons.js?v=5";
+import {icon, svgDefs, wave} from "./icons.js?v=6";
 import {alertButton, setupAlerts} from "./alerts.js?v=4";
 import {current, weekly, status, html, span} from "./metrics.js";
 import {dateLabel, drawTrend} from "./charts.js";
@@ -6,6 +6,11 @@ import {grid, details} from "./components.js?v=2";
 
 const root = document.getElementById("fleet-machine-profile");
 const el = root.querySelector(".af-app");
+const tools = el.querySelector(".af-tools");
+const title = el.querySelector(".af-title");
+const readings = el.querySelector(".af-readings");
+el.insertAdjacentHTML("afterbegin", svgDefs);
+el.querySelector(".af-banner").insertAdjacentHTML("afterbegin", wave);
 const message = document.getElementById("fleet-message");
 const local = root.hasAttribute("data-local");
 const demo = local && new URLSearchParams(location.search).get("demo") === "1";
@@ -45,7 +50,7 @@ function specs() {
   button.querySelector("span").textContent = expanded ? "Fewer specs" : "More specs";
 }
 
-function header(week) {
+function renderHeader(week) {
   const machines = data.machines;
   const online = machines.filter(m => status(m) === "Connected").length;
   const unknown = machines.filter(m => m.online == null).length;
@@ -59,16 +64,11 @@ function header(week) {
     `<button type="button" data-view="${selected}" class="af-tab" aria-pressed="${week === selected}">${icon(glyph)}${label}</button>`;
   const preview = demo ? span("preview",icon("flask") + "Sample readings") :
     span("preview", icon("clock") + new Date(data.as_of * 1000).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",second:"2-digit"}));
-  return `<div class="af-banner">${wave}<div class="af-bar">
-    <div class="af-brand">
-      <a href="${root.dataset.home}" aria-label="Antibes home" title="Antibes home">${logo}</a>
-      <a href="${demo ? "?demo=1" : location.pathname}">Fleet</a>
-    </div>
-    ${preview}${alertButton(data.alerts)}<button type="button" class="af-theme" data-theme-toggle></button></div>
-    <div class="af-title"><div><h1>${week ? "Weekly usage" : "Network health"}</h1>
+  tools.innerHTML = `${preview}${alertButton(data.alerts)}<button type="button" class="af-theme" data-theme-toggle></button>`;
+  title.innerHTML = `<div><h1>${week ? "Weekly usage" : "Network health"}</h1>
     <div class="af-sub">${summary}</div></div>
     <div class="af-tabs" role="group" aria-label="Time period">
-    ${view(false,"pulse","Now")}${view(true,"calendar","Last 7 days")}</div></div></div>`;
+    ${view(false,"pulse","Now")}${view(true,"calendar","Last 7 days")}</div>`;
 }
 
 function footer(week) {
@@ -79,14 +79,23 @@ function footer(week) {
   return `<footer>${span("note",note)}${localLink}</footer>`;
 }
 
+// Keep navigation usable even when readings are unavailable or too old to show.
+function clearReadings() {
+  observer?.disconnect();
+  data = null;
+  tools.replaceChildren();
+  title.replaceChildren();
+  readings.replaceChildren();
+}
+
 function render(focus) {
   if (!data) return;
   observer?.disconnect();
   const {week, d, metric} = route();
   const hour = period ? period === "hour" : d && !d.trend.slice(0,-4).some(Boolean);
   const content = d ? details(data, d, week, metric, hour) : grid(data, week);
-  el.innerHTML = svgDefs + header(week) + `<div class="af-content">${content}</div>` + footer(week);
-  el.hidden = false;
+  renderHeader(week);
+  readings.innerHTML = `<div class="af-content">${content}</div>` + footer(week);
   appearance();
   specs();
   const node = el.querySelector(".af-spark");
@@ -162,7 +171,7 @@ async function refresh() {
       cache:"no-store", credentials:"same-origin", redirect:"error",
     });
     if (response.status === 403) {
-      el.replaceChildren();
+      clearReadings();
       location.reload();
       return;
     }
@@ -188,7 +197,7 @@ async function refresh() {
     failedAt ||= Date.now();
     message.hidden = false;
     message.textContent = "Fleet could not refresh. Retrying in 30 seconds.";
-    if (!data || Date.now() - failedAt > 90000) el.hidden = true;
+    if (!data || Date.now() - failedAt > 90000) clearReadings();
     else message.textContent += " Showing the previous snapshot.";
   } finally {
     loading = false;
@@ -196,7 +205,9 @@ async function refresh() {
 }
 
 window.addEventListener("pagehide", () => {
-  el.hidden = true;
+  clearReadings();
+  message.textContent = "Loading Fleet…";
+  message.hidden = false;
   root.querySelector("dialog")?.close();
 });
 window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });

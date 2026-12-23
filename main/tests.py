@@ -49,6 +49,17 @@ class TagLeaderboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, f'data-leaderboard-url="{self.url}"')
 
+    def test_scores_open_in_place_with_links_to_the_game_and_antibes(self):
+        game = reverse("tag2_0")
+        page = self.client.get(game, secure=True)
+        scores = self.client.get(self.ui_url, secure=True)
+        self.assertContains(page, f'href="{self.ui_url}"', count=2)
+        self.assertNotContains(page, 'target="_blank"')
+        self.assertContains(scores, f'href="{game}"')
+        for response in (page, scores):
+            self.assertContains(response, 'aria-label="Antibes home"', count=1)
+            self.assertContains(response, 'href="/"', count=1)
+
     def test_post_requires_json_content_type(self):
         response = self.client.post(self.url, data={"name": "Diego", "score": 10}, secure=True)
 

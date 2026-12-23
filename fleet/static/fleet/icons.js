@@ -28,7 +28,6 @@ const glyphs = {
   warning:'M11 4Q12 2 13 4l9 15q.5 2-1.5 2h-17Q1.5 21 2 19ZM12 9v4m0 4v.2'
 };
 export const icon = (key,more='') => '<svg aria-hidden="true" class="af-icon '+more+'" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="'+glyphs[key]+'"/></svg>';
-export const logo='<img class="af-logo" src="/static/fleet/icons/icon-192.png" alt="" width="34" height="34">';
 export const wave=(()=>{
   let lines='';
   for(let j=0;j<32;j++){

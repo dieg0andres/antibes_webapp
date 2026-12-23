@@ -14,9 +14,8 @@
   .af-alerts span { display:none }
   .af-alerts b { position:absolute; right:-6px; top:-5px }
 }
-@container (max-width:350px) {
+@container (max-width:370px) {
   .af-app .af-bar:has(.af-alerts) .af-preview { display:none }
-  .af-app .af-alerts { margin-left:auto }
 }
 
 body:has(#fleet-alerts[open]) { overflow:hidden }
