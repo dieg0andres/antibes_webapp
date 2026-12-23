@@ -107,6 +107,7 @@ CSRF_TRUSTED_ORIGINS = [
 
 INSTALLED_APPS = [
     'unfold.apps.BasicAppConfig',
+    'unfold.contrib.filters',
     'config.apps.AntibesAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',

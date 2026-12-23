@@ -1,14 +1,18 @@
-"""Staff-only editing for the five MyFinance tables."""
+"""Staff administration for MyFinance."""
 
+from calendar import month_name
 from decimal import Decimal
 
 from django import forms
 from django.contrib import admin
+from django.urls import reverse
+from django.utils.html import format_html
 from unfold.admin import ModelAdmin
+from unfold.contrib.filters.admin import DropdownFilter
 from unfold.widgets import UnfoldAdminDecimalFieldWidget, UnfoldAdminTextInputWidget
 
 from .forms import AmountForm, FinanceForm
-from .models import Category, MonthlyBudget, Source, Subcategory, Transaction
+from .models import Category, MonthlyBudget, MonthlyIncome, Source, Subcategory, Transaction
 
 
 class AdminAmountForm(AmountForm):
@@ -110,3 +114,84 @@ class MonthlyBudgetAdmin(AmountAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return (obj is None or obj.category_id is not None) and super().has_delete_permission(request, obj)
+
+
+class IncomeFilter(DropdownFilter):
+    def queryset(self, request, queryset):
+        value = self.value()
+        if not value:
+            return queryset
+        if value not in {key for key, _ in self.lookup_choices}:
+            return queryset.none()
+        return queryset.filter(**{self.lookup: value})
+
+
+class IncomeYearFilter(IncomeFilter):
+    title = parameter_name = "year"
+    lookup = "month__year"
+
+    def lookups(self, request, model_admin):
+        years = model_admin.get_queryset(request).dates("month", "year", order="DESC")
+        return [(str(day.year), day.year) for day in years]
+
+
+class IncomeMonthFilter(IncomeFilter):
+    title = parameter_name = "month"
+    lookup = "month__month"
+
+    def lookups(self, request, model_admin):
+        return [(str(n), month_name[n]) for n in range(1, 13)]
+
+
+class IncomePersonFilter(IncomeFilter):
+    title = parameter_name = lookup = "person"
+
+    def lookups(self, request, model_admin):
+        return model_admin.model._meta.get_field("person").choices
+
+
+class IncomeCategoryFilter(IncomeFilter):
+    title = "income category"
+    parameter_name = lookup = "bucket"
+
+    def lookups(self, request, model_admin):
+        return model_admin.model._meta.get_field("bucket").choices
+
+
+@admin.register(MonthlyIncome)
+class MonthlyIncomeAdmin(AmountAdmin):
+    # Corrections go through Net Income's version and statement overlap checks.
+    list_display = ("period", "person", "income_category", "amount", "origin", "open_month")
+    fields = readonly_fields = list_display
+    list_filter = (IncomeYearFilter, IncomeMonthFilter, IncomePersonFilter, IncomeCategoryFilter)
+    list_filter_submit = True
+    list_filter_sheet = False
+    ordering = ("-month", "person", "bucket")
+
+    @admin.display(description="Month", ordering="month")
+    def period(self, obj):
+        return obj.month.strftime("%B %Y")
+
+    @admin.display(description="Income category", ordering="bucket")
+    def income_category(self, obj):
+        return obj.get_bucket_display()
+
+    @admin.display(description="Source", ordering="from_statements")
+    def origin(self, obj):
+        if obj.bucket == "total":
+            return "Historical"
+        return "Statement" if obj.from_statements else "Manual"
+
+    @admin.display(description="Net Income")
+    def open_month(self, obj):
+        url = reverse("myfinance_income", query={"month": obj.month.strftime("%Y-%m")})
+        return format_html('<a href="{}">Open month</a>', url)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

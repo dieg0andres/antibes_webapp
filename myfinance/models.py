@@ -244,7 +244,11 @@ class MonthlyIncome(MoneyRecord):
     # NULL keeps pre-existing totals intact and gets the same protection as manual edits.
     from_statements = models.BooleanField(null=True, blank=True)
 
+    def __str__(self):
+        return f"{self.month:%B %Y} · {self.get_person_display()} · {self.get_bucket_display()}"
+
     class Meta:
+        verbose_name_plural = "Monthly Income"
         constraints = [
             models.UniqueConstraint(fields=["month", "person", "bucket"], name="income_month_person_bucket"),
             models.CheckConstraint(condition=Q(month__endswith="-01"), name="income_first_of_month"),

@@ -1,7 +1,7 @@
 from datetime import date
 from unittest.mock import patch
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, OperationalError, transaction
 from django.test import Client, TestCase, override_settings
@@ -68,6 +68,60 @@ class IncomeTests(TestCase):
         self.assertEqual(page.context["columns"], ["id", "month"])
         for private in ("diego", "dividends", "975312"):
             self.assertNotContains(page, private)
+
+    def test_admin_income_filters_work_separately_and_together(self):
+        staff = User.objects.create_user("reviewer", is_staff=True)
+        self.client.force_login(staff)
+        listing = reverse("admin:myfinance_monthlyincome_changelist")
+        index = reverse("admin:app_list", args=["myfinance"])
+        self.assertNotContains(self.client.get(reverse("admin:index")), listing)
+        self.assertEqual(self.client.get(listing).status_code, 403)
+        staff.user_permissions.add(Permission.objects.get(content_type__app_label="myfinance",
+                                                          codename="view_monthlyincome"))
+        self.assertContains(self.client.get(index), "Monthly Income")
+        self.assertContains(self.client.get(index), listing)
+        old, first, second, third, fourth = [
+            MonthlyIncome.objects.create(month=date(year, month, 1), person=person, bucket=bucket,
+                                         amount_cents=123456, from_statements=origin)
+            for year, month, person, bucket, origin in (
+                (2025, 12, "diego", "total", None), (2026, 12, "maureen", "w2", True),
+                (2026, 12, "diego", "rsu", False), (2027, 1, "maureen", "w2", False),
+                (2027, 12, "maureen", "other", True),
+            )
+        ]
+        page = self.client.get(listing)
+        for label in ("December 2026", "Maureen", "Diego", "W-2", "RSU", "Historical total", "$1,234.56",
+                      "Manual", "Statement", "Historical", 'name="year"', 'name="month"', 'name="person"',
+                      'name="bucket"', 'href="/personal_finance/net-income/?month=2026-12"'):
+            self.assertContains(page, label)
+        for filters, expected in (
+            ({"year": "2026"}, [first, second]),
+            ({"month": "12"}, [old, first, second, fourth]),
+            ({"person": "maureen"}, [first, third, fourth]),
+            ({"bucket": "w2"}, [first, third]),
+            ({"year": "2026", "month": "12", "person": "diego", "bucket": "rsu"}, [second]),
+            ({"year": "bad"}, []), ({"month": "13"}, []),
+        ):
+            with self.subTest(filters=filters):
+                response = self.client.get(listing, filters)
+                self.assertEqual(response.status_code, 200)
+                self.assertCountEqual(response.context["cl"].result_list, expected)
+
+    def test_admin_income_is_read_only_even_for_superusers(self):
+        item = MonthlyIncome.objects.create(month=date(2026, 12, 1), person="diego", bucket="rsu",
+                                            amount_cents=123456, from_statements=True)
+        detail = reverse("admin:myfinance_monthlyincome_change", args=[item.pk])
+        self.assertRedirects(self.client.get(detail), reverse("admin:login") + "?next=" + detail,
+                             fetch_redirect_response=False)
+        self.client.force_login(User.objects.create_superuser("manager"))
+        self.assertContains(self.client.get(detail), "$1,234.56")
+        self.assertNotContains(self.client.get(reverse("admin:myfinance_monthlyincome_changelist")), "delete_selected")
+        for path in (reverse("admin:myfinance_monthlyincome_add"), detail,
+                     reverse("admin:myfinance_monthlyincome_delete", args=[item.pk])):
+            self.assertEqual(self.client.post(path, {"amount_cents": 1, "post": "yes"}).status_code, 403)
+        item.refresh_from_db()
+        self.assertEqual(item.amount_cents, 123456)
+        self.assertTrue(item.from_statements)
 
     @patch("myfinance.income.timezone.localdate", return_value=date(2026, 12, 22))
     def test_history_is_read_only_including_missing_months(self, _today):
