@@ -639,10 +639,16 @@ only in the target database. Keep the private fixture separate from test data.
 ## Administration
 
 Open `/admin/myfinance/` with a Django staff account that has MyFinance
-permissions. Each of the five models uses Django's view, add, change and
-delete permissions. The Antibes directory password alone gives no admin access.
+permissions. Categories, subcategories, sources, transactions and monthly budgets
+use Django's model permissions. The Antibes directory password alone gives no admin access.
 Bulk deletion is disabled in Django admin. The superuser database preview omits amounts,
 merchant names, account names and free text.
+
+**Monthly Income** is a read-only list at `/admin/myfinance/monthlyincome/`.
+Grant staff the **Can view monthly income** permission for access. Combine the
+year, month, person and income category filters to review individual totals.
+**Open month** takes you to Net Income for corrections using its usual access
+and save checks. Historical months through November 2026 remain read-only.
 
 The initial schema creates five empty tables in the configured SQLite database.
 It imports no data and adds no scheduled jobs. The [Bridge display](bridge_enhanced.md#balance-and-plan)

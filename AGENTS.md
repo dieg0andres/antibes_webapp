@@ -5,6 +5,11 @@
 - Develop and test the Django application on the MacBook Pro. Never edit application source code directly on the production Raspberry Pi.
 - From the repository root, run `source .venv/bin/activate` before running Django commands.
 - Run the tests relevant to your changes locally before deployment.
+- Register every new application table in Django Administration when you
+  create it. Register its model in the owning app's `admin.py` in the same
+  change as the table. Use appropriate model permissions, keep sensitive
+  fields private and make system-managed records read-only. Test that
+  authorized staff can find the table and unauthorized staff cannot view it.
 - Put JavaScript suites directly in `tests/` as `<feature_name>.test.mjs`, for
   example `tests/bridge_remote.test.mjs`. Use lowercase letters and digits with
   single underscores between words. Run `python tools/check_js_tests.py` to
