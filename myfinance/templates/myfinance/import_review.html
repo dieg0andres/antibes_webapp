@@ -1,8 +1,8 @@
 {% extends "myfinance/base.html" %}
 {% load static %}
 {% block title %}Review statement{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/import_review.css' %}?v=7">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/import_review.js' %}?v=10"></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/import_review.css' %}?v=8">{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/import_review.js' %}?v=11"></script>{% endblock %}
 {% block content %}
 <section class="statement-review" data-url="{% url 'myfinance_import_data' batch_id %}"
          data-income-url="{% url 'myfinance_income' %}" aria-labelledby="review-title">
@@ -54,8 +54,8 @@
         <p id="draft-only" class="meta" hidden>Drafts only. You can edit and exclude entries. Ledger saves are disabled.</p>
         <div id="issues"></div>
         <details>
-          <summary>Statement totals and file</summary>
-          <p class="meta">Includes all posted activity, even excluded entries.<span id="save-hint"> Select ready entries to preview your totals.</span></p>
+          <summary id="totals-title">Statement totals and file</summary>
+          <p class="meta"><span id="totals-hint">Includes all posted activity, even excluded entries.</span><span id="save-hint"> Select ready entries to preview your totals.</span></p>
           <dl id="controls"></dl>
           <p id="retention"></p>
           <button id="discard" type="button">Discard remaining drafts</button>

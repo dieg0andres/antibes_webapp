@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}MyFinance AI{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=10">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=14"></script>{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=15"></script>{% endblock %}
 {% block content %}
 <section class="assistant" aria-labelledby="ai-title">
   <header class="heading">
@@ -15,7 +15,8 @@
       {% for item in open_imports %}
         <a href="{% url 'myfinance_import_review' item.pk %}">
           <span>
-            {% firstof item.source.name item.summary.institution "Statement PDF" %} · {% if item.start and item.end %}{{ item.start|date:"M j, Y" }} – {{ item.end|date:"M j, Y" }}{% else %}{{ item.updated_at|date:"M j, Y · g:i A" }}{% endif %}
+            {% if item.summary.format == 'csv' %}{% firstof item.source.name item.summary.institution "Credit card" %} · CSV{% else %}{% firstof item.source.name item.summary.institution "Statement PDF" %}{% endif %}
+            · {% if item.start and item.end %}{{ item.start|date:"M j, Y" }} – {{ item.end|date:"M j, Y" }}{% else %}{{ item.updated_at|date:"M j, Y · g:i A" }}{% endif %}
             <small>
               {% if item.reader == 'apple_card/1' %}Earlier local review · Read only
               {% elif item.state == 'open' %}Ready for review
@@ -40,7 +41,7 @@
     <form id="message" class="glass" method="post" action="{% url 'myfinance_ai' %}" autocomplete="off"
           data-upload="{% url 'myfinance_import_upload' %}">
       {% csrf_token %}
-      <input id="statement-file" type="file" hidden accept=".pdf,application/pdf">
+      <input id="statement-file" type="file" hidden accept=".pdf,application/pdf,.csv,text/csv">
       <div id="attachment" hidden>
         <button type="button" id="remove-file" class="icon-btn" aria-label="Remove attachment"><svg class="icon"><use href="#close"/></svg></button>
         <strong></strong>
@@ -50,12 +51,17 @@
           merchant names, amounts, agreed check payees and memos, active categories and history summaries
           including exact amount matches. This may include personal details and bank references.
           API charges may apply. Your optional note stays local unless you use it in a correction.</small>
+        <small id="csv-disclosure" data-reader="astra-card-csv" hidden>Use one USD credit card CSV, up to 512 KiB and 1,000 entries.
+          MyFinance sends the full CSV to OpenAI twice for two independent paid Astra reads.
+          To categorize unresolved purchases, additional paid Astra requests send full bank descriptions,
+          merchant names, amounts, active categories and history summaries including exact amount matches.
+          This may include personal details and bank references. Your optional note stays local unless you use it in a correction.</small>
       </div>
       <textarea aria-label="Message MyFinance AI" name="message" rows="2" required
                 placeholder="Describe a transaction or ask about your finances…"></textarea>
       <div class="compose-row">
-        <button class="btn" id="attach" type="button" aria-label="Upload statement PDF">
-          <svg class="icon" aria-hidden="true"><use href="#plus"/></svg>Upload
+        <button class="btn" id="attach" type="button" aria-label="Upload statement PDF or credit card CSV">
+          <svg class="icon" aria-hidden="true"><use href="#plus"/></svg>Upload PDF or CSV
         </button>
         <button class="btn primary" type="submit" disabled>Send</button>
       </div>

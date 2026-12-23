@@ -9,10 +9,15 @@ export function draftData(formData) {
   return Object.fromEntries(fields.map(key => [key, formData.get(key) ?? ""]));
 }
 
+const isCSV = file => /\.csv$/i.test(file?.name);
+
 export function statementUpload(file, message, reader) {
   // A stale composer without the disclosure must never opt into paid reads.
-  if (reader !== "astra-statement") throw Error("Reload to review how PDF imports work.");
+  const csv = isCSV(file);
+  if (reader !== (csv ? "astra-card-csv" : "astra-statement")) throw Error("Reload to review how statement imports work.");
+  if (!csv && file.name && !/\.pdf$/i.test(file.name)) throw Error("Choose a statement PDF or credit card CSV.");
   if (message.length > 1000) throw Error("Shorten the statement note to 1,000 characters.");
+  if (csv && file.size > 512 * 1024) throw Error("Choose a credit card CSV up to 512 KiB.");
   if (file.size > 8 * 1024 * 1024) throw Error("Choose a PDF up to 8 MB.");
   const data = new FormData();
   data.set("reader", reader);
@@ -272,7 +277,9 @@ function init() {
     attachment.querySelector("strong").textContent = file?.name || "";
     input.required = !file;
     submit.disabled = busy || (!file && !input.value.trim());
-    if (file) submit.setAttribute("aria-describedby", "pdf-disclosure");
+    const disclosure = isCSV(file) ? "csv-disclosure" : "pdf-disclosure";
+    for (const item of attachment.querySelectorAll("[data-reader]")) item.hidden = item.id !== disclosure;
+    if (file) submit.setAttribute("aria-describedby", disclosure);
     else submit.removeAttribute("aria-describedby");
     input.placeholder = file ? "Add a note for the review (optional)…" :
       empty ? "Describe a transaction or ask about your finances…" :
@@ -283,7 +290,7 @@ function init() {
     busy = Boolean(status);
     for (const zone of [composer, thread, find("#start-over")]) zone.inert = busy;
     progress.textContent = status;
-    // Stopping a browser request cannot cancel a queued PDF read.
+    // Stopping a browser request cannot cancel a queued statement read.
     stop.hidden = !controller || Boolean(picker.files.length);
     update();
   }
@@ -419,7 +426,8 @@ function init() {
   };
 
   async function upload(file, message) {
-    const data = statementUpload(file, message, !attachment.hidden && find("#pdf-disclosure")?.dataset.reader);
+    const disclosure = attachment.querySelector("[data-reader]:not([hidden])");
+    const data = statementUpload(file, message, !attachment.hidden && disclosure?.dataset.reader);
     const reply = await post(composer, data, false, composer.dataset.upload);
     controller.signal.throwIfAborted();
     const url = new URL(reply.url, location.href);
@@ -493,7 +501,7 @@ function init() {
   });
   input.addEventListener("input", update);
   input.addEventListener("keydown", event => {
-    if (picker.files.length) return; // Enter in a PDF note must not initiate a paid read.
+    if (picker.files.length) return; // Enter in a statement note must not initiate a paid read.
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing && !matchMedia("(pointer: coarse)").matches) {
       event.preventDefault();
       composer.requestSubmit();

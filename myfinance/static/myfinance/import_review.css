@@ -1,6 +1,6 @@
 .statement-review { max-width:1120px; margin:0 auto; padding-bottom:36px; overflow-wrap:anywhere; }
 .statement-review .heading { flex-wrap:wrap; }
-#back-chat, #feedback, #first, #verified.reconciled, .ready, .saved { color:var(--accent); }
+#back-chat, #feedback, #first, #verified.reconciled, #verified.csv_verified, .ready, .saved { color:var(--accent); }
 #back-chat, #first, #discard, .skip { display:inline-flex; align-items:center; min-height:42px; font-weight:560; }
 #feedback:not(:empty), #review-error:not(:empty), #retry { margin-bottom:14px; }
 #review-error { scroll-margin:20px; }
