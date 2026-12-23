@@ -68,6 +68,9 @@ class FinanceInstallTests(SimpleTestCase):
             ({"page":"myfinance_income", "month":"2027-02&other=1"}, "net-income/"),
             ({"page":"myfinance_edit", "transaction_id":"7"}, "transactions/7/edit/"),
             ({"page":"myfinance_edit", "transaction_id":"-1"}, "transactions/"),
+            ({"page":"myfinance_import_review", "batch_id":"https://other.test/"}, ""),
+            ({"page":"myfinance_import_review", "batch_id":"00000000-0000-0000-0000-000000000000?x"}, ""),
+            ({"page":"myfinance_import_review"}, ""),
             ({"page":"mytodoist"}, ""),
         ]:
             result = self.client.post(login, {**params, "action":"unlock"}, secure=True)

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { batchDefaults, matches, transactionState } from "../myfinance/static/myfinance/transactions.js";
+import { batchDefaults, matches, transactionState } from "../myfinance/static/myfinance/transaction_editor.js";
 import { selectionState } from "../myfinance/static/myfinance/transaction_selection.js";
 
 test("page selection distinguishes none, some and all without rounding transaction IDs", () => {

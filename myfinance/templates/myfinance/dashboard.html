@@ -2,12 +2,13 @@
 {% load static %}
 {% block title %}Dashboard{% endblock %}
 {% block styles %}
-  <link rel="stylesheet" href="{% static 'myfinance/dashboard.css' %}?v=5">
+  <link rel="stylesheet" href="{% static 'myfinance/transaction_editor.css' %}?v=1">
+  <link rel="stylesheet" href="{% static 'myfinance/dashboard.css' %}?v=6">
 {% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}?v=5"></script>{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}?v=6"></script>{% endblock %}
 {% block actions %}
   <button id="refresh" class="icon-btn" title="Refresh from SQLite" aria-label="Refresh dashboard"><svg class="icon"><use href="#refresh-icon"/></svg></button>
-  <a class="primary" href="{% url 'myfinance_add' %}" aria-label="Add transaction"><svg class="icon"><use href="#plus"/></svg><span>Add <span class="wide">transaction</span></span></a>
+  <a class="primary" href="{% url 'myfinance_add' %}" data-editor aria-haspopup="dialog" aria-label="Add transaction"><svg class="icon"><use href="#plus"/></svg><span>Add <span class="wide">transaction</span></span></a>
 {% endblock %}
 {% block content %}
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -107,6 +108,8 @@
     </div>
     <div id="details" tabindex="-1"></div>
   </dialog>
+  <dialog id="transaction-dialog" class="glass" aria-labelledby="editor-title"></dialog>
+  {% include "myfinance/transaction_dialogs.html" %}
   <div id="routes" data-budgets="{% url 'myfinance_budgets' %}" data-edit="{% url 'myfinance_edit' 0 %}" data-details="{% url 'myfinance_details' 0 %}"></div>
   {{ snapshot|json_script:"ledger" }}
 {% endblock %}

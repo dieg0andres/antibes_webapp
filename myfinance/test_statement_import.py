@@ -465,9 +465,34 @@ class ImportTests(FinanceTestCase):
         with self.settings(DEBUG=False, PRIVATE_PASSWORD_HASH="locked"):
             locked = Client(HTTP_HOST="app.antibesln.com")
             self.assertEqual(locked.get(self.data_url, secure=True).status_code, 403)
-            self.assertEqual(locked.get(self.url, secure=True).status_code, 403)
+            self.assertEqual(locked.get(self.url, secure=True, HTTP_X_MYFINANCE="fragment").status_code, 403)
             self.assertEqual(locked.post(self.upload_url, secure=True).status_code, 403)
         self.assertEqual(self.client.post(self.data_url, {}, content_type="application/json").status_code, 403)
+        self.ask.assert_called_once()
+
+    @patch("main.private_access._password_status", side_effect=[403, 200])
+    def test_locked_review_resumes_the_same_import_after_unlock_and_retry(self, password):
+        self.begin(note="Private review note")
+        locked = Client(HTTP_HOST="app.antibesln.com")
+        login = reverse("myfinance_unlock")
+        batch_id = str(self.batch.pk)
+        params = {"page": "myfinance_import_review", "batch_id": batch_id, "action": "unlock"}
+        with self.settings(DEBUG=False, PRIVATE_PASSWORD_HASH="locked"):
+            with self.assertNumQueries(0):
+                page = locked.get(self.url, secure=True)
+                retry = locked.post(login, params, secure=True)
+                for response, status in [(page, 200), (retry, 403)]:
+                    self.assertTemplateUsed(response, "main/unlock.html")
+                    self.assertContains(response, f'name="batch_id" value="{batch_id}"', status_code=status)
+                    self.assertContains(response, f'action="https://app.antibesln.com{login}"', status_code=status)
+                    self.assertNotContains(response, "Private review note", status_code=status)
+                    self.assertNotContains(response, self.source.name, status_code=status)
+                self.assertEqual(locked.get(self.data_url, secure=True).status_code, 403)
+                self.assertEqual(locked.post(self.data_url, secure=True).status_code, 403)
+            success = locked.post(login, params, secure=True)
+            self.assertRedirects(success, self.url, fetch_redirect_response=False)
+            self.assertContains(locked.get(self.url, secure=True), self.data_url)
+            self.assertEqual(locked.get(self.data_url, secure=True).json()["note"], "Private review note")
         self.ask.assert_called_once()
 
     def test_old_composer_cannot_submit_or_convert_a_local_review(self):

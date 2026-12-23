@@ -1,0 +1,134 @@
+/* The same editor opens in a modal or on its own page. */
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.buttons {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.cancel { color:var(--muted); font-weight:540; }
+.cancel:hover { color:var(--accent); }
+#editor input:not([type=radio],[type=checkbox]), #editor select, #editor textarea {
+  width:100%;
+  height:43px;
+  font-size:14px;
+}
+input[type=checkbox] { vertical-align:middle; }
+input:-webkit-autofill {
+  -webkit-text-fill-color:var(--ink);
+  box-shadow:0 0 0 1000px var(--raised) inset;
+}
+.pair > div { min-width: 0; }
+#editor label:not(.kinds label) { display: block; font-weight: 560; font-size: 13px; margin-bottom: 6px; }
+.warning a { margin-left:10px; color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
+.number { text-align:right; white-space:nowrap; }
+.btn.danger:not(.primary) {
+  color:var(--error); border-color:color-mix(in srgb,var(--error) 35%,transparent);
+  background:color-mix(in srgb,var(--error) 10%,transparent);
+}
+.btn.danger:not(.primary):hover:enabled { background:color-mix(in srgb,var(--error) 20%,transparent); color:var(--error); border-color:var(--error); }
+#notice.floating { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 1; }
+
+dialog.glass, .standalone { max-width:570px; margin:32px auto; }
+dialog.glass {
+  color:var(--ink);
+  background:var(--sheet);
+  width:calc(100% - 24px);
+  max-height:94dvh;
+  padding:0;
+  margin:auto;
+  box-shadow:0 22px 80px #02091599,inset 0 1px #ffffff10;
+}
+#editor { padding:25px 28px; display:grid; gap:17px; }
+#editor > * { min-width:0; }
+.form-head h2 { font-size:22px; letter-spacing:-.6px; }
+.form-head a { width:34px; height:34px; border-radius:10px; background:#a7c8ff0c; color:var(--muted); display:grid; place-items:center; }
+.form-head a:hover { color:var(--ink); background:#a7c8ff1c; }
+.kinds { display:flex; margin:0; border:1px solid var(--rim); padding:4px; background:var(--switch); border-radius:11px; }
+.kinds label { flex: 1; position: relative; text-align: center; cursor: pointer; }
+.kinds input { position: absolute; opacity: 0; }
+.kinds span { display: block; padding: 8px; font-size: 14px; font-weight: 560; color: var(--muted); border-radius: 7px; }
+.kinds label:hover span { color:var(--ink); }
+.kinds input:checked + span { background:var(--tint); color:var(--accent); box-shadow:inset 0 0 0 1px var(--halo); }
+.kinds input:focus-visible + span { outline:2px solid var(--accent); }
+.pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:15px; }
+.picker { position:relative; }
+#editor .money span { font-size:17px; }
+#editor #id_amount { padding-left:29px; font-size:18px; font-weight:600; }
+#editor #id_date { appearance:none; line-height:1.3; }
+#editor textarea { padding-top:9px; height:auto; resize:vertical; }
+summary { font-weight:550; color:var(--accent); }
+details label { margin-top:12px; }
+#suggestions {
+  position:absolute; z-index:2; top:calc(100% + 4px); width:100%; max-height:min(31dvh,247px);
+  overflow-y:auto; background:var(--raised); backdrop-filter:blur(20px);
+  border:1px solid #afcce945; border-radius:11px; box-shadow:0 12px 32px #01081666;
+}
+#suggestions > div { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; gap: 12px; overflow-wrap: anywhere; cursor: pointer; }
+#suggestions > div:hover, #suggestions [aria-selected=true] { background:var(--tint); color:var(--accent); }
+#suggestions small { color: var(--muted); text-align: right; max-width: 60%; }
+#discard-transaction {
+  width: min(380px, calc(100% - 32px)); margin: auto; border-radius: 18px; padding: 24px;
+}
+#discard-transaction h2 { font-size: 20px; letter-spacing: -.5px; }
+#discard-transaction p { margin: 10px 0 22px; line-height: 1.45; color: var(--muted); }
+#discard-transaction form { display: flex; gap: 10px; flex-wrap: wrap; }
+#discard-transaction button { flex: auto; }
+#delete-transactions { width:min(460px,calc(100% - 24px)); margin:auto; border-radius:18px; }
+#delete-form { display:grid; gap:14px; padding:22px; max-height:90dvh; grid-template-rows:auto minmax(0,1fr); }
+#delete-form > * { min-width:0; }
+#delete-title { font-size:20px; }
+#delete-review { overflow:auto; overscroll-behavior:contain; color:var(--muted); }
+#delete-review ul { margin:0; padding:0; list-style:none; }
+#delete-review li {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px 14px;
+  padding-block:11px; color:var(--ink); border-bottom:1px solid var(--line); overflow-wrap:anywhere;
+}
+#delete-review .number { margin-left:auto; white-space:normal; }
+#delete-review small { display:block; color:var(--muted); font-size:13px; }
+#delete-form p:not(.error) { color:var(--secondary); }
+#delete-form .buttons { justify-content:space-between; }
+.buttons { border-top: 1px solid var(--line); padding-top: 18px; }
+.buttons .cancel { margin-right: auto; }
+#editor [data-delete]:not([hidden]) + .cancel { margin-right:0; }
+#editor [data-delete] { margin-right:auto; }
+.buttons .primary { order: 1; }
+.warning { font-size:14px; background:#f9ad431a; border:1px solid #ffbf6338; padding:13px; border-radius:11px; color:#ffd194; }
+.warning label { margin-top:9px; }
+[aria-busy=true] { opacity:.65; }
+@media(max-width: 760px) {
+  #editor input:not([type=radio],[type=checkbox]), #editor select, #editor textarea {
+    height:44px;
+    font-size:16px;
+    padding-inline:9px;
+  }
+  #editor select { padding-right: 27px; }
+  #delete-form { padding:17px; gap:12px; }
+  dialog.glass { width: 100%; max-width: 100%; margin: auto auto 0; border-radius: 18px 18px 0 0; }
+  #editor { padding: 18px 16px max(18px,env(safe-area-inset-bottom)); gap: 15px; }
+  .pair { gap: 10px; }
+  .buttons { gap: 6px; }
+  #editor textarea { height: auto; }
+}
+@media(max-width: 515px) {
+  .classification-fields { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  #notice.floating { width: max-content; max-width: 90vw; }
+}
+@media(max-width: 355px) {
+  #editor { padding-inline: 12px; }
+  .buttons .cancel { display: none; }
+  .buttons { justify-content: flex-end; }
+}
+:root[data-theme=light] .warning { color:#7d4307; }

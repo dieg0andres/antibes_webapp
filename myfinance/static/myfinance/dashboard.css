@@ -187,7 +187,7 @@ footer { padding:22px 0 32px; flex-wrap:wrap; }
 .row-button .icon { color:var(--muted); width:15px; }
 .row-button:hover strong, .row-button:hover .icon { color:var(--accent); }
 small { font-weight:440; }
-dialog { color:inherit; background:var(--sheet); backdrop-filter:blur(30px);
+#drawer { color:inherit; background:var(--sheet); backdrop-filter:blur(30px);
   border:0; border-left:1px solid var(--rim); box-shadow:-22px 0 65px #04091362; padding:0;
   height:100dvh; max-height:100dvh; width:min(100%,470px); max-width:100%; margin:0 0 0 auto; overflow:hidden; }
 .drawer-bar { padding:10px 19px; border-bottom:1px solid var(--line); }

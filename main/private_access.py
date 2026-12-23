@@ -4,6 +4,7 @@ import fcntl
 import re
 import time
 from functools import wraps
+from uuid import UUID
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
@@ -21,6 +22,7 @@ MAX_AGE = 400 * 24 * 60 * 60
 MONTH_PAGES = {"myfinance_budgets", "myfinance_income"}
 FINANCE_PAGES = MONTH_PAGES | {
     "myfinance", "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_ai",
+    "myfinance_import_review",
 }
 PAGES = FINANCE_PAGES | {"index", "mytodoist", "mytodoist_dashboard", "fleet"}
 MAX_FAILURES = 6
@@ -59,6 +61,18 @@ def _task_link(request):
     return value if value and value.isascii() and value.isdecimal() and len(value) <= 19 else ""
 
 
+def _review_id(request):
+    # A review can be resumed without reading or confirming a batch before unlock.
+    if request.method != "POST":
+        return request.resolver_match.kwargs.get("batch_id")
+    value = request.POST.get("batch_id", "")
+    try:
+        batch_id = UUID(value)
+    except ValueError:
+        return None
+    return batch_id if str(batch_id) == value else None
+
+
 def _prompt(request, page, local, status=200):
     data = request.POST if request.method == "POST" else request.GET
     response = render(request, "main/unlock.html", {
@@ -70,6 +84,7 @@ def _prompt(request, page, local, status=200):
         "task": _task_link(request),
         "month": data.get("month", "") if page in MONTH_PAGES else "",
         "transaction_id": request.resolver_match.kwargs.get("pk") or request.POST.get("transaction_id", ""),
+        "batch_id": _review_id(request) if page == "myfinance_import_review" else None,
     }, status=status)
     if status == 429:
         response["Retry-After"] = str(WINDOW)
@@ -120,6 +135,9 @@ def _access(request, view, *args, **kwargs):
                 response = redirect(target, pk=int(value))
             else:
                 response = redirect("myfinance_transactions")
+        elif target == "myfinance_import_review":
+            batch_id = _review_id(request)
+            response = redirect(target, batch_id=batch_id) if batch_id else redirect("myfinance")
         else:
             response = redirect(target)
         if target == "mytodoist" and (task := _task_link(request)):

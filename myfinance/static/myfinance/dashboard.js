@@ -1,7 +1,8 @@
 import {breakdown, group, label, member, money, prepare, ratio, series, shift, slice, sum, summary, unbudgeted} from "./reports.js?v=5";
 import {donut, plot, svg} from "./charts.js?v=3";
 import {categoryTable} from "./category_table.js?v=3";
-import {drawer} from "./drilldown.js?v=5";
+import {drawer} from "./drilldown.js?v=6";
+import {transactionEditor} from "./transaction_editor.js?v=1";
 import {explorer} from "./pivot.js";
 import {$, active, amount, button, day, el, empty, icon, link, options, pct, read, swatch, track} from "./dashboard_ui.js";
 
@@ -281,19 +282,35 @@ $("this-month").onclick = () => choosePeriod(data.today.slice(0,7));
 $("category").onchange = e => { state.category = e.target.value; report(); };
 $("period").onchange = e => choosePeriod(e.target.value);
 $("range").onchange = e => { state.range = e.target.value; trend(); };
-async function refresh() {
+let refreshing = 0, alertTimer;
+async function refresh(message = "") {
+  // A new save can start a second refresh before the first has returned.
+  const request = ++refreshing;
+  clearTimeout(alertTimer);
+  $("alerts").textContent = message;
   $("refresh").disabled = true;
   try {
-    initialize(await read($("json").href));
-    $("alerts").textContent = "Dashboard refreshed";
-    setTimeout(() => { $("alerts").textContent = ""; },2500);
+    const latest = await read($("json").href);
+    if (refreshing !== request) return;
+    initialize(latest);
+    $("alerts").textContent = message || "Dashboard refreshed";
+    alertTimer = setTimeout(() => { $("alerts").textContent = ""; },2500);
   } catch (error) {
-    $("alerts").textContent = error.message;
+    if (refreshing !== request) return;
+    $("alerts").textContent = message ? message + ". Refresh the dashboard to see the latest totals." : error.message;
   } finally {
-    $("refresh").disabled = false;
+    if (refreshing === request) $("refresh").disabled = false;
   }
 }
-$("refresh").onclick = refresh;
+$("refresh").onclick = () => refresh();
+transactionEditor({
+  onChange(message) {
+    // A canceled edit leaves the drill-down intact. A write invalidates it,
+    // including its Back stack. Rebuild the report with the current filters.
+    $("drawer").close();
+    refresh(message);
+  },
+});
 window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });
 if (/^[0-9]{4}$/.test(state.period)) state.range = "years";
 initialize(JSON.parse($("ledger").textContent));

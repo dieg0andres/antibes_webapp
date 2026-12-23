@@ -81,6 +81,22 @@ class DashboardTests(FinanceTestCase):
                 self.assertContains(page, 'rel="manifest" href="/personal_finance/manifest.webmanifest"', count=1)
                 self.assertContains(page, 'data-worker="/personal_finance/sw.js"', count=1)
 
+    def test_dashboard_reuses_inline_editor_and_direct_entry_remains_standalone(self):
+        item = self.purchase()
+        page = self.client.get(self.url)
+        self.assertContains(page, f'href="{reverse("myfinance_add")}" data-editor')
+        self.assertContains(page, 'id="transaction-dialog"', count=1)
+        self.assertContains(page, 'id="discard-transaction"', count=1)
+        self.assertContains(page, 'id="delete-transactions"', count=1)
+        self.assertContains(page, 'myfinance/transaction_editor.css', count=1)
+        for path in (reverse("myfinance_add"), reverse("myfinance_edit", args=[item.pk])):
+            standalone = self.client.get(path)
+            self.assertNotContains(standalone, 'id="transaction-dialog"')
+            self.assertContains(standalone, f'href="{reverse("myfinance_transactions")}" data-cancel')
+            fragment = self.client.get(path, HTTP_X_MYFINANCE="fragment")
+            self.assertContains(fragment, f'id="editor" action="{path}"')
+            self.assertNotContains(fragment, '<header')
+
     def test_latest_activity_per_source_includes_transfers_without_counting_them_in_spending(self):
         card = Source.objects.create(name="Second source")
         empty = Source.objects.create(name="Unused")

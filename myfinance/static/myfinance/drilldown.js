@@ -20,7 +20,11 @@ export function drawer(data) {
     area.focus({preventScroll:true});
   }
   $("close").onclick = () => dialog.close();
-  dialog.onclose = () => { history.length = 0; };
+  dialog.onclose = () => {
+    if (dialog.open) return;
+    history.length = 0;
+    $("details").replaceChildren();
+  };
   dialog.onclick = e => {
     if (e.target === dialog && e.clientX < dialog.getBoundingClientRect().left) dialog.close();
   };
@@ -40,8 +44,14 @@ export function drawer(data) {
       lines.append(el("dt", "", key), el("dd", "", value));
     }
     const notes = el("div", "notes", "Loading description…");
+    const edit = link(path("edit",row.id),"primary",icon("pencil"),"Edit transaction");
+    edit.dataset.editor = "";
+    edit.setAttribute("aria-haspopup","dialog");
+    const error = el("p", "error");
+    error.dataset.editorError = "";
+    error.setAttribute("role","alert");
     open(row.merchant, member(data,"kind",row.kind) + " · " + day(row.date), row.value,
-      [lines, notes, link(path("edit",row.id),"primary",icon("pencil"),"Edit transaction")]);
+      [lines, notes, edit, error]);
     try {
       const extra = await read(path("details",row.id));
       notes.replaceChildren(el("h3","","Description"), el("p","",extra.description || "No description"));
