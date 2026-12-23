@@ -1,4 +1,4 @@
-"""One durable job per PDF. Only an explicit retry can initiate another paid attempt."""
+"""One durable job per statement. Only an explicit retry can initiate another paid attempt."""
 
 import hashlib
 from datetime import timedelta
@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from ai.client import AIError
 
-from . import statement_astra, statement_categories
+from . import statement_astra, statement_categories, statement_csv
 from .models import ImportBatch, ImportRow
 from .statement_accounts import LEGACY, READERS, identify, source_valid
 from .statement_astra import MAX_BYTES, READER, StatementError
@@ -19,12 +19,17 @@ from .statement_review import prepare_rows
 
 
 @transaction.atomic
-def enqueue(fingerprint, note, data):
+def enqueue(fingerprint, note, data, *, csv=False, csv_mode=None):
+    summary = {"categorize": statement_categories.DISCLOSURE}
+    if csv:
+        summary["format"] = "csv"
+        if csv_mode is not None:
+            summary["csv_mode"] = csv_mode
     batch = ImportBatch.objects.create(
         fingerprint=fingerprint, reader=READER, verification="pending", note=note,
-        summary={"categorize": statement_categories.DISCLOSURE}, state="queued", expires_at=timezone.now() + RETENTION,
+        summary=summary, state="queued", expires_at=timezone.now() + RETENTION,
     )
-    store(batch.pk, data)
+    store(batch.pk, data, csv=csv)
     return batch
 
 
@@ -33,7 +38,7 @@ class _Cancelled(Exception):
 
 
 def _open_review(attempt, summary, *, incomplete=False):
-    """An interrupted category pass must never require another pair of PDF reads."""
+    """An interrupted category pass must never require another pair of statement reads."""
     if incomplete:
         summary["issues"].append(
             "Astra could not finish categorizing. Review the remaining purchases or select them and use Ask Astra."
@@ -74,11 +79,21 @@ def _process(batch):
         ):
             raise _Cancelled
 
-    with original(batch.pk).open("rb") as f:
-        data = f.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES or hashlib.sha256(data).hexdigest() != batch.fingerprint:
-        raise StatementError("The original file changed. Discard this import and upload the PDF again.")
-    _stage(batch, attempt, statement_astra.read_pdf(data, verifying))
+    limit = statement_csv.MAX_BYTES if batch.is_csv else MAX_BYTES
+    with original(batch.pk, csv=batch.is_csv).open("rb") as f:
+        data = f.read(limit + 1)
+    if len(data) > limit or hashlib.sha256(data).hexdigest() != batch.fingerprint:
+        raise StatementError("The original file changed. Discard this import and upload the statement again.")
+    if batch.is_csv:
+        # Already queued card-only uploads retain their original scope.
+        mode = batch.summary.get("csv_mode")
+        document = (statement_csv.read_csv(data, verifying, account_type=mode) if mode
+                    else statement_csv.read_csv(data, verifying))
+        if mode != "auto" and document["account_type"] != (mode or "credit_card"):
+            raise StatementError("The CSV does not match the selected account type.")
+    else:
+        document = statement_astra.read_pdf(data, verifying)
+    _stage(batch, attempt, document)
 
 
 def _stage(batch, attempt, document):
@@ -87,6 +102,11 @@ def _stage(batch, attempt, document):
     summary = {k: document[k] for k in (
         "pages", "currency", "opening", "closing", "totals", "issues", "institution", "account_type",
     )}
+    if batch.is_csv:
+        summary["format"] = "csv"
+        if document["account_type"] == "checking":
+            summary["checking_csv"] = True
+            summary["running_balances_checked"] = document.get("running_balances_checked", False)
     if document["verification"] == "discrepancy":
         # An explicit empty list is a hard stop, distinct from pre-upgrade reviews.
         summary["entry_review_pages"] = document.get("entry_review_pages", [])
@@ -102,9 +122,9 @@ def _stage(batch, attempt, document):
     else:
         summary["source_name"] = batch.source.name
         state = "categorizing" if pending else "open"
-        if document["verification"] == "reconciled" and all(row.decision for row in rows):
+        if document["verification"] in ("reconciled", "csv_verified") and all(row.decision for row in rows):
             state = "complete"
-    # Save evidence even if the account is unknown. No additional PDF reads on assignment.
+    # Save evidence even if the account is unknown. No additional reads on assignment.
     with transaction.atomic():
         if not attempt.filter(state="verifying", expires_at__gt=timezone.now()).update(
             source=batch.source, start=document["start"], end=document["end"], verification=document["verification"],
@@ -134,8 +154,22 @@ def _resume_assigned(batch, attempt):
     _categorize(attempt, batch.summary, pending, batch.start)
 
 
+def _fail(jobs, error):
+    # Keep the format on every failure, including stale and expired jobs. Retry
+    # must require the same disclosure and look up the same private original.
+    for batch in jobs.only("pk", "revision", "summary"):
+        summary = {"error": error}
+        if batch.is_csv:
+            summary["format"] = "csv"
+            if "csv_mode" in batch.summary:
+                summary["csv_mode"] = batch.summary["csv_mode"]
+        jobs.filter(pk=batch.pk, revision=batch.revision).update(
+            state="failed", summary=summary, revision=F("revision") + 1, updated_at=timezone.now(),
+        )
+
+
 def process_next():
-    """Atomically claim one queued PDF. No database lock spans an Astra call."""
+    """Atomically claim one queued statement. No database lock spans an Astra call."""
     if not settings.MYFINANCE_AI_ENABLED:
         return False
     now = timezone.now()
@@ -154,14 +188,10 @@ def process_next():
         state="failed", summary={"error": "Review the new statement reader before retrying."},
         revision=F("revision") + 1, updated_at=now,
     )
-    jobs.exclude(state__in=("categorizing", "assigned")).filter(expired).update(
-        state="failed", summary={"error": "This file expired. Discard and upload again."},
-        revision=F("revision") + 1, updated_at=now,
-    )
-    jobs.filter(stale, state__in=("reading", "verifying")).update(
-        state="failed", summary={"error": "Processing stopped. Retry to start a new check."},
-        revision=F("revision") + 1, updated_at=now,
-    )
+    _fail(jobs.exclude(state__in=("categorizing", "assigned")).filter(expired),
+          "This file expired. Discard and upload again.")
+    _fail(jobs.filter(stale, state__in=("reading", "verifying")),
+          "Processing stopped. Retry to start a new check.")
     queued = jobs.filter(reader=READER, state__in=("queued", "assigned"), expires_at__gt=now)
     batch = queued.select_related("source").order_by("updated_at").first()
     if not batch or not queued.filter(pk=batch.pk, revision=batch.revision, state=batch.state).update(
@@ -171,6 +201,7 @@ def process_next():
     if batch.state == "assigned":
         _resume_assigned(batch, jobs.filter(pk=batch.pk, revision=batch.revision))
         return True
+    label = "CSV" if batch.is_csv else "PDF"
     try:
         _process(batch)
         return True
@@ -180,10 +211,8 @@ def process_next():
     except StatementError as exc:
         error = str(exc)
     except AIError:
-        error = "Astra could not finish both reads. Check the PDF and AI configuration before retrying."
+        error = f"Astra could not finish both reads. Check the {label} and AI configuration before retrying."
     except OSError:
-        error = "The original PDF is unavailable. Discard this import and upload it again."
-    jobs.filter(pk=batch.pk, revision=batch.revision, state__in=("reading", "verifying")).update(
-        state="failed", summary={"error": error}, revision=F("revision") + 1, updated_at=timezone.now(),
-    )
+        error = f"The original {label} is unavailable. Discard this import and upload it again."
+    _fail(jobs.filter(pk=batch.pk, revision=batch.revision, state__in=("reading", "verifying")), error)
     return True

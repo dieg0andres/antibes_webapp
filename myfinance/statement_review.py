@@ -12,9 +12,10 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
+from . import statement_csv
 from .forms import TransactionForm
-from .models import ImportBatch, ImportReceipt, ImportRow, Source, Subcategory, Transaction
-from .statement_accounts import LEGACY_CHECKING, READERS, existing, source_valid
+from .models import INCOME_BREAKDOWN_START, ImportBatch, ImportReceipt, ImportRow, Source, Subcategory, Transaction
+from .statement_accounts import LEGACY_CHECKING, READERS, compatible_source, existing, source_valid
 from .statement_astra import READER
 from .statement_categories import DISCLOSURE
 from .statement_files import RETENTION, remove_after_commit
@@ -64,7 +65,7 @@ def _edit_notes(row, data):
 
 
 def prepare_rows(batch, document):
-    """Build draft suggestions only after the two PDF calls have returned."""
+    """Build draft suggestions only after the two statement reads have returned."""
     entries = [dict(item, id=i) for i, item in enumerate(document["rows"], 1)]
     candidates = [{**item, "description": item.get("payee", item["description"])}
                   for item in entries if item["kind"] not in BALANCE_ONLY]
@@ -132,6 +133,14 @@ class Review:
             active=True, category__active=True,
         )}
         self.rows = {row.number: row for row in batch.rows.select_related("transaction")}
+        # Earlier checking CSVs automatically excluded December deposits. Offer
+        # the income form in open reviews without changing a decision on GET.
+        self.checking_csv = (batch.is_csv and batch.summary.get("checking_csv") is True
+                             and batch.verification == "csv_verified")
+        if self.checking_csv and batch.state == "open":
+            for row in self.rows.values():
+                if row.decision == "excluded" and row.income is None:
+                    row.income = initial_income(batch.summary, row.evidence)
         self.deposits = DepositReview(batch, self.rows.values())
         self.page_review = page_review(batch, self.rows.values())
         self.linked = {row.transaction_id for row in self.rows.values() if row.transaction_id}
@@ -164,6 +173,9 @@ class Review:
         ready = (not uncertain and evidence["kind"] in SPENDING and (confirmed or not (matches or repeat)))
         if row.proposed_subcategory is not None and category is None:
             reason = "This classification is no longer active. Choose a category."
+        if (self.batch.is_csv and evidence["kind"] == "deposit" and row.decision == "excluded"
+                and date.fromisoformat(evidence["posting_date"]) < INCOME_BREAKDOWN_START):
+            reason = f"Income tagging starts with deposits posted in {INCOME_BREAKDOWN_START:%B %Y}."
         if evidence.get("pending"):
             reason = "Pending. Wait for the final posted charge."
         if row.income is None and row.decision in ("saved", "matched") and not row.transaction_id:
@@ -185,13 +197,18 @@ class Review:
 
     def payload(self):
         b = self.batch
+        metadata = {"format": "csv"} if b.is_csv else {}
         if b.state == "needs_source":
-            return {"state": b.state, "revision": b.revision, "source": "Choose account",
+            return {**metadata, "state": b.state, "revision": b.revision, "source": "Choose account",
                     "institution": b.summary["institution"], "account_type": b.summary["account_type"],
                     "start": b.start, "end": b.end, "expires_at": b.expires_at,
-                    "sources": list(Source.objects.filter(active=True).values("id", "name"))}
+                    "sources": [s for s in Source.objects.filter(active=True).values("id", "name")
+                                if compatible_source(b, s["name"])]}
         if b.state not in ("open", "complete"):
-            return {"revision": b.revision, "state": b.state, "source": b.source.name if b.source else "Statement PDF",
+            if b.is_csv and "csv_mode" in b.summary:
+                metadata["csv_mode"] = b.summary["csv_mode"]
+            fallback = "Statement CSV" if b.is_csv else "Statement PDF"
+            return {**metadata, "revision": b.revision, "state": b.state, "source": b.source.name if b.source else fallback,
                     "error": b.summary.get("error", ""), "expires_at": b.expires_at}
         return {
             **b.summary, "astra": b.reader in READERS, "revision": b.revision, "state": b.state,
@@ -202,10 +219,14 @@ class Review:
             "rows": [self.details(row) for row in self.rows.values()],
         }
 
-    def open_row(self, number):
-        if type(number) is not int or number not in self.rows or self.rows[number].decision:
+    def open_row(self, number, *, tag_income=False):
+        row = self.rows.get(number) if type(number) is int else None
+        if (tag_income and self.checking_csv and row and row.decision == "excluded"
+                and row.income is not None and initial_income(self.batch.summary, row.evidence)):
+            return row
+        if not row or row.decision:
             raise ReviewError("Choose an open entry.")
-        return self.rows[number]
+        return row
 
     def change(self, data):
         action, number = data["action"], data.get("id")
@@ -216,7 +237,7 @@ class Review:
                 raise ReviewError("This decision cannot be reopened.")
             row.decision, row.transaction, row.linked_id, row.confirmation = "", None, None, ""
         else:
-            row = self.open_row(number)
+            row = self.open_row(number, tag_income=action == "income")
             detail = self.details(row)
             if action == "exclude":
                 # "Already included" relies on the total in another tab still being current.
@@ -227,7 +248,8 @@ class Review:
             elif action == "income":
                 tag = destination(data)
                 if row.income is None or not tag:
-                    raise ReviewError("Choose a posted deposit, person, income type and month from January 2027.")
+                    raise ReviewError("Choose a posted deposit, person, income type and month from "
+                                      f"{INCOME_BREAKDOWN_START:%B %Y}.")
                 if data.get("check") != detail["check"]:
                     raise ReviewError("Income has changed. Reload and check this deposit again.")
                 if data.get("confirm") is True:
@@ -236,7 +258,7 @@ class Review:
                     row.confirmation = detail["check"]
                 else:
                     row.confirmation = ""
-                row.income, row.manual = tag, True
+                row.income, row.manual, row.decision = tag, True, ""
             elif row.evidence["kind"] not in SPENDING:
                 raise ReviewError("Leave this entry for review or exclude it.")
             elif data.get("check") != detail["check"]:
@@ -320,7 +342,12 @@ class Review:
             raise ReviewError("This statement was opened for draft review only. Ledger saves are disabled.")
         if batch.verification == "rows_only" and len(numbers) != 1:
             raise ReviewError("No independent totals. Review and save one entry at a time.")
-        if batch.verification == "discrepancy":
+        if batch.is_csv:
+            expected = "checking" if batch.summary.get("checking_csv") is True else "credit_card"
+            if (batch.reader != READER or batch.verification != "csv_verified" or manual_pages is not None
+                    or batch.summary.get("account_type") != expected or batch.summary.get("currency") != "USD"):
+                raise ReviewError("Check the statement CSV before saving.")
+        elif batch.verification == "discrepancy":
             if not self.pages_checked or manual_pages != self.page_review["pages"]:
                 raise ReviewError("Resolve the statement discrepancy before saving.")
         elif batch.verification not in ("reconciled", "rows_only") or manual_pages is not None:
@@ -373,7 +400,7 @@ def selection(data, limit=1000):
 
 
 def _assign(batch_id, current, source_id):
-    """Claim a single choice. Never queue another PDF read for a verified statement."""
+    """Claim a single choice. Never queue another read for a verified statement."""
     if type(source_id) is not int or not 0 < source_id < 2**63:
         raise ReviewError("Choose an active account.")
     if not current.filter(state="needs_source", reader=READER, source__isnull=True).update(
@@ -383,10 +410,12 @@ def _assign(batch_id, current, source_id):
     if not source:
         raise ReviewError("Choose an active account.")
     batch = ImportBatch.objects.get(pk=batch_id)
+    if not compatible_source(batch, source.name):
+        raise ReviewError("Choose an account that matches the CSV type.")
     batch.source = source
     batch.summary["source_name"] = source.name
     now = timezone.now()
-    if batch.verification == "reconciled" and not batch.rows.filter(decision="").exists():
+    if batch.verification in ("reconciled", "csv_verified") and not batch.rows.filter(decision="").exists():
         batch.state, batch.note, batch.expires_at = "complete", "", None
         remove_after_commit(batch.pk)
     else:
@@ -414,10 +443,23 @@ def update(batch_id, data):
         ):
             raise ReviewError(STALE)
         batch = ImportBatch.objects.get(pk=batch_id)
+        summary = {"categorize": DISCLOSURE}
+        reader = DISCLOSURE
+        if batch.is_csv:
+            summary["format"] = "csv"
+            reader = statement_csv.CARD_DISCLOSURE
+            if "csv_mode" in batch.summary:
+                reader = statement_csv.DISCLOSURE
+                mode = data.get("account_type", batch.summary["csv_mode"])
+                if mode not in statement_csv.MODES:
+                    raise ReviewError("Choose automatic detection, checking or credit card.")
+                summary["csv_mode"] = mode
+        if data.get("reader") != reader or ("account_type" in data and "csv_mode" not in summary):
+            raise ReviewError("Reload this review to see how the file is shared before retrying.")
         if existing(batch.fingerprint).first().pk != batch_id:
             raise ReviewError("This file already has another import. Reattach it to resume that review.")
         ImportBatch.objects.filter(pk=batch_id).update(
-            state="queued", source=None, reader=READER, summary={"categorize": DISCLOSURE}, updated_at=timezone.now(),
+            state="queued", source=None, reader=READER, summary=summary, updated_at=timezone.now(),
         )
         return
     if action == "assign":
@@ -459,7 +501,7 @@ def update(batch_id, data):
             batch.state = "complete"
         else:
             batch.rows.all().delete()
-            batch.summary = {}
+            batch.summary = {"format": "csv"} if batch.is_csv else {}
             batch.state = "discarded"
     else:
         if not source_valid(batch):

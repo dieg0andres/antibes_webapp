@@ -7,10 +7,11 @@ from hashlib import sha256
 
 from .income_matching import payer_key
 from .models import INCOME_BREAKDOWN_START, INCOME_BUCKETS, INCOME_PEOPLE, ImportRow, MonthlyIncome
+from .views import dollars
 
 
 def initial_income(document, entry):
-    """Opt in only newly staged, posted checking deposits. Don't reopen old exclusions."""
+    """Only posted incoming checking activity can be tagged as income."""
     if (document["account_type"] == "checking" and entry["kind"] == "deposit"
             and entry["section"] == "deposits" and entry["cents"] > 0 and not entry["pending"]
             and date.fromisoformat(entry["posting_date"]) >= INCOME_BREAKDOWN_START):
@@ -75,7 +76,9 @@ class DepositReview:
         if row.decision:
             reason = "Saved to Net Income." if row.decision == "saved" else "Deposit excluded."
 
-        cell = self.cells.get(_cell(tag))
+        key = _cell(tag)
+        cell = self.cells.get(key)
+        prior_total = self.cells.get((key[0], key[1], "total"))
         current = cell.amount_cents if cell else None
         identity = _occurrence(entry)
         warnings = []
@@ -86,10 +89,13 @@ class DepositReview:
                 warnings.append("This statement has multiple deposits with this date and amount.")
             if cell and not cell.from_statements:
                 warnings.append("A manual total may already include this deposit.")
+            if prior_total:
+                warnings.append(f"This person's unallocated income of {dollars(prior_total.amount_cents)} "
+                                "may already include this deposit.")
 
         # Bind a decision to the displayed destination, amount and possible matches. A
         # parallel import or a manual edit can change these without changing batch.revision.
-        snapshot = (row.pk, identity, _cell(tag), current, cell.pk if cell else None,
+        snapshot = (row.pk, identity, key, current, cell.pk if cell else None,
                     self.prior[identity], warnings)
         check = sha256(repr(snapshot).encode()).hexdigest()[:32]
         confirmed = row.confirmation == check

@@ -36,6 +36,8 @@
 #attachment { padding:8px 10px; background:var(--tint); border-radius:10px; margin-bottom:12px; }
 #attachment small, .imports small { display:block; color:var(--secondary); font-size:13px; margin-top:4px; }
 #attachment small { max-width:68ch; }
+#csv-type { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; color:var(--secondary); margin-block:10px; }
+#csv-account-type { min-height:44px; font-size:16px; }
 #remove-file { float:right; }
 .assistant .imports { padding-inline:16px; border:1px solid var(--rim); }
 .assistant .imports summary { color:var(--accent); }

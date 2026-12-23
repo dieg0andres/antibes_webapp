@@ -74,7 +74,7 @@ class IncomeTests(TestCase):
         for i in range(8, 13):
             for person, value in (("maureen", 101), ("diego", 202)):
                 MonthlyIncome.objects.create(month=date(2025, i, 1), person=person, bucket="total", amount_cents=value)
-        MonthlyIncome.objects.create(month=date(2026, 12, 1), person="diego", bucket="total", amount_cents=400)
+        MonthlyIncome.objects.create(month=date(2026, 11, 1), person="diego", bucket="total", amount_cents=400)
         page = self.page("2025-08")
         self.assertContains(page, "Aug–Dec 2025")
         self.assertNotIn(date(2025, 7, 1), page.context["choices"])
@@ -84,14 +84,33 @@ class IncomeTests(TestCase):
         self.assertEqual(page.context["monthly"], ["$1.01", "$2.02", "$3.03"])
         self.assertEqual([p["value"] for p in page.context["annual"]], ["$5.05", "$10.10", "$15.15"])
         self.assertEqual(self.page("2025-07").context["monthly"], ["—"] * 3)
-        for key in ("2025-07", "2025-08", "2026-12"):
+        for key in ("2025-07", "2025-08", "2026-11"):
             page = self.page(key)
             self.assertContains(page, "Historical")
             self.assertNotContains(page, "Save month")
             self.assertNotContains(page, "W-2")
             self.assertEqual(self.client.post(self.url, {**self.draft(), "month": key}).status_code, 403)
-        self.assertContains(page, 'href="?month=2027-01"')
+        self.assertContains(page, 'href="?month=2026-12"')
         self.assertEqual(MonthlyIncome.objects.count(), 11)
+
+    def test_december_is_editable_and_keeps_existing_totals_visible_until_allocated(self):
+        december = date(2026, 12, 1)
+        self.assertContains(self.page("2026-12"), 'inputmode="decimal"', count=8)
+        original = MonthlyIncome.objects.create(month=december, person="diego", bucket="total", amount_cents=400)
+        page = self.page("2026-12")
+        self.assertContains(page, "Unallocated")
+        self.assertEqual(page.context["form"]["diego_total"].value(), "4.00")
+        self.assertTrue(page.context["form"]["maureen_total"].field.widget.attrs["readonly"])
+        invalid = self.draft("2026-12", maureen_w2="20", maureen_total="10")
+        self.assertEqual(self.client.post(self.url, invalid).status_code, 409)
+        self.assertEqual(MonthlyIncome.objects.get(), original)
+        saved = self.save("2026-12", maureen_w2="20")
+        self.assertEqual(saved["monthly"], ["$20.00", "$4.00", "$24.00"])
+        saved = self.save("2026-12", diego_total="", diego_rsu="4")
+        self.assertEqual(saved["monthly"], ["$20.00", "$4.00", "$24.00"])
+        self.assertEqual(saved["annual"][-1]["value"], "$24.00")
+        self.assertFalse(saved["form"].has_prior_total)
+        self.assertEqual(MonthlyIncome.objects.get(person="diego").bucket, "rsu")
 
     @patch("myfinance.income.timezone.localdate", return_value=date(2027, 1, 31))
     def test_default_month_and_csrf(self, _today):
@@ -182,7 +201,7 @@ class IncomeTests(TestCase):
         row = MonthlyIncome.objects.create(**base)
         with self.assertRaises(ValidationError):
             MonthlyIncome.objects.create(**{**base, "person": "maureen", "amount_cents": 1.5})
-        for changes in ({}, {"month": date(2027, 1, 2)}, {"month": date(2026, 12, 1)},
+        for changes in ({}, {"month": date(2027, 1, 2)}, {"month": date(2026, 11, 1)},
                         {"bucket": "total"}, {"bucket": "misc"}, {"person": "other"},
                         {"person": "maureen", "amount_cents": -1}):
             with self.subTest(changes=changes), self.assertRaises(IntegrityError), transaction.atomic():

@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {statementUpload} from "../myfinance/static/myfinance/assistant.js";
-import {approval, categoryPrompt, detectedAccount, draftChanges, effect, filterRows, incomeChanges, jobStatus,
-  pageEntries, selection, sourceChoice}
+import {approval, categoryPrompt, detectedAccount, draftChanges, effect, entryEvidence, filterRows, incomeChanges, jobStatus,
+  pageEntries, retryFields, selection, sourceChoice, statementTotals}
   from "../myfinance/static/myfinance/import_review.js";
 
 const purchase = {date:"2026-03-31", cents:275, holder:"A. Sample", merchant:"Village Coffee",
@@ -27,7 +27,7 @@ test("upload a statement without a bank after disclosure of automatic identifica
     assert.throws(() => statementUpload(file, "", stale), /Reload/);
   }
   for (const message of ["", "Two coffees"]) {
-    const body = statementUpload(file, message, "astra-statement");
+    const body = statementUpload(file, message, "astra-statement", "checking");
     assert.deepEqual([...body.keys()].sort(), ["file", "message", "reader"]);
     assert.equal(body.get("reader"), "astra-statement");
     assert.equal(body.get("file").name, "example.pdf");
@@ -35,6 +35,28 @@ test("upload a statement without a bank after disclosure of automatic identifica
   }
   assert.throws(() => statementUpload(file, "x".repeat(1001), "astra-statement"), /Shorten/);
   assert.throws(() => statementUpload({size:8 * 1024 * 1024 + 1}, "", "astra-statement"), /8 MB/);
+});
+
+test("CSV uploads require the current disclosure and support automatic, checking and card reads", () => {
+  const file = new File(["Date,Amount\n2026-03-31,-2.75"], "Card.CSV", {type:"text/csv"});
+  const reader = "astra-csv";
+  const body = statementUpload(file, "Travel card", reader);
+  assert.deepEqual([...body.keys()].sort(), ["account_type", "file", "message", "reader"]);
+  assert.equal(body.get("reader"), reader);
+  assert.equal(body.get("account_type"), "auto");
+  assert.equal(body.get("file").name, "Card.CSV");
+  assert.equal(body.get("message"), "Travel card");
+  for (const mode of ["checking", "credit_card"]) {
+    assert.equal(statementUpload(file, "", reader, mode).get("account_type"), mode);
+  }
+  assert.throws(() => statementUpload(file, "", reader, "savings"), /account type/);
+  for (const stale of [undefined, false, "astra-statement", "astra-card-csv"]) {
+    assert.throws(() => statementUpload(file, "", stale), /Reload/);
+  }
+  assert.throws(() => statementUpload(new File(["%PDF"], "card.pdf"), "", reader), /Reload/);
+  assert.throws(() => statementUpload(file, "x".repeat(1001), reader), /Shorten/);
+  assert.throws(() => statementUpload({name:"card.csv", size:512 * 1024 + 1}, "", reader), /512 KiB/);
+  assert.throws(() => statementUpload(new File([""], "card.xlsx"), "", "astra-statement"), /PDF or CSV/);
 });
 
 test("poll only queued or running jobs and offer no automatic paid retry", () => {
@@ -73,6 +95,7 @@ test("only failed jobs with an original can start a new paid attempt", () => {
   const failed = {state:"failed", expires_at:"2027-01-11T10:00:00Z"};
   const retryable = jobStatus(failed);
   assert.equal(retryable.retry, true);
+  assert.equal(retryable.reader, "astra-statement");
   assert.match(retryable.hint, /full PDF to OpenAI twice, once per independent Astra read.*API charges/);
   assert.match(retryable.hint, /identify your bank and account type/);
   assert.match(retryable.hint, /categorize unresolved purchases.*paid Astra requests/);
@@ -84,6 +107,39 @@ test("only failed jobs with an original can start a new paid attempt", () => {
     assert.equal(job.discard, true);
     assert.equal(job.retry, Boolean(expires_at));
   }
+});
+
+test("CSV processing, account choice and explicit retries use the CSV disclosure", () => {
+  const csv = {format:"csv", account_type:"credit_card", institution:"", sources:[{id:1, name:"Travel card"}]};
+  for (const state of ["reading", "verifying"]) {
+    const job = jobStatus({...csv, state});
+    assert.match(job.title, /CSV/);
+    assert.equal(job.poll, true);
+    assert.equal(job.retry, false);
+  }
+  const pending = {...csv, state:"needs_source"};
+  assert.equal(detectedAccount(pending), "Credit card");
+  assert.equal(sourceChoice(pending, ""), null);
+  assert.deepEqual(sourceChoice(pending, "1"), {source_id:1});
+  const failed = {...csv, state:"failed", expires_at:"2027-01-11T10:00:00Z"};
+  const job = jobStatus(failed);
+  assert.equal(job.retry, true);
+  assert.equal(job.reader, "astra-card-csv");
+  assert.deepEqual(retryFields(job, "checking"), {reader:"astra-card-csv"});
+  assert.match(job.hint, /full CSV to OpenAI twice.*paid Astra reads.*paid Astra requests.*exact amount matches.*note stays local/);
+  assert.doesNotMatch(job.hint, /PDF|check payees|checking/);
+  for (const csv_mode of ["auto", "checking", "credit_card"]) {
+    const current = jobStatus({...failed, csv_mode});
+    assert.equal(current.reader, "astra-csv");
+    assert.match(current.hint, /full CSV to OpenAI twice.*paid Astra reads/);
+    assert.deepEqual(retryFields(current, csv_mode), {reader:"astra-csv", account_type:csv_mode});
+    assert.deepEqual(retryFields(current, "checking"), {reader:"astra-csv", account_type:"checking"});
+    assert.equal(retryFields(current, "savings"), null);
+  }
+  const expired = jobStatus({...failed, expires_at:null});
+  assert.equal(expired.retry, false);
+  assert.equal(retryFields(expired, "checking"), null);
+  assert.match(expired.hint, /original CSV is unavailable/);
 });
 
 test("earlier local reviews stay read-only even for reconciled, ready entries", () => {
@@ -195,6 +251,25 @@ test("unreconciled statements restrict approvals, and completed imports are read
   }
 });
 
+test("only verified credit card CSVs allow CSV bulk approval and preserve signed source evidence", () => {
+  const csv = {...batch, format:"csv", verification:"csv_verified", account_type:"credit_card"};
+  const ready = filterRows(rows, "ready", "");
+  const request = approval(csv, ready, selected);
+  assert.deepEqual(request.ids, [1,2,3]);
+  assert.equal(request.manual_pages, undefined);
+  assert.equal(selection(csv, ready, selected).net, 425n);
+  assert.throws(() => approval(csv, rows, selected));
+  for (const delta of [{format:undefined}, {verification:"reconciled"}, {verification:"rows_only"},
+    {verification:"discrepancy"}, {account_type:"checking"}, {state:"complete"}, {astra:false}]) {
+    assert.throws(() => approval({...csv, ...delta}, ready, selected));
+  }
+  assert.deepEqual(entryEvidence({...purchase, csv_record:2, csv_cents:-275, bank_cents:275}),
+    {location:"CSV record 2", label:"In the CSV · −$2.75"});
+  assert.deepEqual(entryEvidence({...purchase, page:1}), {location:"Page 1", label:"On the statement"});
+  assert.deepEqual(entryEvidence({section:"debits", activity:"check", bank_cents:-750, page:3}),
+    {location:"Page 3", label:"Check · −$7.50"});
+});
+
 test("manual page checks require every flagged page and preserve normal approval limits", () => {
   const ready = filterRows(rows, "ready", "");
   const review = {pages:[2, 5, 6], confirmed:[6, 2, 5], legacy:true};
@@ -284,6 +359,25 @@ test("search includes independently verified check payees and memos", () => {
 const transfer = {id:10, date:"2027-02-01", posting_date:"2027-02-01", description:"Transfer from checking",
   cents:123456, kind:"deposit", activity:"deposit", status:"ready", check:"snapshot",
   income:{person:"maureen", bucket:"w2", month:"2027-01", warning:"", suggested:true}};
+
+test("checking CSV review separates original bank activity from selected spending and income", () => {
+  const checking = {...batch, format:"csv", verification:"csv_verified", account_type:"checking", checking_csv:true,
+    opening:275, closing:123456, totals:{Credits:123456, Debits:-275, "Net change":123181}};
+  const debit = {...rows[0], activity:"expense", csv_record:9, csv_cents:-275, running_balance:0};
+  const entries = [debit, transfer];
+  const ids = new Set([1, 10]);
+  assert.equal(effect(selection(checking, entries, ids)), "Net spending $2.75 · Net income $1,234.56");
+  assert.deepEqual(approval(checking, entries, ids).income_checks, {10:"snapshot"});
+  assert.throws(() => approval({...checking, checking_csv:false}, entries, ids));
+  assert.throws(() => approval({...checking, account_type:"credit_card"}, entries, ids));
+  assert.throws(() => approval({...checking, verification:"reconciled"}, entries, ids));
+  assert.deepEqual(statementTotals(checking), [
+    ["Opening balance", 275], ["Credits", 123456], ["Debits", -275], ["Net change", 123181], ["Closing balance", 123456],
+  ]);
+  assert.deepEqual(statementTotals({...checking, opening:null, closing:null}), Object.entries(checking.totals));
+  assert.deepEqual(entryEvidence(debit), {location:"CSV record 9",
+    label:"In the CSV · Expense · −$2.75 · Running balance $0.00"});
+});
 
 test("income tags can move an incoming transfer into another month without changing its bank evidence", () => {
   const draft = {...transfer, status:"review", income:{person:"", bucket:"", month:"2027-02", warning:""}};

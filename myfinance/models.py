@@ -229,7 +229,7 @@ class MonthlyBudget(MoneyRecord):
         return f"{self.month:%Y-%m} · {self.category or 'Historical total'}"
 
 
-INCOME_BREAKDOWN_START = date(2027, 1, 1)
+INCOME_BREAKDOWN_START = date(2026, 12, 1)
 INCOME_PEOPLE = {"maureen": "Maureen", "diego": "Diego"}
 INCOME_BUCKETS = {"w2": "W-2", "rsu": "RSU", "dividends": "Dividends", "other": "Other"}
 
@@ -250,7 +250,8 @@ class MonthlyIncome(MoneyRecord):
             models.CheckConstraint(condition=Q(month__endswith="-01"), name="income_first_of_month"),
             models.CheckConstraint(condition=Q(person__in=tuple(INCOME_PEOPLE)), name="income_person"),
             models.CheckConstraint(
-                condition=Q(month__lt=INCOME_BREAKDOWN_START, bucket="total") |
+                # Preserve December totals recorded before detailed entry opened for that month.
+                condition=Q(month__lt=date(2027, 1, 1), bucket="total") |
                           Q(month__gte=INCOME_BREAKDOWN_START, bucket__in=tuple(INCOME_BUCKETS)),
                 name="income_bucket_for_period",
             ),
@@ -275,6 +276,12 @@ class ImportBatch(models.Model):
     revision = models.PositiveIntegerField(default=1)
     updated_at = models.DateTimeField(auto_now=True)
     expires_at = models.DateTimeField(null=True, db_index=True)
+
+    @property
+    def is_csv(self):
+        # Both formats use the same statement reader and exact-file uniqueness constraint.
+        # Reviews created before CSV support are PDFs.
+        return self.summary.get("format") == "csv"
 
     class Meta:
         constraints = [

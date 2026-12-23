@@ -116,7 +116,7 @@ class IncomeStatementFlowTests(FinanceTestCase):
 
     def test_non_deposits_and_locked_target_month_are_rejected(self):
         self.begin(*checking_transfer())
-        self.tag(month="2026-12", expected=409)
+        self.tag(month="2026-11", expected=409)
         for number in (2, 3, 4, 5, 6):  # Refund, card payment, outgoing transfer, purchase, pending.
             with self.subTest(number=number):
                 self.assertFalse(self.review["rows"][number - 1].get("income"))

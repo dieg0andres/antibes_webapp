@@ -15,9 +15,12 @@ directory. The lock is released automatically on exit. Leave the lock file in
 place, including during a restart.
 
 The worker performs the two paid Astra reads outside a SQLite write
-transaction. It stores verified entries before asking for categories. A
+transaction. For PDFs it sends the original document. For credit card and
+checking CSVs it sends the table cells and record numbers, then checks both
+answers against those cells. It also checks any checking account summary
+and running balances. It stores verified entries before asking for categories. A
 review waiting for an account choice can wait indefinitely without holding
-up other work. Original PDFs expire after seven days without review activity.
+up other work. Original PDFs and CSVs expire after seven days without review activity.
 The worker checks for expired files on startup and hourly. Draft rows survive
 expiry. Completion and discard remove the private original.
 
