@@ -7,9 +7,11 @@ export function readPreferences(pages) {
         saved = JSON.parse(localStorage.getItem(preferencesKey));
     } catch {} // Invalid or unavailable storage should leave the directory usable.
     const names = Array.isArray(saved?.favorites) ? saved.favorites : [];
+    // Old pins can name the embedded page or redirect, as well as the screen.
+    const screen = name => name === "bridge_balance" ? "bridge" : name === "bridge_glance" ? "glance" : name;
     return {
-        favorites: new Set(names.filter(name => pages.has(name))),
-        showPaths: saved?.showPaths !== false,
+        favorites: new Set(names.map(screen).filter(name => pages.has(name))),
+        showPaths: saved?.showPaths === true,
     };
 }
 

@@ -1,9 +1,12 @@
-import {preferencesKey, readPreferences, savePreferences} from "./directory_preferences.js";
+import {preferencesKey, readPreferences, savePreferences} from "./directory_preferences.js?v=2";
 
 const search = document.querySelector("input[type=search]");
 const statusText = document.querySelector("[role=status]");
 const groups = document.querySelectorAll(".pages [data-group], .reference [data-group]");
 const pages = document.querySelector(".pages");
+const shortcuts = document.querySelector(".shortcuts");
+const reference = document.querySelector(".reference");
+const referenceCount = reference.querySelector(".reference-count");
 const empty = document.querySelector(".empty");
 const appearance = document.getElementById("appearance");
 const showPaths = document.getElementById("show-paths");
@@ -30,6 +33,7 @@ let preferences;
 function favoriteItem(name) {
     const {link, title, label} = entries.get(name);
     const item = document.getElementById("favorite").content.firstElementChild.cloneNode(true);
+    item.dataset.name = name;
     item.dataset.group = link.closest("[data-group]").dataset.group;
     const shortcut = item.querySelector("a");
     shortcut.href = link.href;
@@ -102,35 +106,57 @@ for (const path of document.querySelectorAll("code")) {
     path.replaceChildren(...segments.flatMap(part => [part, document.createElement("wbr")]));
 }
 
+// Read once, including hidden paths and search aliases. Pins never enter this index.
+const index = Array.from(groups, group => ({
+    group,
+    rows: Array.from(group.querySelectorAll("[data-name]"), row => ({
+        row,
+        text: [group.dataset.group, row.dataset.name, row.textContent, row.dataset.keywords].join(" ").toLowerCase(),
+    })),
+}));
+
+function reveal(details, searching, open) {
+    if (searching) {
+        details.dataset.previous ??= String(details.open);
+        details.open = open;
+    } else if (details.dataset.previous !== undefined) {
+        details.open = details.dataset.previous === "true";
+        delete details.dataset.previous;
+    }
+}
+
 function filterDirectory() {
-    const words = search.value.toLowerCase().trim().split(/\s+/);
-    let total = 0;
-    for (const group of groups) {
+    const query = search.value.trim().toLowerCase();
+    const words = query.split(/\s+/);
+    let apps = 0, links = 0, technical = 0;
+    for (const {group, rows} of index) {
         let count = 0;
-        for (const row of group.querySelectorAll("[data-name]")) {
-            // The path is still in the row's text even in compact view.
-            const labels = [group.dataset.group, row.dataset.name, row.textContent];
-            const text = labels.join(" ").toLowerCase();
+        for (const {row, text} of rows) {
             row.hidden = !words.every(word => text.includes(word));
             if (!row.hidden) count++;
         }
         group.hidden = !count;
-        total += count;
         if (group.matches("details")) {
+            technical += count;
             group.querySelector(".count").textContent = count;
-            if (words[0]) {
-                group.dataset.previous ??= String(group.open);
-                group.open = Boolean(count);
-            } else if (group.dataset.previous !== undefined) {
-                group.open = group.dataset.previous === "true";
-                delete group.dataset.previous;
-            }
+            reveal(group, query, count > 0);
+        } else if (group.matches(".apps")) {
+            apps = count;
+        } else {
+            links += count;
         }
     }
+    shortcuts.hidden = !links;
+    reveal(shortcuts, query, links > 0);
+    // An ordinary app search shouldn't open dozens of matching admin routes.
+    reference.hidden = !technical;
+    referenceCount.hidden = !query;
+    referenceCount.textContent = technical;
+    reveal(reference, query, technical > 0 && !apps && !links);
     updateFavoriteVisibility();
-    pages.hidden = !pages.querySelector("[data-group]:not([hidden])");
+    const total = apps + links + technical;
     empty.hidden = total > 0;
-    statusText.textContent = words[0] ? total + (total === 1 ? " match" : " matches") : "";
+    statusText.textContent = query ? (apps + links) + " app or shortcut results, " + technical + " advanced results" : "";
 }
 
 search.addEventListener("input", filterDirectory);

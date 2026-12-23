@@ -56,7 +56,9 @@ class DirectoryTests(SimpleTestCase):
 
     def test_only_app_pages_and_bridge_screens_can_be_pinned(self):
         page = self.client.get("/")
-        self.assertContains(page, 'id="show-paths" type="checkbox" role="switch" checked', count=1)
+        self.assertContains(page, '<main class="wrap hide-paths">')
+        self.assertContains(page, 'id="show-paths" type="checkbox" role="switch"', count=1)
+        self.assertNotContains(page, 'role="switch" checked')
         self.assertContains(page, 'id="favorites-heading"', count=1)
         self.assertContains(page, 'id="pin-button"', count=1)
         names = [link["name"] for links in page.context["pages"].values() for link in links]
@@ -127,13 +129,44 @@ class DirectoryTests(SimpleTestCase):
         self.assertContains(dashboard, f'data-action-url="{url}"')
         self.assertNotContains(dashboard, "/todoist/")
 
+    def test_six_apps_and_separate_shortcuts_preserve_technical_routes(self):
+        response = self.client.get("/")
+        apps = [row["name"] for row in response.context["pages"]["Apps"]]
+        self.assertEqual(apps, ["myfinance", "mytodoist", "fleet", "bridge_enhanced", "giotube", "tag2_0"])
+        for name in apps:
+            self.assertContains(response, f'id="art-{name}"')
+        for alias in ("bridge_balance", "bridge_glance"):
+            self.assertNotContains(response, f'class="page-row" data-name="{alias}"')
+            self.assertContains(response, f'class="endpoint" data-name="{alias}"')
+        self.assertContains(response, 'class="page-row" data-name="glance"', count=1)
+        self.assertContains(response, '<details class="shortcuts glass">')
+        self.assertContains(response, '<details class="reference">')
+        advanced = response.content.decode().split('<details class="reference">')[1]
+        self.assertIn('id="show-paths"', advanced)
+        self.assertIn(f'href="{reverse("admin:index")}"', advanced)
+
+    @override_settings(MYFINANCE_AI_ENABLED=True)
+    def test_astra_is_a_searchable_pinnable_shortcut_only_when_enabled(self):
+        response = self.client.get("/")
+        ai = next(row for row in response.context["pages"]["MyFinance"] if row["name"] == "myfinance_ai")
+        self.assertEqual(ai["title"], "Astra")
+        self.assertIn("imports", ai["keywords"])
+        self.assertContains(response, 'class="page-row" data-name="myfinance_ai"', count=1)
+        self.assertContains(response, f'href="{reverse("myfinance_ai")}"', count=1)
+        self.assertNotContains(response, 'class="endpoint" data-name="myfinance_ai"')
+        with self.settings(MYFINANCE_AI_ENABLED=False):
+            disabled = self.client.get("/")
+            self.assertNotContains(disabled, 'class="page-row" data-name="myfinance_ai"')
+            self.assertNotContains(disabled, f'href="{reverse("myfinance_ai")}"')
+
+    @override_settings(MYFINANCE_AI_ENABLED=False)
     def test_finance_lists_only_myfinance_pages_and_data(self):
         response = self.client.get("/")
         self.assertEqual(
-            [link["name"] for link in response.context["pages"]["Finance"]],
-            ["myfinance", "myfinance_transactions", "myfinance_add", "myfinance_budgets", "myfinance_income"],
+            [link["name"] for link in response.context["pages"]["MyFinance"]],
+            ["myfinance_transactions", "myfinance_add", "myfinance_budgets", "myfinance_income"],
         )
-        self.assertContains(response, "<span>MyFinance Dashboard</span>")
+        self.assertContains(response, "<span>MyFinance</span>")
         self.assertContains(response, "<span>MyFinance dashboard data</span>")
         self.assertContains(response, f'href="{reverse("myfinance_data")}"')
         self.assertNotContains(response, "/personal_finance/dashboard/")

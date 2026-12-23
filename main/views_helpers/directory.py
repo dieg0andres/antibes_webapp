@@ -10,34 +10,43 @@ from django.utils.text import capfirst
 
 # Names control presentation only. Paths come from Django, including nested includes.
 PAGE_GROUPS = {
-    "Bridge": {
-        "bridge_enhanced": "Enhanced display",
-        "bridge_balance": "Balance & plan",
-        "bridge_glance": "At a Glance",
-        "bridge_remote_control": "Phone remote",
+    "Apps": {
+        "myfinance": "MyFinance",
+        "mytodoist": "My Todoist",
+        "fleet": "Fleet",
+        "bridge_enhanced": "Bridge",
+        "giotube": "GioTube",
+        "tag2_0": "Tag 2.0",
     },
-    "Finance": {
-        "myfinance": "MyFinance Dashboard",
+    "MyFinance": {
+        "myfinance_ai": "Astra",
         "myfinance_transactions": "Transactions",
         "myfinance_add": "Add transaction",
         "myfinance_budgets": "Monthly budgets",
         "myfinance_income": "Net Income",
     },
-    "Apps & games": {
-        "fleet": "Fleet",
-        "mytodoist": "My Todoist",
-        "mytodoist_dashboard": "My Todoist Dashboard",
-        "giotube": "GioTube",
-        "tag2_0": "Tag 2.0",
-        "tag2_0_leaderboard_ui": "Tag 2.0 leaderboard",
-    },
+    "My Todoist": {"mytodoist_dashboard": "My Todoist Dashboard"},
+    "Tag 2.0": {"tag2_0_leaderboard_ui": "Tag 2.0 leaderboard"},
+    "Bridge": {"bridge_remote_control": "Phone remote"},
+}
+KEYWORDS = {
+    "myfinance": "dashboard spending expenses",
+    "myfinance_ai": "AI assistant chat imports statements PDF CSV",
+    "myfinance_add": "new expense",
+    "mytodoist": "tasks today reminders",
+    "mytodoist_dashboard": "tasks ten-day view",
+    "fleet": "machines network health servers",
+    "bridge_enhanced": "enhanced display",
+    "bridge_remote_control": "control pairing",
+    "giotube": "videos",
+    "tag2_0": "game",
+    "tag2_0_leaderboard_ui": "scores",
 }
 BRIDGE_SCREENS = {
-    "bridge": "Balance", "photos": "Photos", "clock": "Clock", "world": "World clocks",
+    "bridge": "Balance & plan", "photos": "Photos", "clock": "Clock", "world": "World clocks",
     "calendar": "Calendar", "weather": "Weather", "stocks": "Stocks", "glance": "At a Glance",
 }
 DATA = {
-    "myfinance_ai": ("MyFinance AI", "GET + POST"),
     "myfinance_import_review": ("Review MyFinance statement", "Import ID"),
     "myfinance_import_data": ("MyFinance statement entries and decisions", "Import ID"),
     "myfinance_data": ("MyFinance dashboard data", "GET"),
@@ -147,11 +156,17 @@ def build_directory():
 
         row = {"name": name, "path": url or path, "url": url}
         section = next((key for key, names in PAGE_GROUPS.items() if name in names), None)
-        if section and url:
-            pages[section].append({**row, "title": PAGE_GROUPS[section][name]})
+        if name == "myfinance_ai" and not settings.MYFINANCE_AI_ENABLED:
+            groups["Data endpoints"].append({**row, "url": None, "title": "MyFinance AI", "note": "Disabled"})
+        elif section and url:
+            pages[section].append({**row, "title": PAGE_GROUPS[section][name], "keywords": KEYWORDS.get(name, "")})
+        elif name in ("bridge_balance", "bridge_glance"):
+            # The launcher opens these screens with the regular display controls.
+            title = "Embedded balance" if name == "bridge_balance" else "At a Glance redirect"
+            groups["Other"].append({**row, "title": title})
         elif name in DATA:
             title, note = DATA[name]
-            if (name == "myfinance_ai" or name.startswith("myfinance_import_")) and not settings.MYFINANCE_AI_ENABLED:
+            if name.startswith("myfinance_import_") and not settings.MYFINANCE_AI_ENABLED:
                 row["url"], note = None, "Disabled"
             groups["Data endpoints"].append({**row, "title": title, "note": note})
         elif name in ACTION_LABELS:
