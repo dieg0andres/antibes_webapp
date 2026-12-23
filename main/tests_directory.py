@@ -1,6 +1,7 @@
 from html import escape
 from itertools import chain
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from django.contrib.auth.hashers import make_password
 from django.contrib.staticfiles import finders
@@ -167,6 +168,7 @@ class DirectoryTests(SimpleTestCase):
             ["myfinance_transactions", "myfinance_add", "myfinance_budgets", "myfinance_income"],
         )
         self.assertContains(response, "<span>MyFinance</span>")
+        self.assertContains(response, f'href="{reverse("myfinance_add")}?from=home"', count=1)
         self.assertContains(response, "<span>MyFinance dashboard data</span>")
         self.assertContains(response, f'href="{reverse("myfinance_data")}"')
         self.assertNotContains(response, "/personal_finance/dashboard/")
@@ -249,7 +251,7 @@ class DirectoryTests(SimpleTestCase):
                 self.assertContains(response, f'<code>{escape(row["path"])}</code>')
                 if row["url"]:
                     self.assertContains(response, f'href="{row["url"]}"')
-                    self.assertEqual(resolve(row["url"]).view_name, row["name"])
+                    self.assertEqual(resolve(urlsplit(row["url"]).path).view_name, row["name"])
                 else:
                     self.assertNotContains(response, f'href="{escape(row["path"])}"')
 

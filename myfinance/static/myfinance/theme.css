@@ -209,7 +209,6 @@ select:disabled { background-color:var(--switch); color:var(--muted); cursor:def
 @media(max-width:1120px) {
   .wrap { padding-inline:24px; }
   .sections { margin-left:8px; gap:19px; }
-  .mast .antibes-home span { display:none; }
 }
 @media(max-width:925px) {
   .wrap { padding-inline:18px; }

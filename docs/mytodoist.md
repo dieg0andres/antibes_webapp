@@ -1,8 +1,8 @@
 # My Todoist
 
-Choose **My Todoist** under **Apps & games** in the
+Choose **My Todoist** in the
 [app directory](private_access.md#app-directory) or open `/mytodoist/`.
-Use **Antibes menu → App directory** to return. The Antibes password
+Use the **Home** button at the top right to return. The Antibes password
 protects the workspace and its edits. The Mac preview uses the project's
 usual loopback-only access. [Django administration](private_access.md#django-administration)
 provides a separate login for managing the same records. If a record changes
@@ -69,7 +69,9 @@ the camera. The available choices depend on the device.
 Pictures appear below the text. Tap one to enlarge it, then tap again for
 actual size. Use the arrows to browse or **×** in the viewer to close.
 Use **×** on a thumbnail to remove that picture. **Save** or **Add task**
-uploads new pictures and applies removals. Canceling discards the edits.
+uploads new pictures and applies removals. If you change a task or its
+pictures, **Cancel**, Escape and tapping outside the editor ask you to
+confirm before discarding those changes.
 The picture count in a task row opens the editor.
 
 **Completed one-time tasks keep their pictures for 30 full days.** The next
@@ -240,7 +242,7 @@ unless the task has changed since completion.
 
 ## Dashboard and refresh
 
-Open **My Todoist Dashboard** in the directory or choose **Dashboard**
+Open **Shortcuts → My Todoist Dashboard** in the directory or choose **Dashboard**
 from the sidebar or **Browse** in My Todoist. The dashboard shows
 open tasks for today and the next nine days. Select a total or cell to open
 the matching list by date, project and priority. Overdue and unscheduled

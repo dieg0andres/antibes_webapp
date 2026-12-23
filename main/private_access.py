@@ -83,6 +83,7 @@ def _prompt(request, page, local, status=200):
         "status": status,
         "task": _task_link(request),
         "month": data.get("month", "") if page in MONTH_PAGES else "",
+        "from_home": page == "myfinance_add" and data.get("from") == "home",
         "transaction_id": request.resolver_match.kwargs.get("pk") or request.POST.get("transaction_id", ""),
         "batch_id": _review_id(request) if page == "myfinance_import_review" else None,
     }, status=status)
@@ -142,6 +143,8 @@ def _access(request, view, *args, **kwargs):
             response = redirect(target)
         if target == "mytodoist" and (task := _task_link(request)):
             response["Location"] += "?task=" + task
+        if target == "myfinance_add" and request.POST.get("from") == "home":
+            response["Location"] += "?from=home"
         if target in MONTH_PAGES and re.fullmatch(r"[1-9][0-9]{3}-(0[1-9]|1[0-2])", request.POST.get("month", "")):
             response["Location"] += "?month=" + request.POST["month"]
     elif request.get_signed_cookie(cookie, default=None, salt=salt, max_age=MAX_AGE) == "unlocked":

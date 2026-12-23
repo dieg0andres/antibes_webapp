@@ -155,6 +155,8 @@ def build_directory():
             url = None  # Keep the pattern visible when a URL needs arguments.
 
         row = {"name": name, "path": url or path, "url": url}
+        if name == "myfinance_add" and url:
+            row["url"] = reverse(name, query={"from": "home"})
         section = next((key for key, names in PAGE_GROUPS.items() if name in names), None)
         if name == "myfinance_ai" and not settings.MYFINANCE_AI_ENABLED:
             groups["Data endpoints"].append({**row, "url": None, "title": "MyFinance AI", "note": "Disabled"})

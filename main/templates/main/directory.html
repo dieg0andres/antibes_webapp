@@ -34,6 +34,7 @@
     </div>
   </header>
   <main class="wrap hide-paths">
+    {% if messages %}<div id="notice">{% for message in messages %}{{ message }}{% endfor %}</div>{% endif %}
     <div class="heading">
       <h1>App directory</h1>
       <label class="search" hidden>

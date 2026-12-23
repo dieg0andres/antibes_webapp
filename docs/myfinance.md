@@ -451,9 +451,14 @@ MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_cases myfinan
 
 ## Dashboard
 
-Open **MyFinance Dashboard** under **Finance** in the
+Open **MyFinance** in the
 [app directory](private_access.md#app-directory) or visit `/personal_finance/`.
-The **Antibes** grid icon in the header takes you back to the directory.
+The **Home** button at the top right returns to the directory. The
+**MyFinance** logo returns to the dashboard. If you open **Add transaction**
+from the directory's **Shortcuts** or **Favorites**, **Save** and **Cancel**
+return you to the directory. **Save & add another** keeps that destination
+until you're finished.
+
 The private dashboard opens on the latest month with spending activity.
 Use the arrows, choose a period, or switch to **Annual**. The selected period
 can also be bookmarked, for example `/personal_finance/#2026-10`.
@@ -474,7 +479,9 @@ can also be bookmarked, for example `/personal_finance/#2026-10`.
   merchants and individual transactions. The ring shows the shares of positive
   category totals. Net credits still count in spending and the category table.
   **Recent expenses** shows the latest ten entries per source across dates.
-  Open a transaction for its description, comments and edit link.
+  Open a transaction for its description, comments and edit link. Edit
+  directly on the dashboard. **Cancel** returns to the open details and
+  **Save** refreshes the totals for your selected period and filters.
 - In **Categories** or **Subcategories**, click a column header to sort and
   click again to reverse the order. **Sort by** offers the same choices.
   The table starts with the highest net spending. Missing values sort last
@@ -554,7 +561,7 @@ uses the Antibes private password and shares SQLite records with Django admin.
 
 ## Monthly budgets
 
-Open **Budgets** in MyFinance, choose **Monthly budgets** in the directory
+Open **Budgets** in MyFinance, choose **Shortcuts → Monthly budgets** in the directory
 or visit `/personal_finance/budgets/`.
 The editor opens to the current month in Houston. Use the month arrows or
 choose a month in the year overview. The year arrows keep the selected month.
@@ -596,7 +603,7 @@ unlocking the directory.
 
 ## Net Income
 
-Open **Net Income** in MyFinance or the Finance section of the directory.
+Open **Net Income** in MyFinance or under **Shortcuts** in the directory.
 The page opens to the current month in Houston. Choose a month from the
 menu, use the arrows, or open a recorded month in the annual table.
 Links such as `/personal_finance/net-income/?month=2027-01` keep the month

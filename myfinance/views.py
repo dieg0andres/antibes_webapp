@@ -10,6 +10,7 @@ from django.db.models import BigIntegerField, Case, F, Func, Value, When
 from django.db.models.functions import Coalesce, NullIf
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_http_methods, require_POST
@@ -215,6 +216,9 @@ def editor(request, pk=None):
         raise Http404
     item = get_object_or_404(Transaction, pk=pk) if pk else Transaction()
     fragment = request.headers.get("X-MyFinance") == "fragment"
+    from_home = not pk and not fragment and request.GET.get("from") == "home"
+    return_page = "index" if from_home else "myfinance_transactions"
+    form_action = reverse("myfinance_add", query={"from": "home"}) if from_home else request.path
     # Only the standalone editor redirects. Consume its defaults once, without
     # putting transaction fields in URLs or storing the previous purchase.
     batch = None
@@ -248,8 +252,8 @@ def editor(request, pk=None):
                         request.session["myfinance.batch"] = {
                             "date": item.date.isoformat(), "source": item.source_id, "kind": item.kind,
                         }
-                        return redirect("myfinance_add")
-                    return redirect("myfinance_transactions")
+                        return redirect(form_action)
+                    return redirect(return_page)
 
     # AI drafts use the same validation, explicit duplicate confirmation and save
     # as the manual editor. Keep their existing inputs on screen after an error.
@@ -260,5 +264,6 @@ def editor(request, pk=None):
     return render(request, f"myfinance/{template}.html", {
         "form": form, "editing": bool(pk), "version": "" if stale else version, "duplicate": duplicate, "batch": batch,
         "stale": stale, "merchants": merchant_history(), "fragment": fragment,
+        "form_action": form_action, "return_page": return_page,
         "selection": selection_token([item]) if pk and not stale else "",
     }, status=409 if stale else 200)

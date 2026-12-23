@@ -68,6 +68,23 @@ class WorkspaceTests(FinanceTestCase):
         self.assertEqual(Transaction.objects.count(), 2)
         self.assertFalse(MonthlyBudget.objects.exists())
 
+    def test_directory_shortcut_keeps_its_return_path_through_validation_and_add_another(self):
+        shortcut = self.add + "?from=home"
+        for page in (self.client.get(shortcut), self.client.post(shortcut, {})):
+            self.assertContains(page, f'id="editor" action="{shortcut}"')
+            self.assertContains(page, 'href="/" data-cancel', count=2)
+        another = self.client.post(shortcut, dict(self.fields, another="1"))
+        self.assertRedirects(another, shortcut)
+        saved = self.client.post(shortcut, dict(self.fields, merchant="Bakery"), follow=True)
+        self.assertRedirects(saved, reverse("index"))
+        self.assertContains(saved, "Transaction saved.")
+
+    def test_only_the_standalone_add_shortcut_returns_home(self):
+        for page in (self.client.get(self.add + "?from=home", **FRAGMENT),
+                     self.client.get(self.add + "?from=https://other.test/"),
+                     self.client.get(reverse("myfinance_edit", args=[self.purchase().pk]) + "?from=home")):
+            self.assertContains(page, f'href="{self.url}" data-cancel', count=2)
+
     def test_add_another_carries_only_batch_defaults_once_after_saving(self):
         data = dict(self.fields, kind="refund", another="1")
         result = self.client.post(self.add, data)

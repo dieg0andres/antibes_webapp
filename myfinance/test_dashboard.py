@@ -72,6 +72,8 @@ class DashboardTests(FinanceTestCase):
             with self.subTest(url=url):
                 page = self.client.get(url)
                 self.assertContains(page, "myfinance/theme.css", count=1)
+                self.assertContains(page, 'class="antibes-home" href="/" aria-label="Antibes home"', count=1)
+                self.assertContains(page, "main/css/home_link.css", count=1)
                 self.assertContains(page, f"myfinance/{stylesheet}.css", count=1)
                 self.assertContains(page, 'name="theme-color"', count=1)
                 self.assertContains(page, 'id="appearance-toggle"', count=1)

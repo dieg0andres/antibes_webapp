@@ -60,8 +60,12 @@ class FinanceInstallTests(SimpleTestCase):
     @patch("main.private_access._password_status", return_value=200)
     def test_scoped_unlock_preserves_only_valid_finance_destinations(self, password_status):
         login = self.home + "unlock/"
+        page = self.client.get(self.home + "add/?from=home", secure=True)
+        self.assertContains(page, 'name="from" value="home"')
         for params, destination in [
             ({"page":"myfinance_add"}, "add/"),
+            ({"page":"myfinance_add", "from":"home"}, "add/?from=home"),
+            ({"page":"myfinance_add", "from":"https://other.test/"}, "add/"),
             ({"page":"myfinance_transactions"}, "transactions/"),
             ({"page":"myfinance_budgets", "month":"2027-02"}, "budgets/?month=2027-02"),
             ({"page":"myfinance_income", "month":"2027-02"}, "net-income/?month=2027-02"),

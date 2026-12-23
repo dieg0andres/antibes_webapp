@@ -9,7 +9,10 @@
   <script src="{% static 'myfinance/appearance.js' %}?v=2"></script>
   <title>{% block title %}Transactions{% endblock %} · MyFinance</title>
   <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=6">
-  {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}?v=7">{% endblock %}
+  {% block styles %}
+    <link rel="stylesheet" href="{% static 'myfinance/transaction_editor.css' %}?v=1">
+    <link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}?v=7">
+  {% endblock %}
   <link rel="stylesheet" href="{% static 'main/css/home_link.css' %}?v=1">
   {% block assets %}<script type="module" src="{% static 'myfinance/transactions.js' %}?v=7"></script>{% endblock %}
 </head>

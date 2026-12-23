@@ -1,9 +1,9 @@
-<form id="editor" action="{{ request.path }}" method="post" autocomplete="off" {% if form.is_bound %}data-bound{% endif %} {% if batch %}data-batch{% endif %}>
+<form id="editor" action="{{ form_action }}" method="post" autocomplete="off" {% if form.is_bound %}data-bound{% endif %} {% if batch %}data-batch{% endif %}>
   {% csrf_token %}
   {% if editing %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
   <div class="form-head">
     <h2 id="editor-title">{% if editing %}Edit{% else %}Add{% endif %} transaction</h2>
-    <a href="{% url 'myfinance_transactions' %}" data-cancel aria-label="Close"><svg class="icon"><use href="#close"/></svg></a>
+    <a href="{% url return_page %}" data-cancel aria-label="Close"><svg class="icon"><use href="#close"/></svg></a>
   </div>
   <p role="alert" class="error" id="form-error"></p>
   {% if stale %}
@@ -44,7 +44,7 @@
     {% if selection %}
       <button type="button" class="btn danger" data-delete="{{ form.instance.pk }}" data-selection="{{ selection }}" hidden>Delete</button>
     {% endif %}
-    <a class="cancel" href="{% url 'myfinance_transactions' %}" data-cancel>Cancel</a>
+    <a class="cancel" href="{% url return_page %}" data-cancel>Cancel</a>
     {% if not stale %}
       <button class="btn primary">{% if editing %}Save changes{% else %}Save{% endif %}</button>
       {% if not editing %}<button class="btn" name="another" value="1">Save &amp; add another</button>{% endif %}
