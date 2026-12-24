@@ -59,6 +59,26 @@ amount, source, type and classification of each suggestion.
   separate changes in purchase frequency, purchase size and refunds, and
   identify changes that offset each other. Check the explanation against the
   records. Spending patterns alone cannot establish why you made a purchase.
+- Ask “Which categories were unusual last month compared with the previous
+  six months?” or “Was my grocery spending typical?” A benchmark compares
+  a closed calendar month with up to 36 earlier months. The default is six.
+  It reports the mean and median of months with matching records. A recorded
+  zero counts. Missing months stay out of the calculation. A flag requires
+  at least three matching observations covering at least half the eligible
+  months. The distance from the median must exceed both 25% of its absolute
+  value and three times the median absolute deviation. The report withholds
+  comparisons when a contributing account ends early. These flags are a
+  starting point for review, and cannot prove a billing error.
+- Ask “What was our household surplus and savings rate last month?” then
+  “How many percentage points did the rate change from the month before?”
+  Surplus equals saved take-home income less spending net of refunds.
+  Transfers stay out. The rate divides total surplus by total income for
+  the same months. With zero income there is no rate. Surplus requires
+  income entries for both people and recorded spending. A recorded zero
+  is valid. Missing or incomplete months are identified and skipped.
+  A current-month result is provisional and stays out of closed-month
+  totals. For recorded income alone, ask for a split by person, month or
+  income type. Historical totals cannot establish an income type.
 - Ask “What percentage of this month's budget have I used?” to compare
   recorded spending through today with the full monthly plan. This is a
   provisional result. Missing spending or plans and zero-dollar plans
@@ -86,6 +106,12 @@ amount, source, type and classification of each suggestion.
   leaves out older or unclear charges. Ask for spending in a particular
   month to see actual recorded amounts. Refunds and transfers do not
   establish a recurring purchase.
+- Try “If I cut my recurring subscription costs by 25%, what would I save
+  each month and each year?” followed by “What if I cancelled those
+  completely instead?” Estimates use the most recent regular purchases
+  and prorate the annual cost over the requested number of months.
+  Actual savings depend on renewal dates. The chat never cancels a service.
+  Narrow the question to a merchant or classification if needed.
 - To keep a rule across questions, try “For the rest of this chat, leave out
   home improvements of $5,000 or more.” A report shows what was excluded.
   Try “Include everything for this answer only” or “Clear my exclusions.”
@@ -414,8 +440,9 @@ or list segment routes it to drafting, a report, an investigation or a
 clarification. Basic reports are answered directly by Django. For multi-month
 budgets and investigations Astra can request up to 18 read-only tool calls
 per investigation. Each call in a parallel group counts separately.
-These cover ledger searches and comparisons, monthly budgets, account coverage
-and calculations. Django supplies the amounts, counts and percentages used in
+These cover ledger searches and comparisons, monthly budgets, account coverage,
+historical benchmarks, income, household surplus, recurring costs and calculations.
+Django supplies the amounts, counts and percentages used in
 investigation answers. Check which evidence and assumptions the model selected.
 For named findings such as a category change, Django renders the name,
 period, measure and amount together. The model selects those findings and
@@ -423,7 +450,9 @@ writes the interpretation. It can combine current evidence in calculations.
 If a broad review fails validation or runs out of steps, Django can still
 show a verified budget summary or short calendar trend for the requested
 period and filters. It labels this partial answer and discards the draft.
-Income and estimated recurring costs remain outside the investigation tools.
+The calculator supports median, minimum, maximum, range, percentage portions,
+increases, scaling and percentage-point changes. Keep comparisons on equivalent
+periods. Ask for monthly averages when the number of recorded months differs.
 Tool results never grant permission to modify the ledger. Ordinary messages
 use medium reasoning. Lists and complex questions use high.
 The browser submits groups of up to six entries and 4,000 characters in
@@ -431,12 +460,15 @@ sequence. The private login shares one ledger, API key and allowance of
 18 chat requests per rolling minute. When throttled the browser waits before retrying.
 
 The active tab keeps up to 18 recent report summaries, including the question,
-answer, filters and up to eight result rows per report. Django signs the
+answer, filters, up to eight result rows and later row labels through row 50.
+Summaries can include the filters of related reports, a resolved clarification
+and the operations and assumptions behind a scenario. Django signs the
 summaries and the current chat exclusions together. If the signed data would
 exceed 64,000 characters, the oldest reports drop out first. Chat exclusions
 survive this trimming. There is no chat database or browser storage.
 The model can use the summaries to understand follow-ups. New calculations read the ledger
-again. An investigation may send aggregate results and selected transaction
+again. An investigation may send aggregate results, including requested
+take-home income, surplus, savings rates or estimated recurring costs, and selected transaction
 details (merchant, amount, date, category and source) to Astra. The tools do
 not return descriptions or comments. They have no web search access.
 
@@ -497,6 +529,15 @@ unusual patterns, the biggest drivers and three priorities to investigate.
 
 ```sh
 MYFINANCE_INSIGHT_CASES=1,4,17,25 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_insights
+```
+
+The Phase 2 chat tests include four fictional conversations covering unusual
+spending, a merchant follow-up, household savings rates, a recurring cost
+scenario and a combined review. Each conversation starts with empty history.
+Omit the chat selection to run all four. Live evaluation uses the same paid opt-in.
+
+```sh
+MYFINANCE_PHASE_TWO_CHATS=1,4 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_ai_phase_two
 ```
 
 ## Dashboard
