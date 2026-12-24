@@ -67,6 +67,19 @@ class TrendTests(FinanceTestCase):
         self.assertEqual([g["status"] for g in inquiry.reports[1]["facts"]["groups"]],
                          ["recorded", "missing", "excluded", "excluded", "recorded"])
 
+    def test_trend_finding_never_bridges_missing_excluded_provisional_or_partial_months(self):
+        self.purchase(date=date(2025, 1, 5), amount_cents=4000)
+        self.purchase(date=date(2025, 3, 10), amount_cents=6000)
+        self.purchase(date=date(2025, 4, 10), amount_cents=6000)
+        for changes in (dict(end="2025-03-31"), dict(end="2025-03-31", exclude_months=["2025-02"]),
+                        dict(start="2025-03-01", end="2025-04-30"), dict(start="2025-03-03", end="2025-04-30")):
+            with self.subTest(changes=changes):
+                evidence = ai_analysis.Investigation(TODAY).add(self.series(**changes))
+                self.assertNotIn("r1.trend", evidence.get("findings", {}))
+        self.purchase(date=date(2025, 5, 1))
+        reply = ai_analysis.Investigation(TODAY).add(self.series(start="2025-03-01", end="2025-04-30"))
+        self.assertIn("stayed at $60.00 in April", reply["findings"]["r1.trend"])
+
     def test_unrelated_accounts_and_filters_do_not_create_zeroes(self):
         self.purchase(date=date(2025, 1, 5), merchant="Cafe")
         self.purchase(date=date(2025, 2, 1), source=Source.objects.create(name="Other card"))

@@ -1,10 +1,41 @@
 """Render named facts as a unit. A model selects the fact, never its label or direction."""
 
 import re
+from calendar import monthrange
 from datetime import date
 
-from .ai_questions import MEASURES, _when
 from .views import dollars
+
+
+MEASURES = {
+    "spending": "Net spending",
+    "expense": "Gross expenses",
+    "refund": "Refunds received",
+    "transfer": "Transfers",
+    "all": "Net spending excluding transfers",
+}
+
+
+def when(start, end):
+    """Use conversational dates in the answer while keeping exact bounds in the report."""
+    def day(d):
+        return f"{d:%b} {d.day}, {d.year}"
+
+    first = date.fromisoformat(start) if start else None
+    last = date.fromisoformat(end) if end else None
+    if not first:
+        return f"through {day(last)}" if last else "across your full history"
+    if not last:
+        return f"since {day(first)}"
+    if first == last:
+        return f"on {day(first)}"
+    if first.day == 1 and last.day == monthrange(last.year, last.month)[1] and first.year == last.year:
+        if first.month == last.month:
+            return f"in {first:%B %Y}"
+        if first.month == 1 and last.month == 12:
+            return f"in {first.year}"
+        return f"from {first:%B} through {last:%B %Y}"
+    return f"from {day(first)} to {day(last)}"
 
 
 def _label(text):
@@ -17,7 +48,7 @@ def _label(text):
 
 def _period(plan, previous=False):
     prefix = "compare_" if previous else ""
-    return _when(plan[prefix + "start"], plan[prefix + "end"])
+    return when(plan[prefix + "start"], plan[prefix + "end"])
 
 
 def _change(value):
@@ -27,10 +58,57 @@ def _change(value):
     return f"{direction} by {dollars(abs(value))}"
 
 
-def filtered_total(plan, selection, name, value):
-    if not selection or name not in ("total_cents", "previous_cents", "change_cents"):
+def _subject(plan, selection):
+    measure = MEASURES[plan["metric"]]
+    return f"{measure} for {_label(selection)}" if selection else measure
+
+
+def _past(plan):
+    return "was" if plan["metric"] in ("spending", "all") else "were"
+
+
+def comparison(plan, facts, selection):
+    """Keep both endpoints, the signed change and the period labels together."""
+    old, new = facts["previous_cents"], facts["total_cents"]
+    before, after = _period(plan, True), _period(plan)
+    subject = _subject(plan, selection)
+    if old == new:
+        return f"{subject} {_past(plan)} unchanged at {dollars(old)} {before} and {after}"
+    if plan["compare_end"] >= plan["start"]:
+        # A requested baseline can be later than, or overlap, the main period.
+        direction = "higher" if new > old else "lower"
+        return (f"{subject} {_past(plan)} {dollars(new)} {after}, {dollars(abs(new - old))} {direction} "
+                f"than the {dollars(old)} {before}")
+    return f"{subject} {_change(new - old)} from {dollars(old)} {before} to {dollars(new)} {after}"
+
+
+def calendar_trend(plan, groups, selection):
+    """One sentence for a short, uninterrupted sequence in calendar order."""
+    if not 2 <= len(groups) <= 4 or any(g["status"] != "recorded" for g in groups):
         return None
-    subject = f"{MEASURES[plan['metric']]} for {_label(selection)}"
+    parts = []
+    previous = None
+    for group in groups:
+        label, value = group["label"], group["amount_cents"]
+        if plan["group_by"] == "month":
+            label = date.fromisoformat(label + "-01").strftime("%B %Y")
+        if previous is None:
+            verb = _past(plan)
+        elif value == previous:
+            verb = "stayed at"
+        else:
+            verb = "rose to" if value > previous else "fell to"
+        parts.append(f"{verb} {dollars(value)} in {label}")
+        previous = value
+    return _subject(plan, selection) + " " + ", then ".join(parts)
+
+
+def filtered_total(plan, selection, name, value):
+    if name not in ("total_cents", "previous_cents", "change_cents"):
+        return None
+    if not selection and (plan["report"] != "compare" or name == "change_cents"):
+        return None
+    subject = _subject(plan, selection)
     if name == "change_cents":
         before = _period(plan, True).removeprefix("in ")
         return f"{subject} {_change(value)} {_period(plan)} compared with {before}"

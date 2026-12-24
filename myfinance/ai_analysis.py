@@ -11,6 +11,8 @@ from .ai_entry import object_schema
 from .views import dollars
 
 MAX_TOOL_CALLS = 18
+_REF = r"\{\{([a-zA-Z0-9_.-]+)\}\}"
+_SENTENCE = re.compile(rf"(?:{_REF}|[^.!?\n{{}}])+")
 _FINDING_END = re.compile(r"[ \t]*\.?[ \t]*")
 
 
@@ -55,6 +57,7 @@ Explain the change concisely. Do not tack on a general review.""",
     "synthesis": """Give a short, integrated assessment of the requested period. Start with the main
 conclusion. Compare with a relevant like-for-like baseline, check the trend over time and compare to
 saved plans when relevant. Check the largest drivers and offsets, drilling into material changes.
+Use a calendar trend finding for the sequence of monthly or yearly amounts when available.
 Connect the findings instead of reciting reports. Distinguish a spike from a repeated pattern only
 when several periods support it. Quantify the implications and mention a specific opportunity if
 supported. Limit conclusions to recorded spending and budgets. If coverage is weak, say what cannot
@@ -83,7 +86,9 @@ in double braces for ALL numbers including money, percentages and counts, e.g. {
 Grouped figures, filtered totals, individual transactions and month-specific budget figures appear in findings.
 Use each finding by itself as a complete sentence, e.g. "{{r1.group_1_cents}}." The application inserts
 the verified label, measure, period, direction and value. Never supply your own label or put other words
-in the same sentence. The same keys can be used in calculate. Use ordinary refs inline for other figures.
+in the same sentence. For trends use the complete finding "{{r1.trend}}." when supplied. It includes
+the dates, amounts and direction. Never paraphrase the movement or join two endpoints yourself.
+Only numeric keys can be used in calculate. Use ordinary refs inline for other figures.
 Use month names without day numbers. The application adds appended_warnings to the answer. Do not repeat
 those warnings, even when explicitly requested. Identify material gaps they do not cover.
 When presentation is breakdown, the primary report's rows appear below your answer. Cite a headline
@@ -186,6 +191,7 @@ class Investigation:
         self.values = {}
         self.findings = {}
         self.calculations = []
+        self.change_rates = {}
 
     def add(self, report, *, details=False):
         number = len(self.reports) + 1
@@ -224,8 +230,20 @@ class Investigation:
         for side in ("current", "previous"):
             for name, value in fields.get(side, {}).items():
                 if value is not None:
-                    sentence = ai_findings.comparison_stat(plan, selection, side, name, value) if selection else None
+                    if name == "net_cents":
+                        field = "previous_cents" if side == "previous" else "total_cents"
+                        sentence = ai_findings.filtered_total(plan, selection, field, value)
+                    else:
+                        sentence = ai_findings.comparison_stat(plan, selection, side, name, value) if selection else None
                     register(f"{side}_{name}", value, sentence)
+        trend = None
+        if plan["report"] == "compare" and "change_cents" in fields:
+            trend = ai_findings.comparison(plan, fields, selection)
+        elif ai_trends.requested(plan):
+            trend = ai_findings.calendar_trend(plan, fields["groups"], selection)
+        if trend:
+            # A narrative finding is never a numeric operand.
+            findings[f"r{number}.trend"] = sentences[f"r{number}.trend"] = trend
         groups = {}
         for i, group in enumerate(fields.get("groups", []), 1):
             if group["amount_cents"] is None:
@@ -274,6 +292,8 @@ class Investigation:
                     return {"findings": {ref: _display(value, kind)}}
                 key = f"calc{len(self.calculations) + 1}"
                 self.values[key] = value, kind
+                if args["operation"] == "change_percent":
+                    self.change_rates[key] = tuple(args["refs"])
                 self.calculations.append({"label": args["operation"].replace("_", " ").capitalize(),
                                           "value": _display(value, kind)})
                 return {"refs": {key: _display(value, kind)}}
@@ -346,20 +366,55 @@ class Investigation:
                 return {**report, "text": " ".join([text, *report["caveats"]])}
         return None
 
+    def _bind_comparison(self, match):
+        """Render a paired comparison locally even if the model used inline endpoints."""
+        sentence = match[0]
+        keys = set(re.findall(_REF, sentence))
+        if not keys or not keys <= self.values.keys():
+            return sentence
+        prefix = next((ref.split(".")[0] for ref in keys if ref.startswith("r")), "")
+        trend = f"{prefix}.trend"
+        if trend not in self.findings:
+            return sentence
+        old = {f"{prefix}.previous_cents", f"{prefix}.previous_net_cents"}
+        new = {f"{prefix}.total_cents", f"{prefix}.current_net_cents"}
+        delta = f"{prefix}.change_cents"
+        # A bare change can appear inside interpretation (e.g. the share of a
+        # rise). For a direct directional claim let the ledger supply the verb.
+        if keys == {delta} and delta not in self.findings:
+            if not re.search(r"\bby\s+\{\{|\b(rose|fell|higher|lower|up|down|flat|unchanged|increased|decreased)\b",
+                             sentence, re.I):
+                return sentence
+        elif not (keys & old and keys & new):
+            return sentence
+        replacement = "{{" + trend + "}}"
+        other = keys - old - new - {delta}
+        if other:
+            # Keep a percentage only if it was calculated from the same pair,
+            # in the correct order. Never discard or relabel unrelated operands.
+            if len(other) != 1:
+                return sentence
+            rate = other.pop()
+            current, prior = self.change_rates.get(rate, (None, None))
+            if current not in new or prior not in old:
+                return sentence
+            replacement += ". The percentage change was {{" + rate + "}}"
+        return sentence.replace(sentence.strip(), replacement)
+
     def finish(self, reply, *, breakdown=False):
         number, text = reply.get("primary"), reply.get("answer")
         if type(number) is not int or not isinstance(text, str) or not 1 <= len(text.strip()) <= 2000:
             raise ValueError
         # Resolve numbers locally. Never accept invented amounts or references to past turns.
-        pattern = r"\{\{([a-zA-Z0-9_.-]+)\}\}"
-        prose = re.sub(pattern, "", text)
+        prose = re.sub(_REF, "", text)
         context = self.reports[number]["context"] if number in self.reports else {}
         if re.search(r"[\d{}$%]|https?://", _without_verified_dates(prose, context)):
             raise ValueError
         if number == 0 and text.endswith("?") and len(text) <= 400 and prose == text:
             return {"clarification": text}
-        if number not in self.reports or not re.search(pattern, text):
+        if number not in self.reports or not re.search(_REF, text):
             raise ValueError
+        text = _SENTENCE.sub(self._bind_comparison, text)
         report = self.reports[number]
         # Omit only verified sentences that repeat visible comparison rows. Keep details
         # about a missing side, purchase size, refunds and any other report.
@@ -369,7 +424,7 @@ class Investigation:
                 if group.get("current") and group.get("previous"):
                     visible.add(f"r{number}.group_{i}_cents")
         parts, end = [], 0
-        for match in re.finditer(pattern, text):
+        for match in re.finditer(_REF, text):
             value = ai_findings.resolve(match, self.findings, self.values, _display)
             parts.append(text[end:match.start()])
             end = match.end()

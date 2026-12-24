@@ -90,6 +90,70 @@ class FindingsTests(FinanceTestCase):
         self.assertEqual(result["context"]["report"], "compare")
         self.assertFalse(result["rows"] or result["transactions"])
 
+    def test_direction_and_dates_come_from_the_same_comparison_as_the_amounts(self):
+        inquiry = ai_analysis.Investigation("2025-04-01")
+        evidence = inquiry.execute("activity", self.comparison)
+        expected = "Net spending rose by $223.00 from $308.00 in February 2025 to $531.00 in March 2025"
+        self.assertEqual(evidence["findings"]["r1.trend"], expected)
+        self.assertNotIn("r1.trend", inquiry.values)
+        for answer in ("{{r1.trend}}.",
+                       "Spending fell by {{r1.change_cents}}.",
+                       "Spending fell from {{r1.previous_cents}} in February’s preceding trend "
+                       "to a March peak of {{r1.total_cents}}.",
+                       "Net spending dropped from {{r1.current_net_cents}} to {{r1.previous_net_cents}}.",
+                       "Spending fell by {{r1.change_cents}} from {{r1.previous_net_cents}} to {{r1.total_cents}}."):
+            with self.subTest(answer=answer):
+                result = inquiry.finish({"primary": 1, "answer": answer + " {{r1.group_1_cents}}."})
+                self.assertTrue(result["text"].startswith(expected + ". "))
+                self.assertIn("Travel rose by $166.50", result["text"])
+        inquiry.execute("activity", {**self.comparison, "category_id": self.food.pk})
+        for bad in ("Food fell by {{r1.trend}}.", "It fell from {{r1.previous_cents}} to {{r2.total_cents}}.",
+                    "It fell from {{r1.previous_cents}} to {{r1.total_cents}} by $999.",
+                    "It fell from {{r1.previous_cents}} to {{r1.total_cents}} by {{r1.made_up}}."):
+            with self.subTest(answer=bad), self.assertRaises((KeyError, ValueError)):
+                inquiry.finish({"primary": 1, "answer": bad})
+
+    def test_paired_comparison_keeps_only_a_matching_percentage(self):
+        inquiry = ai_analysis.Investigation("2025-04-01")
+        inquiry.execute("activity", self.comparison)
+        refs = ["r1.total_cents", "r1.previous_cents"]
+        for operands in (refs, refs[::-1]):
+            inquiry.execute("calculate", {"operation": "change_percent", "refs": operands, "parameter": None})
+        text = "Spending fell from {{r1.previous_cents}} to {{r1.total_cents}}, down {{calc1}}."
+        result = inquiry.finish({"primary": 1, "answer": text})
+        self.assertIn("rose by $223.00", result["text"])
+        self.assertIn("percentage change was 72.40%.", result["text"])
+        with self.assertRaises(ValueError):
+            inquiry.finish({"primary": 1, "answer": text.replace("calc1", "calc2")})
+
+    def test_signed_comparison_handles_declines_flat_totals_and_reversed_baselines(self):
+        self.purchase(date=date(2025, 3, 12), kind="refund", amount_cents=22300)
+        inquiry = ai_analysis.Investigation("2025-04-01")
+        inquiry.execute("activity", self.comparison)
+        self.assertIn("unchanged at $308.00", inquiry.findings["r1.trend"])
+        self.purchase(date=date(2025, 3, 15), kind="refund", amount_cents=31000)
+        inquiry.execute("activity", self.comparison)
+        self.assertIn("fell by $310.00 from $308.00 in February 2025 to −$2.00 in March 2025",
+                      inquiry.findings["r2.trend"])
+        inquiry.execute("activity", dict(self.comparison, start=COMPARE["compare_start"], end=COMPARE["compare_end"],
+                                         compare_start=MARCH["start"], compare_end=MARCH["end"]))
+        self.assertIn("$310.00 higher than the −$2.00 in March 2025", inquiry.findings["r3.trend"])
+
+    def test_quarterly_synthesis_uses_a_verified_calendar_trend_and_keeps_budget_context(self):
+        self.purchase(date=date(2025, 1, 15), amount_cents=37050)
+        quarter = dict(start="2025-01-01", end="2025-03-31")
+        script = [
+            response(report_reply(report="synthesize", **quarter)),
+            tool_reply(call(1, "activity", activity(group_by="month", **quarter)),
+                       call(2, "monthly_budget", dict(category_id=None, exclude_months=None, **MARCH))),
+            response({"primary": 1, "answer": "{{r1.trend}}. {{r2.2025-03_delta_cents}}."}),
+        ]
+        with patch("ai.client._response", side_effect=script):
+            result = _reply("Assess the quarter. How did my spending and budget change?", {}, 0, False)
+        self.assertIn("$370.50 in January 2025, then fell to $308.00 in February 2025, "
+                      "then rose to $531.00 in March 2025.", result["text"])
+        self.assertIn("March 2025 was $131.00 over budget.", result["text"])
+
     def test_findings_bind_merchant_direction_measure_and_time(self):
         inquiry = ai_analysis.Investigation("2025-04-01")
         inquiry.execute("activity", {**self.comparison, "group_by": "merchant", "details": True})

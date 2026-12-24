@@ -15,6 +15,42 @@ class SpendingComparisonTests(FinanceTestCase):
                        compare_start="2025-02-01", compare_end="2025-02-28", **filters)
         return ai_questions.execute(request, {}, "2025-04-01", scope=scope)
 
+    def direct_merchant(self, **filters):
+        report = self.compare(group_by="merchant", **filters)
+        return ai_questions.present(report, report["context"])
+
+    def test_direct_drilldown_returns_the_ranked_merchant_in_the_requested_category(self):
+        hotels = Subcategory.objects.create(category=self.travel, name="Hotels")
+        for m, merchant, amount in [(2, "Cedar Inn", 10800), (3, "Cedar Inn", 28500),
+                                    (3, "Cedar Inn", -2500), (2, "Sky Rail", 2300), (3, "Sky Rail", 3750)]:
+            self.purchase(merchant=merchant, subcategory=hotels, date=date(2025, m, 5), amount_cents=abs(amount),
+                          kind="refund" if amount < 0 else "expense", comments="Private note")
+        self.purchase(merchant="Outside Travel", date=date(2025, 3, 6), amount_cents=50000)
+        filters = dict(category_id=self.travel.pk, limit=1)
+        for rank in (None, 1):
+            answer = self.direct_merchant(rank=rank, **filters)
+            self.assertIn("Cedar Inn (Travel) rose by $152.00", answer["text"])
+            self.assertIn("March 2025 compared with February 2025", answer["text"])
+            self.assertNotRegex(answer["text"], r"166\.50|Outside Travel|Private note")
+            self.assertFalse(answer["rows"] or answer["transactions"])
+        self.assertIn("Sky Rail (Travel) rose by $14.50", self.direct_merchant(rank=2, **filters)["text"])
+        self.assertIn("third matching group", self.direct_merchant(rank=3, **filters)["text"])
+        full = self.direct_merchant(answer_type="breakdown", **filters)
+        self.assertIn("$166.50 higher", full["text"])
+        self.assertIn({"label": "Cedar Inn", "value": "+$152.00"}, full["rows"])
+
+    def test_direct_drilldown_checks_signed_ties_and_one_sided_groups_before_truncation(self):
+        for merchant, old, new in [("Alpha", 4000, 1000), ("Bravo", 1000, 4000)]:
+            self.purchase(merchant=merchant, date=date(2025, 2, 2), amount_cents=old)
+            self.purchase(merchant=merchant, date=date(2025, 3, 2), amount_cents=new)
+        answer = self.direct_merchant(limit=1)
+        self.assertIn("Alpha fell by $30.00", answer["text"])
+        self.assertIn("tie", answer["text"])
+        self.purchase(merchant="New", date=date(2025, 3, 5), amount_cents=7000)
+        answer = self.direct_merchant(limit=1)
+        self.assertIn("New totaled $70.00 in March 2025, with no matches in February 2025", answer["text"])
+        self.assertNotIn("rose", answer["text"])
+
     def test_purchase_size_excludes_refunds_and_transfers_and_preserves_net_totals(self):
         feb, mar = date(2025, 2, 1), date(2025, 3, 1)
         self.purchase(date=feb, amount_cents=300)

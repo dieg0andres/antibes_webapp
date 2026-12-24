@@ -1,6 +1,5 @@
 """Read-only ledger operations shared by direct answers and multi-step investigations."""
 
-from calendar import monthrange
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date
@@ -10,18 +9,12 @@ from django.db.models import Count, Max, Min, Q, Sum
 from django.db.models.functions import TruncMonth, TruncYear
 
 from . import ai_budgets, ai_merchants, ai_trends
+from .ai_findings import MEASURES, group_total, when as _when
 from .ai_scope import merchant_match
 from .models import Category, Source, Subcategory, Transaction
 from .views import dollars
 
 
-MEASURES = {
-    "spending": "Net spending",
-    "expense": "Gross expenses",
-    "refund": "Refunds received",
-    "transfer": "Transfers",
-    "all": "Net spending excluding transfers",
-}
 # Only these server-defined fields can ever reach the ORM.
 GROUPS = {
     "none": (),
@@ -106,6 +99,9 @@ report=summary covers totals, counts, breakdowns, searches and transaction lists
 the main or newer period and compare_start/compare_end the baseline, all four required. For spending drivers
 compare by category (merchant if a category is already selected). Default group_by=none, order=latest,
 limit=8 unless asked (except merchants). Largest orders by absolute size. Groups rank by total, or absolute change for compare.
+For one ranked change use compare, answer_type=answer and rank=1 for the largest. A merchant
+drill-down within a category keeps the category_id and both periods and uses group_by=merchant.
+Use group_by=none if the user wants only the overall difference. Use investigate for explanations.
 For monthly or yearly trends use summary, breakdown, group_by=month or year, rank=null, order=latest.
 Set dates for the requested periods. Trends show up to 50 calendar periods in chronological order regardless
 of limit. For top or bottom months/years use order=largest or smallest and limit for the list length.
@@ -352,28 +348,6 @@ def _result(text, context, pairs=(), transactions=()):
             "transactions": list(transactions)}
 
 
-def _when(start, end):
-    """Use conversational dates in the answer while keeping exact bounds in the report."""
-    def day(d):
-        return f"{d:%b} {d.day}, {d.year}"
-
-    first = date.fromisoformat(start) if start else None
-    last = date.fromisoformat(end) if end else None
-    if not first:
-        return f"through {day(last)}" if last else "across your full history"
-    if not last:
-        return f"since {day(first)}"
-    if first == last:
-        return f"on {day(first)}"
-    if first.day == 1 and last.day == monthrange(last.year, last.month)[1] and first.year == last.year:
-        if first.month == last.month:
-            return f"in {first:%B %Y}"
-        if first.month == 1 and last.month == 12:
-            return f"in {first.year}"
-        return f"from {first:%B} through {last:%B %Y}"
-    return f"from {day(first)} to {day(last)}"
-
-
 def _ordinal(rank):
     words = ("", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
     if rank < len(words):
@@ -575,6 +549,7 @@ def _report(plan, today, scope, details):
     text = _summary(plan, count, total, when)
     pairs = []
     baseline = None
+    ranked_answer = None
     if plan["report"] == "compare":
         baseline, previous = _period(base, plan["compare_start"], plan["compare_end"])
         if compare_spending:
@@ -630,22 +605,39 @@ def _report(plan, today, scope, details):
         if baseline is not None and kind == "breakdown":
             group = "account" if plan["group_by"] == "source" else plan["group_by"]
             text += f" The breakdown shows changes by {group}."
-        facts["groups"] = [{"label": k, "amount_cents": values[k]} for k in ranked[:plan["limit"]]]
-        facts["group_count"] = len(values)
-        if compare_spending:
-            for group in facts["groups"]:
-                label = group["label"]
+
+        def group_for(label):
+            group = {"label": label, "amount_cents": values[label]}
+            if compare_spending:
                 group.update(current=current_groups[label].facts(), previous=prior_groups[label].facts())
-            if len(values) > plan["limit"]:
-                shown = sum(group["amount_cents"] for group in facts["groups"])
-                facts["other_change_cents"] = facts["change_cents"] - shown
+            return group
+
+        # A direct question can ask for one group beyond the preview. Rank and
+        # check ties against the whole selection, before applying the row limit.
+        if baseline is not None and kind == "answer":
+            rank = plan["rank"] or 1
+            if rank > len(ranked):
+                ranked_answer = f"I couldn’t find a {_ordinal(rank)} matching group."
+            else:
+                key = ranked[rank - 1]
+                amount = abs(values[key])
+                ranked_answer = group_total(plan, group_for(key), selection) + "."
+                if sum(abs(v) == amount for v in values.values()) > 1:
+                    ranked_answer += " The change was tied in magnitude with another group."
+        facts["groups"] = [group_for(k) for k in ranked[:plan["limit"]]]
+        facts["group_count"] = len(values)
+        if compare_spending and len(values) > plan["limit"]:
+            shown = sum(group["amount_cents"] for group in facts["groups"])
+            facts["other_change_cents"] = facts["change_cents"] - shown
         pairs.extend((key, ("+" if baseline is not None and values[key] > 0 else "") + dollars(values[key]))
                      for key in ranked[:plan["limit"]])
         if kind == "breakdown" and len(values) > plan["limit"]:
             text += f" Showing {plan['limit']} of {len(values)} groups."
     records = _details(rows, plan, facts) if details or kind in ("list", "total_and_list") else []
-    return {**_result(" ".join([text, *caveats]), plan, pairs, records), "facts": facts,
-            "selection": selection, "caveats": caveats}
+    result = _result(" ".join([text, *caveats]), plan, pairs, records)
+    if ranked_answer:
+        result["ranked_answer"] = " ".join([ranked_answer, *caveats])
+    return {**result, "facts": facts, "selection": selection, "caveats": caveats}
 
 
 def present(report, plan):
@@ -659,7 +651,12 @@ def present(report, plan):
     if kind in ("list", "total_and_list"):
         visible = {"id", *(plan["fields"] or ("merchant", "date", "amount"))}
         records = [{k: v for k, v in row.items() if k in visible} for row in report["transactions"]]
-    return {"text": report["text"], "context": report["context"], "rows": rows, "transactions": records}
+    # An investigation can also use a grouped comparison as evidence. Only
+    # substitute the ranked answer for a direct request for one group.
+    text = report["text"]
+    if plan["report"] == "compare" and kind == "answer":
+        text = report.get("ranked_answer", text)
+    return {"text": text, "context": report["context"], "rows": rows, "transactions": records}
 
 
 def execute(plan, context, today, *, scope=None, details=False):
