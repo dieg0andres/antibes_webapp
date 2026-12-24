@@ -11,7 +11,7 @@ from django.db.models.functions import TruncMonth, TruncYear
 from . import ai_budgets, ai_merchants, ai_trends
 from .ai_findings import MEASURES, group_total, when as _when
 from .ai_scope import merchant_match
-from .models import Category, Source, Subcategory, Transaction
+from .models import INCOME_BUCKETS, INCOME_PEOPLE, Category, Source, Subcategory, Transaction
 from .views import dollars
 
 
@@ -32,10 +32,12 @@ ORDER = {
     "smallest": ("amount_cents", "-date", "-pk"),
 }
 INVESTIGATIONS = {"investigate": "analytical", "synthesize": "synthesis"}
+EXTENDED = ("benchmark", "income", "surplus", "recurring_cost")
 CHOICES = {
-    "report": ("summary", "merchants", "compare", "budget", *INVESTIGATIONS, "coverage", "clarify", "unsupported"),
+    "report": ("summary", "merchants", "compare", "budget", *EXTENDED, *INVESTIGATIONS,
+               "coverage", "clarify", "unsupported"),
     "metric": tuple(MEASURES),
-    "group_by": tuple(GROUPS),
+    "group_by": (*GROUPS, "person", "bucket"),
     "order": tuple(ORDER),
 }
 DATES = ("start", "end", "compare_start", "compare_end")
@@ -48,6 +50,13 @@ PROPERTIES = {
     "exclude_months": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 120},
     "limit": {"type": "integer", "minimum": 1, "maximum": 50},
 }
+# These fields never reach the activity query. Older tabs predate these options.
+OPTIONS = {
+    "income_person": {"type": ["string", "null"], "enum": [*INCOME_PEOPLE, None]},
+    "income_bucket": {"type": ["string", "null"], "enum": [*INCOME_BUCKETS, "total", None]},
+    "reduction_percent": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+    "scenario_months": {"type": ["integer", "null"], "minimum": 1, "maximum": 120},
+}
 # Only the router chooses what the user sees. Internal tools just ask for evidence.
 ANSWERS = ("answer", "count", "total_and_count", "exists", "transaction", "list",
            "total_and_list", "breakdown", "calculation", "budget_amount", *ai_budgets.TOTAL_VIEWS, *ai_merchants.VIEWS)
@@ -59,8 +68,9 @@ PRESENTATION = {
 }
 PLAN_SCHEMA = {
     "type": "object",
-    "properties": {**PROPERTIES, **PRESENTATION, "limit": {**PROPERTIES["limit"], "type": ["integer", "null"]}},
-    "required": [*PROPERTIES, *PRESENTATION], "additionalProperties": False,
+    "properties": {**PROPERTIES, **OPTIONS, **PRESENTATION,
+                   "limit": {**PROPERTIES["limit"], "type": ["integer", "null"]}},
+    "required": [*PROPERTIES, *OPTIONS, *PRESENTATION], "additionalProperties": False,
 }
 
 INSTRUCTIONS = """Translate a question about the user's recorded USD ledger into a read-only plan.
@@ -78,7 +88,7 @@ Answer only the question asked. Choose the output independently from the filters
   for the merchant count. For report=merchants use answer_type=recurring for recurring charges only,
   increased for rising recurring charges, overdue for those that stopped charging recently, monthly_cost
   for estimated monthly cost. Reuse related filters for follow-ups. Use existing exclusion rules for
-  "outside" a classification, including each matching ID. Never use investigate for these reports.
+  "outside" a classification, including each matching ID. Use recurring_cost for hypothetical savings.
   A list of services is different from individual payments (summary/list), actual spending during
   a month (summary/answer), or cumulative totals by provider (summary/breakdown).
 - For a SINGLE purchase, last visit, biggest expense or nth transaction use report=summary, answer_type=transaction,
@@ -128,6 +138,25 @@ For an explicit current month end today. Use metric=spending and group_by=none. 
 the remaining months' subtotal as well as the original full period total. Use the whole period for the
 initial budget plan and let the analyst calculate the remaining amount. Carry previous report filters forward
 only for related follow-ups. Never restore a cleared exclusion or repeat a one-time exception.
+Additional direct reports use metric=spending, rank=null and fields=[]:
+- benchmark compares one completed month against a typical month. Use for unusual spending, spikes and
+  comparisons to historical averages or medians. Set start/end for the target and compare_start/end
+  for the earlier full months (null for the prior six). Use group_by=none for a total or a specific
+  selection. For unusual categories, subcategories or merchants use that grouping and breakdown.
+- income reads saved take-home income by calendar month. Use income_person for a specific person or
+  income_bucket for one income type, including total for unallocated historical entries. Null means all.
+  group_by can be none, person, bucket or month. For a split or timeline use breakdown.
+- surplus gives household take-home income minus net spending, and savings rate, for the same months.
+  group_by=none or month. Use whole months for both income and surplus, ending today for this month.
+  Exclude the open month from completed periods. Neither report can infer income from transfers.
+- recurring_cost estimates a current monthly and annual run rate, including hypothetical cuts or
+  cancellations. Reuse the relevant merchant or classification filters, usually with open dates.
+  reduction_percent is the requested cut (100 for cancellation, null for cost only). scenario_months
+  is the requested projection horizon, null for the default year. Use breakdown by merchant if asked.
+  Past payments alone are not future savings. Never claim to cancel anything.
+Leave income_person, income_bucket, reduction_percent and scenario_months null outside their reports.
+Use investigate for multiple reports, comparisons between income periods, scenarios combining measures
+or arithmetic beyond a single report. Preserve the broad scope on the plan and use tools for details.
 Choose the depth of the answer independently of whether a table is requested:
 - Direct: use the specific reports above for straightforward facts, rankings, lists and simple comparisons.
 - Analytical: use report=investigate for "why", drivers, what-ifs, arithmetic, averages, percentages (including
@@ -136,7 +165,7 @@ Choose the depth of the answer independently of whether a table is requested:
 - Synthesis: use report=synthesize for a broader assessment, e.g. "How are we doing this year?", "What stands
   out?" or "Review the quarter across spending, trends and budgets." The analyst can combine several reads.
   Keep answer_type=answer unless the user requested a specific presentation. Respect their time period.
-Both investigations can analyze recorded spending and budgets, never balances, income or investments.
+Both investigations can use all the reports above. Never infer account balances, assets or investments.
 Use a clarification instead of a plan for ambiguity and unknown labels. Use unsupported only for
 unrelated, unsafe or impossible requests such as saving, balances or guaranteed forecasts.
 Never substitute a different question."""
@@ -169,6 +198,19 @@ def validate(plan):
     for key, options in CHOICES.items():
         if plan[key] not in options:
             raise ValueError("Invalid report choice")
+    report = plan["report"]
+    if report in EXTENDED and (kind not in ("answer", "breakdown") or rank is not None or fields):
+        raise ValueError("Invalid analytical report presentation")
+    if plan["group_by"] not in GROUPS and report != "income":
+        raise ValueError("Expected an income breakdown")
+    for key in ("income_person", "income_bucket"):
+        if plan[key] not in OPTIONS[key]["enum"] or (plan[key] is not None and report != "income"):
+            raise ValueError("Unexpected income filter")
+    cut, months = plan["reduction_percent"], plan["scenario_months"]
+    if ((cut is not None and (type(cut) not in (int, float) or not 0 <= cut <= 100))
+            or (months is not None and (type(months) is not int or not 1 <= months <= 120))
+            or (report != "recurring_cost" and (cut is not None or months is not None))):
+        raise ValueError("Invalid recurring charge scenario")
     limit = plan["limit"]
     if not (merchants and limit is None) and (type(limit) is not int or not 1 <= limit <= 50):
         raise ValueError("Invalid result limit")
@@ -205,6 +247,9 @@ def validate(plan):
     if plan["report"] == "compare":
         if not all(plan[k] for k in DATES):
             raise ValueError("Comparison requires two periods")
+    elif plan["report"] == "benchmark":
+        if bool(plan["compare_start"]) != bool(plan["compare_end"]):
+            raise ValueError("Incomplete benchmark reference period")
     elif plan["report"] not in INVESTIGATIONS and (plan["compare_start"] or plan["compare_end"]):
         raise ValueError("Unexpected baseline")
 
@@ -515,6 +560,14 @@ def _budget(plan, today, scope):
 
 @transaction.atomic
 def _report(plan, today, scope, details):
+    if plan["report"] == "benchmark":
+        from . import ai_benchmarks
+        return ai_benchmarks.report(plan, today, scope=scope)
+    if plan["report"] in ("income", "surplus"):
+        from . import ai_income
+        return ai_income.report(plan, today, scope=scope)
+    if plan["report"] == "recurring_cost":
+        return ai_merchants.scenario(plan, today, scope=scope)
     if plan["report"] == "budget":
         return _budget(plan, today, scope)
     if plan["report"] == "coverage":

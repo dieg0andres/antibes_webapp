@@ -23,13 +23,23 @@ def _tool(name, description, fields):
             "strict": True, "parameters": object_schema(fields)}
 
 
-OPS = ("sum", "difference", "mean", "share_percent", "change_percent", "reduce_percent", "per_unit")
+OPS = ("sum", "difference", "mean", "median", "minimum", "maximum", "range", "share_percent",
+       "change_percent", "reduce_percent", "increase_percent", "percent_of", "scale", "per_unit",
+       "percentage_points")
+_FILTERS = {k: ai_questions.PROPERTIES[k] for k in ("start", "end", "exclude_months", "merchant", "notes",
+            "category_id", "subcategory_id", "subcategory_name", "source_id", "min_cents", "max_cents", "order", "limit")}
+
+
+def _choices(*values):
+    return {"type": "string", "enum": list(values)}
+
+
 TOOLS = [
     _tool("activity", "Summarize, compare, group or search saved activity. A spending comparison includes "
           "both periods' purchase counts, gross, average purchase, refunds and net by group. Only request "
           "details for a transaction-level investigation. Totals cover all matches. Lists are bounded.", {
               **ai_questions.PROPERTIES, "report": {"type": "string", "enum": ["summary", "compare"]},
-              "details": {"type": "boolean"},
+              "group_by": _choices(*ai_questions.GROUPS), "details": {"type": "boolean"},
           }),
     _tool("monthly_budget", "Compare full calendar months with their plans. For month-to-date percentages "
           "request just this month through today and use mtd_ refs. Overall or per category. Use YYYY-MM-DD "
@@ -37,10 +47,29 @@ TOOLS = [
           {k: ai_questions.PROPERTIES[k] for k in ("start", "end", "category_id", "exclude_months")}),
     _tool("coverage", "First and last entry and recorded transaction count per account through today. "
           "These dates cannot establish full reconciliation.", {}),
+    _tool("benchmark", "Compare a closed month with earlier complete months. For unusual spending by "
+          "category or merchant request that group. Default baseline is the previous six months.", {
+              **_FILTERS, "group_by": _choices("none", "category", "subcategory", "merchant"),
+              **{k: ai_questions.PROPERTIES[k] for k in ("compare_start", "compare_end")},
+          }),
+    _tool("household", "Saved monthly take-home income or surplus including spending and savings rate. "
+          "Only use for a question about income, household cash flow or savings. For surplus use household "
+          "totals, both income filters null, group_by none or month. Read whole months.", {
+              "report": _choices("income", "surplus"), "group_by": _choices("none", "month", "person", "bucket"),
+              **{k: _FILTERS[k] for k in ("start", "end", "exclude_months")},
+              **{k: ai_questions.OPTIONS[k] for k in ("income_person", "income_bucket")},
+          }),
+    _tool("recurring_cost", "Estimate recurring payment costs or hypothetical savings from verified patterns. "
+          "Use open dates unless restricted. A cancellation is a 100 percent reduction. Null reduction "
+          "estimates cost only. Null scenario_months projects one year.", {
+              **_FILTERS, "group_by": _choices("none", "merchant"),
+              **{k: ai_questions.OPTIONS[k] for k in ("reduction_percent", "scenario_months")},
+          }),
     _tool("calculate", "Use numeric references from this turn. difference is first minus second, share_percent "
-          "is first as a percentage of second, change_percent takes new then old. reduce_percent returns a "
-          "hypothetical total after a percentage cut. per_unit divides by a count. For a user-specified cut "
-          "or divisor only, pass that number as parameter. Otherwise use null.", {
+          "is first as a percentage of second, change_percent takes new then old. percentage_points subtracts "
+          "two rates. range gives maximum minus minimum. For user assumptions use parameter for percent_of "
+          "(portion), increase_percent or reduce_percent (resulting total), scale (multiplier) or per_unit "
+          "(divisor). Otherwise parameter is null. scale and per_unit also accept a second count ref.", {
               "operation": {"type": "string", "enum": list(OPS)},
               "refs": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 50},
               "parameter": {"type": ["number", "null"]},
@@ -64,7 +93,7 @@ Start with the main conclusion. For budget reviews give comparable spending, pla
 Use a calendar trend finding for the sequence of monthly or yearly amounts when available.
 Connect the findings instead of reciting reports. Distinguish a spike from a repeated pattern only
 when several periods support it. Quantify the implications and mention a specific opportunity if
-supported. Limit conclusions to recorded spending and budgets. If coverage is weak, say what cannot
+supported. Limit conclusions to the requested records and labeled scenarios. If coverage is weak, say what cannot
 be concluded. Address all parts in a few short paragraphs. Aim for under 1,500 characters.
 For recommendations use First, Second, Third in separate paragraphs. Use no literal digits outside
 references. Keep each finding in its own sentence, including in recommendations.""",
@@ -111,8 +140,16 @@ make that comparison primary. Never treat missing records as zero or infer a cha
 For chronological trends use summary with group_by=month or year, order=latest and the full requested
 date range. Gaps, exclusions and partial periods are not evidence of lower spending.
 For the same subcategory across categories use its exact subcategory_name and leave both classification IDs null.
-Activity can verify actual payments only. If a scenario needs a recurring cost estimate from a previous
-merchant list, ask whether to use recorded spending for a specific period. Never substitute a historical total.
+Use benchmark for typical monthly spending or anomalies. Compare only recorded months and distinguish
+sparse history from a verified spike. A deviation does not establish a cause.
+Use household only for requested income or surplus. Never infer missing income, count a transfer as pay,
+or mix partial and closed months. Use recurring_cost for estimated future savings, never historical totals.
+For a recurring cut keep the prior selection and change only the requested assumption. Never claim to
+have changed a subscription. State the horizon and that the estimate assumes the pattern continues.
+These three tools return complete findings. Prefer the summary or headline for a compact result.
+Use the exact finding key as a standalone sentence. Numeric findings can also be inputs to calculate.
+For a follow-up reuse relevant filters, entities and assumptions from the signed history. Always read
+the ledger again and repeat calculations. History contains no valid tool references for this turn.
 For budget ranges use the first day of the first month through the last closed month unless asked for this month.
 For the current month use today. Exclude entire months by YYYY-MM when requested."""
 
@@ -122,6 +159,8 @@ def _display(value, kind):
         return dollars(value)
     if kind == "percent":
         return f"{value:.2f}%"
+    if kind == "points":
+        return f"{value:.2f} percentage points"
     return f"{value:,}"
 
 
@@ -131,8 +170,12 @@ def _calculate(operation, operands, parameter):
         raise ValueError
     values, kinds = zip(*operands)
     kind = kinds[0]
-    if operation in ("reduce_percent", "per_unit"):
-        if len(values) == 2 and parameter is None and kinds[1] == "count" and operation == "per_unit":
+    if operation == "percentage_points":
+        if kinds != ("percent", "percent") or parameter is not None:
+            raise ValueError
+        return values[0] - values[1], "points"
+    if operation in ("reduce_percent", "increase_percent", "percent_of", "per_unit", "scale"):
+        if len(values) == 2 and parameter is None and kinds[1] == "count" and operation in ("per_unit", "scale"):
             parameter = values[1]
         elif len(values) != 1 or type(parameter) not in (int, float):
             raise ValueError
@@ -141,14 +184,27 @@ def _calculate(operation, operands, parameter):
             raise ValueError
         if operation == "reduce_percent" and rate <= 100:
             result = Decimal(values[0]) * (100 - rate) / 100
+        elif operation == "increase_percent":
+            result = Decimal(values[0]) * (100 + rate) / 100
+        elif operation == "percent_of":
+            result = Decimal(values[0]) * rate / 100
+        elif operation == "scale":
+            result = Decimal(values[0]) * rate
         elif operation == "per_unit" and rate >= 1:
             result = Decimal(values[0]) / rate
         else:
             raise ValueError
-    elif parameter is not None or len(set(kinds)) != 1 or kind == "percent":
+    elif parameter is not None or len(set(kinds)) != 1 or kind not in ("money", "count"):
         raise ValueError
     elif operation in ("sum", "mean"):
         result = Decimal(sum(values)) / (len(values) if operation == "mean" else 1)
+    elif operation == "median":
+        ordered = sorted(values)
+        mid = len(ordered) // 2
+        result = (Decimal(ordered[mid]) + ordered[(len(ordered) - 1) // 2]) / 2
+    elif operation in ("minimum", "maximum", "range"):
+        low, high = min(values), max(values)
+        result = Decimal({"minimum": low, "maximum": high, "range": high - low}[operation])
     elif len(values) != 2:
         raise ValueError
     elif operation == "difference":
@@ -185,13 +241,14 @@ def _without_verified_dates(prose, plan):
 
 
 def _plan(**kwargs):
-    return {**dict.fromkeys(ai_questions.PROPERTIES), "metric": "spending", "order": "latest",
+    return {**dict.fromkeys(ai_questions.PROPERTIES), **dict.fromkeys(ai_questions.OPTIONS),
+            "metric": "spending", "order": "latest",
             "group_by": "none", "limit": 8, **kwargs, "answer_type": "answer", "rank": None, "fields": []}
 
 
 def _same_selection(plan, suggested):
     # Grouping, sorting and display limits do not affect the records included in totals.
-    return all(plan[k] == suggested[k] for k in ai_questions.PROPERTIES
+    return all(plan[k] == suggested[k] for k in (*ai_questions.PROPERTIES, *ai_questions.OPTIONS)
                if k not in ("report", "group_by", "order", "limit"))
 
 
@@ -203,6 +260,7 @@ class Investigation:
         self.values = {}
         self.findings = {}
         self.calculations = []
+        self.formulas = {}
         self.change_rates = {}
 
     def add(self, report, *, details=False):
@@ -225,6 +283,13 @@ class Investigation:
                 else:
                     refs[ref] = _display(value, kind)
 
+        # A new report can supply complete, locally rendered facts. Only numeric
+        # entries become calculator operands. Text summaries never do.
+        for key, (value, kind, sentence) in report.get("evidence", {}).items():
+            ref = f"r{number}.{key}"
+            sentences[ref] = findings[ref] = sentence
+            if kind != "text":
+                values[ref] = value, kind
         months = fields.get("months", [])
         for name, value in fields.items():
             if fields.get("comparable_months") == 0 and name != "comparable_months":
@@ -304,6 +369,7 @@ class Investigation:
                     return {"findings": {ref: _display(value, kind)}}
                 key = f"calc{len(self.calculations) + 1}"
                 self.values[key] = value, kind
+                self.formulas[key] = args
                 if args["operation"] == "change_percent":
                     self.change_rates[key] = tuple(args["refs"])
                 self.calculations.append({"label": args["operation"].replace("_", " ").capitalize(),
@@ -315,6 +381,10 @@ class Investigation:
                 plan = _plan(**{k: v for k, v in args.items() if k != "details"})
             elif name == "monthly_budget":
                 plan = _plan(report="budget", **args)
+            elif name == "household" and args["report"] in ("income", "surplus"):
+                plan = _plan(**args)
+            elif name in ("benchmark", "recurring_cost"):
+                plan = _plan(report=name, **args)
             else:
                 raise ValueError
             report = ai_questions.execute(plan, {}, self.today, scope=self.scope, details=args.get("details", False))
@@ -439,6 +509,26 @@ class Investigation:
             replacement += ". The percentage change was {{" + rate + "}}"
         return sentence.replace(sentence.strip(), replacement)
 
+    def _follow_up(self, refs, primary):
+        """Keep the scope and assumptions behind cited results, never reusable amounts."""
+        used = set(refs)
+        assumptions = []
+        # Later calculations can reference earlier ones. Walk that chain once.
+        for key, step in reversed(self.formulas.items()):
+            if key in used:
+                used.update(step["refs"])
+                assumptions.append({"operation": step["operation"], "parameter": step["parameter"]})
+        related = []
+        for number, report in self.reports.items():
+            prefix = f"r{number}."
+            if number == primary or not any(ref.startswith(prefix) for ref in used):
+                continue
+            plan = report["context"]
+            related.append({k: plan[k] for k in ("report", "metric", "group_by", "start", "end",
+                            "compare_start", "compare_end", "category_id", "subcategory_id",
+                            "subcategory_name", "merchant", *ai_questions.OPTIONS) if plan.get(k) is not None})
+        return {k: v for k, v in (("cited_reports", related[:6]), ("assumptions", assumptions[::-1][:8])) if v}
+
     def finish(self, reply, *, breakdown=False, synthesis=False):
         number, text = reply.get("primary"), reply.get("answer")
         limit = MAX_ANSWER if synthesis else 2000
@@ -471,6 +561,7 @@ class Investigation:
             for i, group in enumerate(report["facts"].get("groups", ()), 1):
                 if group.get("current") and group.get("previous"):
                     visible.add(f"r{number}.group_{i}_cents")
+        follow_up = self._follow_up(re.findall(_REF, text), number)
         parts, end = [], 0
         for match in re.finditer(_REF, text):
             value = ai_findings.resolve(match, self.findings, self.values, _display)
@@ -491,7 +582,7 @@ class Investigation:
                                  if result is report or not note.startswith("Excluded by request"))
         if warnings:
             text = text.strip() + "\n\n" + " ".join(warnings)
-        return {**report, "text": text, "calculations": self.calculations}
+        return {**report, "text": text, "calculations": self.calculations, "follow_up": follow_up}
 
 
 def analyze(data, *, deadline, initial=None, suggested=None, scope=None):
