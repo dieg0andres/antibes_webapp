@@ -1,26 +1,20 @@
 """Read-only ledger operations shared by direct answers and multi-step investigations."""
 
-from calendar import monthrange
-from collections import Counter
+from collections import Counter, defaultdict
+from dataclasses import dataclass
 from datetime import date
 
 from django.db import transaction
 from django.db.models import Count, Max, Min, Q, Sum
 from django.db.models.functions import TruncMonth, TruncYear
 
-from . import ai_budgets, ai_merchants
+from . import ai_budgets, ai_merchants, ai_trends
+from .ai_findings import MEASURES, group_total, when as _when
 from .ai_scope import merchant_match
 from .models import Category, Source, Subcategory, Transaction
 from .views import dollars
 
 
-MEASURES = {
-    "spending": "Net spending",
-    "expense": "Gross expenses",
-    "refund": "Refunds received",
-    "transfer": "Transfers",
-    "all": "Net spending excluding transfers",
-}
 # Only these server-defined fields can ever reach the ORM.
 GROUPS = {
     "none": (),
@@ -37,8 +31,9 @@ ORDER = {
     "largest": ("-amount_cents", "-date", "-pk"),
     "smallest": ("amount_cents", "-date", "-pk"),
 }
+INVESTIGATIONS = {"investigate": "analytical", "synthesize": "synthesis"}
 CHOICES = {
-    "report": ("summary", "merchants", "compare", "budget", "investigate", "coverage", "clarify", "unsupported"),
+    "report": ("summary", "merchants", "compare", "budget", *INVESTIGATIONS, "coverage", "clarify", "unsupported"),
     "metric": tuple(MEASURES),
     "group_by": tuple(GROUPS),
     "order": tuple(ORDER),
@@ -46,7 +41,8 @@ CHOICES = {
 DATES = ("start", "end", "compare_start", "compare_end")
 IDS = ("category_id", "subcategory_id", "source_id")
 PROPERTIES = {
-    **{key: {"type": "string", "enum": list(options)} for key, options in CHOICES.items()},
+    # Accept old plans, but offer the router only the dedicated clarification response.
+    **{key: {"type": "string", "enum": [v for v in options if v != "clarify"]} for key, options in CHOICES.items()},
     **{key: {"type": ["string", "null"]} for key in (*DATES, "merchant", "notes", "subcategory_name")},
     **{key: {"type": ["integer", "null"]} for key in (*IDS, "min_cents", "max_cents")},
     "exclude_months": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 120},
@@ -54,7 +50,7 @@ PROPERTIES = {
 }
 # Only the router chooses what the user sees. Internal tools just ask for evidence.
 ANSWERS = ("answer", "count", "total_and_count", "exists", "transaction", "list",
-           "total_and_list", "breakdown", "calculation", "budget_amount", *ai_merchants.VIEWS)
+           "total_and_list", "breakdown", "calculation", "budget_amount", *ai_budgets.TOTAL_VIEWS, *ai_merchants.VIEWS)
 FIELDS = ("merchant", "date", "amount", "category", "source")
 PRESENTATION = {
     "answer_type": {"type": "string", "enum": list(ANSWERS)},
@@ -103,6 +99,13 @@ report=summary covers totals, counts, breakdowns, searches and transaction lists
 the main or newer period and compare_start/compare_end the baseline, all four required. For spending drivers
 compare by category (merchant if a category is already selected). Default group_by=none, order=latest,
 limit=8 unless asked (except merchants). Largest orders by absolute size. Groups rank by total, or absolute change for compare.
+For one ranked change use compare, answer_type=answer and rank=1 for the largest. A merchant
+drill-down within a category keeps the category_id and both periods and uses group_by=merchant.
+Use group_by=none if the user wants only the overall difference. Use investigate for explanations.
+For monthly or yearly trends use summary, breakdown, group_by=month or year, rank=null, order=latest.
+Set dates for the requested periods. Trends show up to 50 calendar periods in chronological order regardless
+of limit. For top or bottom months/years use order=largest or smallest and limit for the list length.
+For the highest or lowest month/year alone use answer, rank=1 and order=largest or smallest.
 metric=spending (default) nets expenses less refunds excluding transfers. expense means gross purchases only,
 refund means money returned, transfer means movements, all includes transfers in lists and counts only.
 Use merchant for a literal substring of the merchant name, notes for description/comment substring only,
@@ -114,6 +117,9 @@ merchant or notes for a classification. Use subcategory_id for a specific catego
 If no relevant label exists for a service list, ask whether to look for recurring charges instead.
 For report=budget, answer_type=answer gives the budget variance. Use budget_amount for just the planned
 allocation for one month. Use breakdown if asked for spending and plan together.
+For a range of months use budget_overages for the sum of positive overruns (includes how many
+months were over), or budget_net for the net variance after savings. Both automatically name
+any missing months and why. Use answer for multiple measures, scenarios or subtotals like "the rest".
 Budget compares spending against each monthly plan overall or for a category. It covers single months,
 ranges and years, counts over/under months, adds overages and calculates net variance. Start on day 1.
 For completed months or "how many months this year" end on the last day of the last closed month.
@@ -122,10 +128,18 @@ For an explicit current month end today. Use metric=spending and group_by=none. 
 the remaining months' subtotal as well as the original full period total. Use the whole period for the
 initial budget plan and let the analyst calculate the remaining amount. Carry previous report filters forward
 only for related follow-ups. Never restore a cleared exclusion or repeat a one-time exception.
-Use investigate for open-ended analysis, why questions, what-ifs, arithmetic, averages and percentages,
-including percentage change. An investigation can suggest comparison dates and combine reports. The analyst has access to read-only tools to answer those questions.
-Use clarify for ambiguity and unknown labels, unsupported only for unrelated, unsafe or impossible requests
-such as saving, balances or guaranteed forecasts. Never substitute a different question."""
+Choose the depth of the answer independently of whether a table is requested:
+- Direct: use the specific reports above for straightforward facts, rankings, lists and simple comparisons.
+- Analytical: use report=investigate for "why", drivers, what-ifs, arithmetic, averages, percentages (including
+  budget used so far) or a focused investigation. "Why did March rise and what if travel stayed flat?" is ONE
+  investigation, even though it asks related questions. Supply comparison dates and relevant filters.
+- Synthesis: use report=synthesize for a broader assessment, e.g. "How are we doing this year?", "What stands
+  out?" or "Review the quarter across spending, trends and budgets." The analyst can combine several reads.
+  Keep answer_type=answer unless the user requested a specific presentation. Respect their time period.
+Both investigations can analyze recorded spending and budgets, never balances, income or investments.
+Use a clarification instead of a plan for ambiguity and unknown labels. Use unsupported only for
+unrelated, unsafe or impossible requests such as saving, balances or guaranteed forecasts.
+Never substitute a different question."""
 
 
 def validate(plan):
@@ -140,7 +154,7 @@ def validate(plan):
         raise ValueError("Invalid position")
     if kind == "transaction" and (plan["report"] != "summary" or plan["group_by"] != "none"):
         raise ValueError("Expected an individual transaction")
-    if kind == "budget_amount" and plan["report"] != "budget":
+    if kind in ("budget_amount", *ai_budgets.TOTAL_VIEWS) and plan["report"] != "budget":
         raise ValueError("Expected a monthly budget")
     merchants = plan["report"] == "merchants"
     if merchants:
@@ -191,12 +205,13 @@ def validate(plan):
     if plan["report"] == "compare":
         if not all(plan[k] for k in DATES):
             raise ValueError("Comparison requires two periods")
-    elif plan["report"] != "investigate" and (plan["compare_start"] or plan["compare_end"]):
+    elif plan["report"] not in INVESTIGATIONS and (plan["compare_start"] or plan["compare_end"]):
         raise ValueError("Unexpected baseline")
 
 
 def _scope(plan, scope):
     rows = Transaction.objects.all()
+    selection = []
     if scope:
         rows = rows.exclude(scope.omit)
         if scope.months:
@@ -213,18 +228,23 @@ def _scope(plan, scope):
         rows = rows.filter(source=source)
     if label := plan["subcategory_name"]:
         matches = Subcategory.objects.filter(name__iexact=label)
-        if not matches.exists():
+        matched_name = matches.values_list("name", flat=True).first()
+        if not matched_name:
             raise ValueError("Unknown subcategory")
+        selection.append(matched_name)
         rows = rows.filter(subcategory__in=matches)
     elif plan["subcategory_id"]:
         sub = Subcategory.objects.select_related("category").get(pk=plan["subcategory_id"])
         if plan["category_id"] and plan["category_id"] != sub.category_id:
             raise ValueError("Mismatched classification")
+        selection.append(str(sub))
         rows = rows.filter(subcategory=sub)
     elif plan["category_id"]:
         category = Category.objects.get(pk=plan["category_id"])
+        selection.append(category.name)
         rows = rows.filter(subcategory__category=category)
     if name := plan["merchant"]:
+        selection.append(f'merchants matching “{name}”')
         rows = rows.filter(merchant_match(name))
     if notes := plan["notes"]:
         rows = rows.filter(Q(description__icontains=notes) | Q(comments__icontains=notes))
@@ -232,7 +252,7 @@ def _scope(plan, scope):
         rows = rows.filter(amount_cents__gte=plan["min_cents"])
     if plan["max_cents"] is not None:
         rows = rows.filter(amount_cents__lte=plan["max_cents"])
-    return rows
+    return rows, " / ".join(selection)
 
 
 def _period(rows, start, end):
@@ -255,6 +275,48 @@ def _total(rows, metric):
     return rows.aggregate(amount=Sum("amount_cents", default=0))["amount"]
 
 
+@dataclass
+class _Spending:
+    count: int = 0
+    purchase_count: int = 0
+    gross_cents: int = 0
+    refund_cents: int = 0
+
+    def add(self, kind, count, amount):
+        self.count += count
+        if kind == Transaction.Kind.EXPENSE:
+            self.purchase_count += count
+            self.gross_cents += amount
+        elif kind == Transaction.Kind.REFUND:
+            self.refund_cents += amount
+
+    @property
+    def net_cents(self):
+        return self.gross_cents - self.refund_cents
+
+    def facts(self):
+        if not self.count:
+            return None  # No match on this side, distinct from an observed zero.
+        n = self.purchase_count
+        # Nonnegative amounts, rounded half up to cents without converting to float.
+        average = (self.gross_cents + n // 2) // n if n else None
+        return {"purchase_count": n, "gross_cents": self.gross_cents, "average_purchase_cents": average,
+                "refund_cents": self.refund_cents, "net_cents": self.net_cents}
+
+
+def _spending_period(rows, group_by):
+    """Use one grouped read for both the period totals and each contributing group."""
+    fields = () if group_by in ("month", "year") else GROUPS[group_by]
+    grouped = rows.order_by().values_list(*fields, "kind").annotate(n=Count("pk"), amount=Sum("amount_cents"))
+    overall = _Spending()
+    groups = defaultdict(_Spending)
+    for *labels, kind, count, amount in grouped.iterator():
+        overall.add(kind, count, amount)
+        if labels:
+            groups[" / ".join(labels)].add(kind, count, amount)
+    return overall, groups
+
+
 def _groups(rows, plan):
     fields = GROUPS[plan["group_by"]]
     values = Counter()
@@ -262,7 +324,7 @@ def _groups(rows, plan):
     signs = {"expense": 1, "refund": -1, "transfer": 0}
     for *labels, kind, total in grouped.iterator():
         if plan["group_by"] in ("month", "year"):
-            label = labels[0].strftime("%Y-%m" if plan["group_by"] == "month" else "%Y")
+            label = labels[0].isoformat()[:7 if plan["group_by"] == "month" else 4]
         else:
             label = " / ".join(filter(None, labels)) or "Unclassified transfers"
         values[label] += total * (signs[kind] if plan["metric"] in ("spending", "all") else 1)
@@ -284,28 +346,6 @@ def _details(rows, plan, facts):
 def _result(text, context, pairs=(), transactions=()):
     return {"text": text, "context": context, "rows": [{"label": k, "value": v} for k, v in pairs],
             "transactions": list(transactions)}
-
-
-def _when(start, end):
-    """Use conversational dates in the answer while keeping exact bounds in the report."""
-    def day(d):
-        return f"{d:%b} {d.day}, {d.year}"
-
-    first = date.fromisoformat(start) if start else None
-    last = date.fromisoformat(end) if end else None
-    if not first:
-        return f"through {day(last)}" if last else "across your full history"
-    if not last:
-        return f"since {day(first)}"
-    if first == last:
-        return f"on {day(first)}"
-    if first.day == 1 and last.day == monthrange(last.year, last.month)[1] and first.year == last.year:
-        if first.month == last.month:
-            return f"in {first:%B %Y}"
-        if first.month == 1 and last.month == 12:
-            return f"in {first.year}"
-        return f"from {first:%B} through {last:%B %Y}"
-    return f"from {day(first)} to {day(last)}"
 
 
 def _ordinal(rank):
@@ -479,10 +519,13 @@ def _report(plan, today, scope, details):
         return _budget(plan, today, scope)
     if plan["report"] == "coverage":
         return _coverage(today, plan, details)
-    base = _scope(plan, scope)
+    base, selection = _scope(plan, scope)
     rows, period = _period(base, plan["start"], plan["end"])
     kind = plan["answer_type"]
-    note = _coverage_note(plan, today)
+    trend = ai_trends.requested(plan)
+    if trend:
+        rows = rows.filter(date__lte=today)
+    note = "" if trend else _coverage_note(plan, today)
     if plan["report"] == "merchants":
         end = min(plan["end"] or today, today)
         excluded = set(plan["exclude_months"] or ())
@@ -494,33 +537,60 @@ def _report(plan, today, scope, details):
     if kind == "transaction" or (kind == "answer" and plan["rank"] and plan["report"] == "summary"
                                  and plan["group_by"] == "none"):
         return _result(" ".join([_single(rows, plan), *caveats]), plan)
-    count = rows.count()
-    total = None if kind in ("count", "exists", "list") else _total(rows, plan["metric"])
+    compare_spending = plan["report"] == "compare" and plan["metric"] == "spending"
+    if compare_spending:
+        current, current_groups = _spending_period(rows, plan["group_by"])
+        count, total = current.count, current.net_cents
+    else:
+        count = rows.count()
+        total = None if kind in ("count", "exists", "list") else _total(rows, plan["metric"])
     facts = {"count": count, "total_cents": total if count else None}
     when = _when(plan["start"], plan["end"])
     text = _summary(plan, count, total, when)
     pairs = []
     baseline = None
+    ranked_answer = None
     if plan["report"] == "compare":
         baseline, previous = _period(base, plan["compare_start"], plan["compare_end"])
-        previous_count = baseline.count()
-        previous_total = _total(baseline, plan["metric"])
+        if compare_spending:
+            prior, prior_groups = _spending_period(baseline, plan["group_by"])
+            previous_count, previous_total = prior.count, prior.net_cents
+        else:
+            previous_count = baseline.count()
+            previous_total = _total(baseline, plan["metric"])
         pairs = [(previous, dollars(previous_total) if previous_count else "No matches"),
                  (period, dollars(total) if count else "No matches")]
         facts.update(previous_count=previous_count, previous_cents=previous_total if previous_count else None)
+        before = _when(plan["compare_start"], plan["compare_end"])
         if count and previous_count:
             change = facts["change_cents"] = total - previous_total
+            if compare_spending:
+                facts.update(current=current.facts(), previous=prior.facts())
             pairs.append(("Change", ("+" if change > 0 else "") + dollars(change)))
-            before = _when(plan["compare_start"], plan["compare_end"])
             text = _comparison(plan["metric"], change, when, before)
+        elif count or previous_count:
+            known = text if count else _summary(plan, previous_count, previous_total, before)
+            missing = before if count else when
+            text = f"{known} I found no matches {missing}, so I can’t compare the two periods."
         else:
-            text += " I need matching entries in both periods to compare them."
-    if plan["group_by"] != "none" and (baseline is None or
+            text = _summary(plan, 0, None, f"{before} or {when}") + " I can’t compare the two periods."
+    if trend:
+        pairs, notes = ai_trends.series(_groups(rows, plan), plan, today, scope, facts)
+        caveats.extend(notes)
+    elif plan["group_by"] != "none" and (baseline is None or
             (count and previous_count and plan["group_by"] not in ("month", "year"))):
-        values = _groups(rows, plan)
-        if baseline is not None:
-            values.subtract(_groups(baseline, plan))
-        ranked = sorted(values, key=lambda k: (-abs(values[k]) if baseline is not None else -values[k], k))
+        if compare_spending:
+            values = {key: current_groups[key].net_cents - prior_groups[key].net_cents
+                      for key in current_groups.keys() | prior_groups.keys()}
+        else:
+            values = _groups(rows, plan)
+            if baseline is not None:
+                values.subtract(_groups(baseline, plan))
+        lowest = plan["group_by"] in ("month", "year") and plan["order"] == "smallest"
+        if lowest:
+            ranked = sorted(values, key=lambda k: (values[k], k))
+        else:
+            ranked = sorted(values, key=lambda k: (-abs(values[k]) if baseline is not None else -values[k], k))
         if baseline is None and kind == "answer" and ranked:
             rank = plan["rank"] or 1
             if rank > len(ranked):
@@ -528,21 +598,46 @@ def _report(plan, today, scope, details):
             else:
                 key = ranked[rank - 1]
                 tied = sum(v == values[key] for v in values.values()) > 1
-                position = "highest" if rank == 1 else _ordinal(rank) + "-highest"
+                position = ("" if rank == 1 else _ordinal(rank) + "-") + ("lowest" if lowest else "highest")
                 text = f"{key} {'tied for' if tied else 'had'} the {position} total at {dollars(values[key])}."
-        elif kind == "breakdown":
+        elif kind == "breakdown" and not lowest:
             text += _standout(values, ranked, plan["group_by"], baseline is not None)
         if baseline is not None and kind == "breakdown":
             group = "account" if plan["group_by"] == "source" else plan["group_by"]
             text += f" The breakdown shows changes by {group}."
-        facts["groups"] = [{"label": k, "amount_cents": values[k]} for k in ranked[:plan["limit"]]]
+
+        def group_for(label):
+            group = {"label": label, "amount_cents": values[label]}
+            if compare_spending:
+                group.update(current=current_groups[label].facts(), previous=prior_groups[label].facts())
+            return group
+
+        # A direct question can ask for one group beyond the preview. Rank and
+        # check ties against the whole selection, before applying the row limit.
+        if baseline is not None and kind == "answer":
+            rank = plan["rank"] or 1
+            if rank > len(ranked):
+                ranked_answer = f"I couldn’t find a {_ordinal(rank)} matching group."
+            else:
+                key = ranked[rank - 1]
+                amount = abs(values[key])
+                ranked_answer = group_total(plan, group_for(key), selection) + "."
+                if sum(abs(v) == amount for v in values.values()) > 1:
+                    ranked_answer += " The change was tied in magnitude with another group."
+        facts["groups"] = [group_for(k) for k in ranked[:plan["limit"]]]
         facts["group_count"] = len(values)
+        if compare_spending and len(values) > plan["limit"]:
+            shown = sum(group["amount_cents"] for group in facts["groups"])
+            facts["other_change_cents"] = facts["change_cents"] - shown
         pairs.extend((key, ("+" if baseline is not None and values[key] > 0 else "") + dollars(values[key]))
                      for key in ranked[:plan["limit"]])
         if kind == "breakdown" and len(values) > plan["limit"]:
             text += f" Showing {plan['limit']} of {len(values)} groups."
     records = _details(rows, plan, facts) if details or kind in ("list", "total_and_list") else []
-    return {**_result(" ".join([text, *caveats]), plan, pairs, records), "facts": facts, "caveats": caveats}
+    result = _result(" ".join([text, *caveats]), plan, pairs, records)
+    if ranked_answer:
+        result["ranked_answer"] = " ".join([ranked_answer, *caveats])
+    return {**result, "facts": facts, "selection": selection, "caveats": caveats}
 
 
 def present(report, plan):
@@ -556,13 +651,18 @@ def present(report, plan):
     if kind in ("list", "total_and_list"):
         visible = {"id", *(plan["fields"] or ("merchant", "date", "amount"))}
         records = [{k: v for k, v in row.items() if k in visible} for row in report["transactions"]]
-    return {"text": report["text"], "context": report["context"], "rows": rows, "transactions": records}
+    # An investigation can also use a grouped comparison as evidence. Only
+    # substitute the ranked answer for a direct request for one group.
+    text = report["text"]
+    if plan["report"] == "compare" and kind == "answer":
+        text = report.get("ranked_answer", text)
+    return {"text": text, "context": report["context"], "rows": rows, "transactions": records}
 
 
 def execute(plan, context, today, *, scope=None, details=False):
     """Run only a validated read-only plan, using the date supplied to Astra."""
     validate(plan)
-    if plan["report"] == "investigate":
+    if plan["report"] in INVESTIGATIONS:
         raise ValueError("An investigation needs tools")
     if plan["report"] == "clarify":
         return _result("Which time period, merchant, category or account did you have in mind?", context)

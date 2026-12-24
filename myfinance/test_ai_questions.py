@@ -287,12 +287,34 @@ class QuestionTests(FinanceTestCase):
     def test_no_results_or_unsupported_reports_never_fabricate_answers(self):
         self.assertIn("I didn’t find any matching transactions", self.report()["text"])
         self.purchase()
-        for action in ("clarify", "unsupported"):
-            result = self.report(report=action)
-            self.assertEqual(result["transactions"], [])
-            self.assertEqual(result["rows"], [])
-            self.assertNotIn("$", result["text"])
-            self.assertTrue(result["text"].endswith("?"))
+        result = self.report(report="unsupported")
+        self.assertEqual(result["transactions"], [])
+        self.assertEqual(result["rows"], [])
+        self.assertNotIn("$", result["text"])
+        self.assertTrue(result["text"].endswith("?"))
+        legacy = self.report(report="clarify")
+        self.assertEqual(legacy["action"], "clarify")
+        self.assertTrue(legacy["text"].endswith("?"))
+        self.assertNotIn("history", legacy)
+
+    def test_unknown_account_uses_a_focused_clarification_and_preserves_the_question(self):
+        self.purchase(date=date(2025, 1, 2), amount_cents=975)
+        self.purchase(date=date(2025, 2, 2), source=Source.objects.create(name="Other"))
+        self.purchase(date=date(2025, 4, 2))
+        message = "How much did I spend on my Lunar Gold account in Q1 2025?"
+        question = f"I couldn’t find Lunar Gold. Did you mean {self.source.name} or Other?"
+        ask = Mock(side_effect=[{"result": {"clarification": question}},
+                                report_reply(source_id=self.source.pk, start="2025-01-01", end="2025-03-31")])
+        reply = respond(message, {}, ask)
+        self.assertEqual(reply, {"action": "clarify", "text": question})
+        options = ask.call_args.args[2]["properties"]["result"]["anyOf"]
+        for option in options:
+            if "plan" in option["properties"]:
+                self.assertNotIn('"clarify"', json.dumps(option))
+        pending = {"message": message, "question": reply["text"]}
+        reply = respond(self.source.name, {"last": "clarify", "unresolved": pending}, ask)
+        self.assertEqual(ask.call_args.args[1]["unresolved"], pending)
+        self.assertIn("$9.75", reply["text"])
 
     def test_reject_invalid_plan_before_executing_report(self):
         self.purchase()
