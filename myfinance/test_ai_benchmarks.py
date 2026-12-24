@@ -93,6 +93,9 @@ class BenchmarkTests(FinanceTestCase):
         self.assertIn("flagged 8 of 12", result["text"])
         self.assertEqual(result["evidence"]["flagged_count"][0], 8)
         self.assertIn("Showing 10", result["text"])
+        self.assertIn("January through June 2025", result["text"])
+        self.assertNotIn("$20.00", result["text"])
+        self.assertIn("$20.00", result["evidence"]["summary"][2])
         self.assertEqual(result["evidence"]["group_1_difference_cents"][0], 1000)
         self.assertIn("Shop 10", result["evidence"]["group_1"][2])
         self.assertNotIn("group_9_actual_cents", result["evidence"])
@@ -121,6 +124,51 @@ class BenchmarkTests(FinanceTestCase):
         self.assertIn("through the end of July", result["text"])
         self.assertNotIn("actual_cents", result["evidence"])
         self.assertNotIn("Old account", result["text"])
+
+    def test_stale_card_cannot_borrow_coverage_from_a_different_or_excluded_card(self):
+        card = Source.objects.create(name="Private card")
+        self.charges([1000] * 6 + [100], merchant="Old", source=card)
+        self.purchase(date=date(2025, 8, 1), source=card, kind="transfer")
+        self.charges([100] * 6 + [550], merchant="Fresh")
+        with self.assertNumQueries(2):
+            result = check(group_by="merchant", answer_type="breakdown")
+        self.assertEqual(result["evidence"]["flagged_count"][0], 1)
+        self.assertEqual(result["rows"][0]["label"], "Fresh")
+        self.assertIn("Unusually high", result["rows"][0]["value"])
+        self.assertIn("Incomplete account coverage", result["rows"][1]["value"])
+        self.assertIn("$1.00", result["rows"][1]["value"])
+        self.assertNotIn("group_2_difference_cents", result["evidence"])
+        self.assertNotIn("Private card", str(result))
+
+        catalog = dict(categories={}, subcategories={}, sources={self.source.pk: self.source.name})
+        scope = Scope([{**dict.fromkeys(FIELDS), "source_id": self.source.pk}], catalog, catalog)
+        for report, amount in ((check(), "$6.50"), (check(scope), "$1.00"), (check(merchant="Old"), "$1.00")):
+            self.assertIn(amount, report["text"])
+            self.assertIn("incomplete account coverage", report["text"])
+            self.assertNotIn("unusually low", report["text"])
+            self.assertNotIn("difference_cents", report["evidence"])
+
+    def test_stale_baseline_only_source_qualifies_a_mixed_group(self):
+        self.charges([1000] * 6, source=Source.objects.create(name="Dormant"))
+        self.purchase(date=date(2025, 7, 28), amount_cents=400)
+        result = check(group_by="category")
+        self.assertIn("$4.00", result["text"])
+        self.assertIn("$10.00", result["text"])
+        self.assertNotIn("group_1_difference_cents", result["evidence"])
+        self.assertNotIn("flagged_count", result["evidence"])
+
+    def test_private_and_amount_filters_are_labeled_on_rows_and_findings(self):
+        self.charges([200] * 6 + [600], comments="Private note")
+        for qualifier in (dict(source_id=self.source.pk), dict(notes="Private note"),
+                          dict(min_cents=0), dict(max_cents=800)):
+            plain = check(**qualifier)
+            split = check(group_by="category", answer_type="breakdown", **qualifier)
+            for part in (plain["text"], plain["evidence"]["actual_cents"][2], split["text"],
+                         split["rows"][0]["label"], split["evidence"]["group_1"][2]):
+                with self.subTest(qualifier=qualifier, part=part):
+                    self.assertIn("filtered entries", part)
+                    self.assertNotIn("Private note", part)
+                    self.assertNotIn(self.source.name, part)
 
     def test_invalid_or_in_progress_windows_ask_instead_of_changing_the_request(self):
         for changes in [dict(start="2025-08-01", end="2025-08-15"), dict(start="2025-07-05", end="2025-07-31"),
