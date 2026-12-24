@@ -199,7 +199,8 @@ def validate(plan):
         if plan[key] not in options:
             raise ValueError("Invalid report choice")
     report = plan["report"]
-    if report in EXTENDED and (kind not in ("answer", "breakdown") or rank is not None or fields):
+    if report in EXTENDED and (kind not in ("answer", "breakdown") or fields
+                               or (rank is not None and report != "benchmark")):
         raise ValueError("Invalid analytical report presentation")
     if plan["group_by"] not in GROUPS and report != "income":
         raise ValueError("Expected an income breakdown")

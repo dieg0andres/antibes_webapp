@@ -34,7 +34,8 @@ class IncomeReportTests(FinanceTestCase):
                                    income_person="diego")["evidence"]["income_cents"][0], 0)
         split = self.read(end="2026-11-30", group_by="person")
         self.assertCountEqual(split["rows"], [{"label": "Diego", "value": "$100.00"},
-                                               {"label": "Maureen", "value": "$200.00"}])
+                                               {"label": "Maureen", "value": "$200.00 · 1 of 2 months recorded"}])
+        self.assertEqual(split["evidence"]["group_2_months"][0], 1)
         self.assertIn("Maureen’s recorded net income totaled $200.00 in October 2026",
                       split["evidence"]["group_2_cents"][2])
         self.assertNotIn("income_cents", self.read(income_person="maureen", start="2026-11-01")["evidence"])
@@ -46,9 +47,9 @@ class IncomeReportTests(FinanceTestCase):
         self.pay("2026-12", 3000, "maureen", "w2")
         total = self.read(group_by="bucket", end="2026-12-31")
         self.assertEqual(total["evidence"]["income_cents"][0], 33500)
-        self.assertCountEqual(total["rows"], [{"label": "Historical total", "value": "$100.00"},
-                                               {"label": "Unallocated", "value": "$5.00"},
-                                               {"label": "W-2", "value": "$230.00"}])
+        self.assertCountEqual(total["rows"], [{"label": "Historical total", "value": "$100.00 · 1 of 2 months recorded"},
+                                               {"label": "Unallocated", "value": "$5.00 · 1 of 2 months recorded"},
+                                               {"label": "W-2", "value": "$230.00 · 1 of 2 months recorded"}])
         person = self.read(income_person="diego", income_bucket="w2", end="2026-12-31")
         self.assertEqual(person["evidence"]["income_cents"][0], 20000)
         self.assertIn("Before December 2026", person["text"])

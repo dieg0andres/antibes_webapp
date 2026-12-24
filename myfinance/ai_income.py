@@ -132,9 +132,10 @@ def report(plan, today, scope=None):
     subject = _subject(owner, source)
     totals, groups, people, unallocated = _income(saved, start, excluded, person, bucket, group)
     if matched:
-        # Use the budget engine's net-of-refunds totals and unfiltered coverage dates.
-        _, _, _, spending, latest, accounts = ai_budgets._records(start, end, day, None, scope)
+        spending, latest, accounts = ai_budgets.monthly_spending(start, end, day, scope)
     included, rows, caveats, evidence = [], [], [], {}
+    # Internal coverage accompanies operands, never the model prompt or chat history.
+    periods = {}
     skipped = defaultdict(list)
     for index, month in enumerate(selected):
         reason = ""
@@ -162,12 +163,14 @@ def report(plan, today, scope=None):
             figures = _figures(subject, _period([month], matched, current), totals[month], actual)
             key = "surplus_cents" if matched else "income_cents"
             amount = figures[key][0]
-            evidence[f"{label}_{key}"] = figures[key]
+            for field, entry in figures.items():
+                if field != "headline":
+                    evidence[f"{label}_{field}"] = entry
+                    periods[f"{label}_{field}"] = (label,)
             value = dollars(amount)
             if matched:
                 value = f"{dollars(totals[month])} income · {dollars(actual)} net spending · {_balance(amount)}"
                 if "savings_rate" in figures:
-                    evidence[f"{label}_savings_rate"] = figures["savings_rate"]
                     value += f" · {figures['savings_rate'][0]:.2f}%"
             if month == current:
                 value += " (provisional)"
@@ -176,16 +179,25 @@ def report(plan, today, scope=None):
     if included:
         period = _period(included, matched, current)
         expenses = sum(spending[m] for m in included) if matched else None
-        evidence.update(_figures(subject, period, sum(totals[m] for m in included), expenses))
+        figures = _figures(subject, period, sum(totals[m] for m in included), expenses)
+        evidence.update(figures)
         name = "The household surplus calculation" if matched else subject
         duration = period.removeprefix("across ") if len(included) > 1 else f"one month · {included[0]:%B %Y}"
         evidence["months"] = len(included), "count", f"{name} covers {duration}"
+        coverage = tuple(m.isoformat()[:7] for m in included)
+        periods.update(dict.fromkeys((*figures, "months"), coverage))
         for i, (label, amounts) in enumerate(groups.items(), 1):
             cents = sum(amounts.values())
-            rows.append({"label": label, "value": dollars(cents)})
+            span = _period(list(amounts), False, current)
+            detail = dollars(cents)
+            if len(amounts) < len(included):
+                detail += f" · {len(amounts)} of {len(included)} months recorded"
+            rows.append({"label": label, "value": detail})
             name = _subject(label, source) if group == "person" else _subject(owner, label)
-            fact = f"{name} totaled {dollars(cents)} {_period(list(amounts), False, current)}"
+            fact = f"{name} totaled {dollars(cents)} {span}"
             evidence[f"group_{i}_cents"] = cents, "money", fact
+            evidence[f"group_{i}_months"] = len(amounts), "count", f"{name} was recorded {span}"
+            periods[f"group_{i}_cents"] = periods[f"group_{i}_months"] = tuple(m.isoformat()[:7] for m in amounts)
         if not person and not bucket and not matched and any(len(people[m]) < len(INCOME_PEOPLE) for m in included):
             caveats.append("Some months have entries for only one person. Totals cover recorded amounts only.")
         if current in included:
@@ -213,4 +225,4 @@ def report(plan, today, scope=None):
         caveats.append("Transaction exclusions affect spending only.")
     text = " ".join([evidence["headline"][2] + ".", *caveats])
     return {"text": text, "rows": rows, "transactions": [], "context": plan, "facts": {},
-            "caveats": caveats, "evidence": evidence}
+            "caveats": caveats, "evidence": evidence, "periods": periods}

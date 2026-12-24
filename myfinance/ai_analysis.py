@@ -143,7 +143,9 @@ For the same subcategory across categories use its exact subcategory_name and le
 Use benchmark for typical monthly spending or anomalies. Compare only recorded months and distinguish
 sparse history from a verified spike. A deviation does not establish a cause.
 Use household only for requested income or surplus. Never infer missing income, count a transfer as pay,
-or mix partial and closed months. Use recurring_cost for estimated future savings, never historical totals.
+or mix partial and closed months. Get surplus directly from household. For averages divide by the matching
+months or group_N_months count, never by missing months. Compare matched periods of equal length.
+Use recurring_cost for estimated future savings, never historical totals.
 For a recurring cut keep the prior selection and change only the requested assumption. Never claim to
 have changed a subscription. State the horizon and that the estimate assumes the pattern continues.
 These three tools return complete findings. Prefer the summary or headline for a compact result.
@@ -258,6 +260,7 @@ class Investigation:
         self.scope = scope
         self.reports = {}
         self.values = {}
+        self.periods = {}
         self.findings = {}
         self.calculations = []
         self.formulas = {}
@@ -354,13 +357,32 @@ class Investigation:
             result["findings"] = findings
         self.values.update(values)
         self.findings.update(sentences)
+        self.periods.update({f"r{number}.{key}": months for key, months in report.get("periods", {}).items()})
         self.reports[number] = report
         return result
+
+    def _period_error(self, operation, refs):
+        """Keep partial months and unmatched household coverage out of like-for-like claims."""
+        if not self.periods or len(refs) != 2:
+            return None
+        left, right = (self.periods.get(ref) for ref in refs)
+        if operation == "per_unit" and left and right and left != right:
+            return "Use the month count for this specific income group."
+        if operation in ("difference", "change_percent", "percentage_points", "share_percent") and left and right:
+            if len(left) != len(right) or (self.today[:7] in left) != (self.today[:7] in right):
+                return "Coverage differs. Compare matched closed months or calculate per-month averages first."
+        if operation == "difference" and any(ref.endswith(".income_cents") for ref in refs):
+            if any(ref.endswith((".total_cents", ".previous_cents", ".current_net_cents", ".previous_net_cents"))
+                   for ref in refs):
+                return "Read household surplus directly so spending and income cover the same months."
+        return None
 
     def execute(self, name, args):
         try:
             if name == "calculate":
                 operands = [self.values[ref] for ref in args["refs"]]
+                if error := self._period_error(args["operation"], args["refs"]):
+                    return {"error": error}
                 value, kind = _calculate(args["operation"], operands, args["parameter"])
                 # A one-item mean or zero-percent reduction cannot turn a named
                 # amount into an unlabeled answer. Keep its existing reference.
@@ -369,6 +391,8 @@ class Investigation:
                     return {"findings": {ref: _display(value, kind)}}
                 key = f"calc{len(self.calculations) + 1}"
                 self.values[key] = value, kind
+                if len(operands) == 1 and ref in self.periods and args["operation"] != "per_unit":
+                    self.periods[key] = self.periods[ref]
                 self.formulas[key] = args
                 if args["operation"] == "change_percent":
                     self.change_rates[key] = tuple(args["refs"])
