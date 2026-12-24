@@ -52,11 +52,25 @@ amount, source, type and classification of each suggestion.
   largest restaurant purchase, when and how much?” to see one purchase.
   “Show the two largest restaurant purchases” lists both. Each purchase
   counts separately, with newer purchases first for equal amounts.
+- Simple questions get a short answer. Ask “Why did spending increase in
+  March versus February, and what if travel had stayed flat?” for a focused
+  investigation. Ask “Review last quarter across spending, trends and
+  budgets. What stands out?” for a broader assessment. The analyst can
+  separate changes in purchase frequency, purchase size and refunds, and
+  identify changes that offset each other. Check the explanation against the
+  records. Spending patterns alone cannot establish why you made a purchase.
+- Ask “What percentage of this month's budget have I used?” to compare
+  recorded spending through today with the full monthly plan. This is a
+  provisional result. Missing spending or plans and zero-dollar plans
+  cannot support a percentage.
 - Regular answers omit account dates, transaction previews and intermediate
   calculations. Ask for a list, a breakdown or the math to see those details.
-  Transaction lists and spending breakdowns show up to 50 matches, usually eight. Ask “How up to
-  date is each account?” to check coverage. A gap that may affect the answer
-  can still trigger a short warning.
+  Transaction lists and ranked breakdowns show up to 50 matches, usually eight.
+  A monthly or yearly trend shows up to 50 periods in calendar order. The
+  report marks missing, excluded and partial periods. A recorded zero
+  remains a dollar amount. Ask for “the three highest months” for a ranking.
+  Ask “How up to date is each account?” to check coverage. A gap that may
+  affect the answer can still trigger a short warning.
 - Try “Give me a list of all my subscriptions” or “Which companies do I pay
   for memberships?” MyFinance matches the subcategory across categories,
   including archived ones. It shows one row per merchant with the latest
@@ -403,6 +417,10 @@ per investigation. Each call in a parallel group counts separately.
 These cover ledger searches and comparisons, monthly budgets, account coverage
 and calculations. Django supplies the amounts, counts and percentages used in
 investigation answers. Check which evidence and assumptions the model selected.
+For named findings such as a category change, Django renders the name,
+period, measure and amount together. The model selects those findings and
+writes the interpretation. It can combine current evidence in calculations.
+Income and estimated recurring costs remain outside the investigation tools.
 Tool results never grant permission to modify the ledger. Ordinary messages
 use medium reasoning. Lists and complex questions use high.
 The browser submits groups of up to six entries and 4,000 characters in
@@ -463,6 +481,17 @@ source .venv/bin/activate
 unset SQLITE_PATH
 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_cases myfinance.test_ai_restaurants
 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_ai_merchants
+```
+
+`myfinance.test_analyst_insights` adds 24 questions about drivers, offsets,
+scenarios, trends, budget gaps and follow-ups to the 48 original reference
+questions. The offline test checks the expected numbers against Django's
+reports and calculator. `myfinance.test_ai_findings` also exercises the chat
+flow with scripted responses. To evaluate a selection against the live
+model on fictional data, use the same paid opt-in and select insight IDs.
+
+```sh
+MYFINANCE_INSIGHT_CASES=1,4,17 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_insights
 ```
 
 ## Dashboard

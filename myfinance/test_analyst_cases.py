@@ -41,7 +41,9 @@ def question(prompt, *expected, period=Q1, baseline=None, after=None, calculatio
     return Case(prompt, expected, filters, after, calculation)
 
 
-class AnalystCases(TestCase):
+class AnalystLedger(TestCase):
+    """Fictional ledger shared by the reference and insight evaluations."""
+
     @classmethod
     def setUpTestData(cls):
         cls.card = Source.objects.create(name="Coral Card")
@@ -80,6 +82,8 @@ class AnalystCases(TestCase):
         cls.rail.active = False
         cls.rail.save()
 
+
+class AnalystCases(AnalystLedger):
     def cases(self):
         # Only the prompt and prior conversation reach the live assistant. Filters below
         # exercise local calculations separately, never standing in for a model response.

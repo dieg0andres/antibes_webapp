@@ -225,6 +225,11 @@ def analyze(start, end, today, *, category_id=None, exclude_months=(), scope=Non
         name = day.strftime("%B %Y")
         actual, plan, delta = item["spending_cents"], item["budget_cents"], item["delta_cents"]
         facts.update(spending_cents=actual, budget_cents=plan, delta_cents=delta)
+        if start == today.replace(day=1) and delta is not None:
+            # Keep these operands separate from completed-month totals, including when the
+            # current month is the only one with activity. A zero plan is still a plan.
+            facts["month_to_date"] = {"spending_cents": actual, "budget_cents": plan,
+                                      "remaining_cents": -delta}
         label = "Historical monthly total" if day in historical else "Monthly budget"
         rows.append({"label": label, "value": dollars(plan) if plan is not None else "No allocation on file"})
         text = _month_answer(name, item, budget, day == today.replace(day=1),
@@ -248,4 +253,4 @@ def analyze(start, end, today, *, category_id=None, exclude_months=(), scope=Non
         caveats.append(f"I left out future dates after {today}.")
     coverage = " ".join(caveats)
     return {"text": (text + " " + coverage).strip(), "rows": rows, "facts": facts,
-            "transactions": [], "coverage": coverage, "caveats": caveats}
+            "transactions": [], "coverage": coverage, "caveats": caveats, "selection": category or ""}
