@@ -420,6 +420,9 @@ investigation answers. Check which evidence and assumptions the model selected.
 For named findings such as a category change, Django renders the name,
 period, measure and amount together. The model selects those findings and
 writes the interpretation. It can combine current evidence in calculations.
+If a broad review fails validation or runs out of steps, Django can still
+show a verified budget summary or short calendar trend for the requested
+period and filters. It labels this partial answer and discards the draft.
 Income and estimated recurring costs remain outside the investigation tools.
 Tool results never grant permission to modify the ledger. Ordinary messages
 use medium reasoning. Lists and complex questions use high.
@@ -483,15 +486,17 @@ MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_cases myfinan
 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_ai_merchants
 ```
 
-`myfinance.test_analyst_insights` adds 24 questions about drivers, offsets,
+`myfinance.test_analyst_insights` adds 25 questions about drivers, offsets,
 scenarios, trends, budget gaps and follow-ups to the 48 original reference
 questions. The offline test checks the expected numbers against Django's
 reports and calculator. `myfinance.test_ai_findings` also exercises the chat
 flow with scripted responses. To evaluate a selection against the live
 model on fictional data, use the same paid opt-in and select insight IDs.
+Case 25 asks for a three-month spending review against budget, including
+unusual patterns, the biggest drivers and three priorities to investigate.
 
 ```sh
-MYFINANCE_INSIGHT_CASES=1,4,17 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_insights
+MYFINANCE_INSIGHT_CASES=1,4,17,25 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_insights
 ```
 
 ## Dashboard

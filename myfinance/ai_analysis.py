@@ -11,9 +11,11 @@ from .ai_entry import object_schema
 from .views import dollars
 
 MAX_TOOL_CALLS = 18
+MAX_ANSWER = 4000
 _REF = r"\{\{([a-zA-Z0-9_.-]+)\}\}"
 _SENTENCE = re.compile(rf"(?:{_REF}|[^.!?\n{{}}])+")
 _FINDING_END = re.compile(r"[ \t]*\.?[ \t]*")
+_LIST_ITEM = re.compile(r"^[ \t]*([1-9][0-9]?)[.)][ \t]+(?=\S)", re.M)
 
 
 def _tool(name, description, fields):
@@ -54,14 +56,18 @@ For a why question, compare like periods. Check the largest increases AND offset
 the leading category by merchant when useful. Quantify material effects. Distinguish more purchases,
 larger purchases and refunds. Test an explicitly requested scenario against the same baseline.
 Explain the change concisely. Do not tack on a general review.""",
-    "synthesis": """Give a short, integrated assessment of the requested period. Start with the main
-conclusion. Compare with a relevant like-for-like baseline, check the trend over time and compare to
-saved plans when relevant. Check the largest drivers and offsets, drilling into material changes.
+    "synthesis": """For a spending review, first get the monthly trend for the full requested period
+and, when relevant, one monthly_budget report for that same period. Compare like periods.
+Aim for at most twelve tool calls including calculations. Use grouped comparisons to identify
+the largest drivers and offsets, then drill into only the most important changes.
+Start with the main conclusion. For budget reviews give comparable spending, plan and net variance.
 Use a calendar trend finding for the sequence of monthly or yearly amounts when available.
 Connect the findings instead of reciting reports. Distinguish a spike from a repeated pattern only
 when several periods support it. Quantify the implications and mention a specific opportunity if
 supported. Limit conclusions to recorded spending and budgets. If coverage is weak, say what cannot
-be concluded. Address all parts in a few short paragraphs, respecting requests for brevity.""",
+be concluded. Address all parts in a few short paragraphs. Aim for under 1,500 characters.
+For recommendations use First, Second, Third in separate paragraphs. Use no literal digits outside
+references. Keep each finding in its own sentence, including in recommendations.""",
 }
 
 INSTRUCTIONS = """Investigate the latest MyFinance question using only read-only functions and this turn's evidence.
@@ -181,6 +187,12 @@ def _without_verified_dates(prose, plan):
 def _plan(**kwargs):
     return {**dict.fromkeys(ai_questions.PROPERTIES), "metric": "spending", "order": "latest",
             "group_by": "none", "limit": 8, **kwargs, "answer_type": "answer", "rank": None, "fields": []}
+
+
+def _same_selection(plan, suggested):
+    # Grouping, sorting and display limits do not affect the records included in totals.
+    return all(plan[k] == suggested[k] for k in ai_questions.PROPERTIES
+               if k not in ("report", "group_by", "order", "limit"))
 
 
 class Investigation:
@@ -343,9 +355,7 @@ class Investigation:
             return None
         if facts["count"] and facts.get("previous_count", 1):
             return None
-        # Grouping, sorting and truncation do not affect counts. All other filters must match.
-        if all(plan[k] == suggested[k] for k in ai_questions.PROPERTIES
-               if k not in ("report", "group_by", "order", "limit")):
+        if _same_selection(plan, suggested):
             return report
         return None
 
@@ -365,6 +375,34 @@ class Investigation:
                     text += f" Showing {shown} of {count} groups."
                 return {**report, "text": " ".join([text, *report["caveats"]])}
         return None
+
+    def partial_review(self, suggested):
+        """Discard the draft. Keep only locally rendered facts for the requested selection."""
+        if (not suggested or suggested["report"] != "synthesize"
+                or suggested["answer_type"] != "answer" or suggested["rank"] is not None):
+            return None
+        budget = trend = None
+        for number, report in self.reports.items():
+            plan = report["context"]
+            if not _same_selection(plan, suggested):
+                continue
+            if plan["report"] == "budget":
+                budget = report
+            elif ai_trends.requested(plan) and f"r{number}.trend" in self.findings:
+                trend = report
+                sentence = self.findings[f"r{number}.trend"]
+        primary = budget or trend
+        if not primary:
+            return None
+        lines = ["I couldn’t complete the full review. Here’s what I could verify."]
+        if budget and budget["facts"]["comparable_months"]:
+            lines.append(ai_findings.budget_summary(budget["context"], budget["facts"], budget["selection"]))
+        if trend:
+            lines.append(sentence + ".")
+        warnings = dict.fromkeys(note for r in (budget, trend) if r for note in r["caveats"])
+        if warnings:
+            lines.append(" ".join(warnings))
+        return {**primary, "text": "\n\n".join(lines)}
 
     def _bind_comparison(self, match):
         """Render a paired comparison locally even if the model used inline endpoints."""
@@ -401,12 +439,22 @@ class Investigation:
             replacement += ". The percentage change was {{" + rate + "}}"
         return sentence.replace(sentence.strip(), replacement)
 
-    def finish(self, reply, *, breakdown=False):
+    def finish(self, reply, *, breakdown=False, synthesis=False):
         number, text = reply.get("primary"), reply.get("answer")
-        if type(number) is not int or not isinstance(text, str) or not 1 <= len(text.strip()) <= 2000:
+        limit = MAX_ANSWER if synthesis else 2000
+        if type(number) is not int or not isinstance(text, str) or not 1 <= len(text.strip()) <= limit:
             raise ValueError
         # Resolve numbers locally. Never accept invented amounts or references to past turns.
-        prose = re.sub(_REF, "", text)
+        prose = text
+        if synthesis and number in self.reports:
+            # Only consecutive line markers starting at one are formatting. Validate
+            # everything after each marker, including the first word and all refs.
+            items = _LIST_ITEM.findall(text)
+            if len(items) >= 2 and all(n == str(i) for i, n in enumerate(items, 1)):
+                prose = _LIST_ITEM.sub("", text)
+                # Normalize "1)" to a sentence boundary before a standalone finding.
+                text = _LIST_ITEM.sub(r"\1. ", text)
+        prose = re.sub(_REF, "", prose)
         context = self.reports[number]["context"] if number in self.reports else {}
         if re.search(r"[\d{}$%]|https?://", _without_verified_dates(prose, context)):
             raise ValueError
@@ -435,7 +483,7 @@ class Investigation:
         text = re.sub(r"\n(?:[ \t]*\n)+", "\n\n", "".join(parts) + text[end:]).strip()
         if not text:
             text = report["text"].removesuffix(" ".join(report.get("caveats", []))).rstrip()
-        if len(text) > 4000:
+        if len(text) > MAX_ANSWER:
             raise ValueError
         # Exclusions from an intermediate subtotal don't apply to the main result.
         warnings = dict.fromkeys(note for result in self.reports.values()
@@ -465,13 +513,17 @@ def analyze(data, *, deadline, initial=None, suggested=None, scope=None):
         # instead of weakening the numeric reference requirement for model prose.
         if missing := inquiry.missing_activity(suggested):
             return missing
-        return inquiry.finish(answer, breakdown=request["presentation"] == "breakdown")
+        return inquiry.finish(answer, breakdown=request["presentation"] == "breakdown", synthesis=mode == "synthesis")
     except (client.AIError, ValueError, KeyError) as exc:
         if initial is not None:
             return inquiry.partial_budget(initial)
-        if partial := inquiry.missing_activity(suggested) or inquiry.partial_activity(suggested):
+        if partial := (inquiry.missing_activity(suggested) or inquiry.partial_activity(suggested)
+                       or inquiry.partial_review(suggested)):
             return partial
         if isinstance(exc, client.AIError):
             raise  # Preserve the client's safe timeout, step limit or service message.
+        if mode == "synthesis":
+            raise client.AIError("I couldn’t verify the full review against your saved records. "
+                                 "Try asking for monthly totals first, then what changed.") from None
         raise client.AIError("I couldn’t match the answer to your saved records. "
                              "Try asking for a list of merchants or individual transactions.") from None
