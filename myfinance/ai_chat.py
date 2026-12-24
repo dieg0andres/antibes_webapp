@@ -28,6 +28,10 @@ SCHEMA = ai_entry.object_schema({"result": {"anyOf": [
 INSTRUCTIONS = """Interpret the latest MyFinance message. Choose exactly one result:
 - A plan for questions and follow-ups about saved transactions or budgets. "Did I already enter $75 at
   Costco?" is a search even with an open Costco draft. Use the previous report filters when relevant.
+  Questions about income, surplus, anomalies or hypothetical subscription changes are also read-only.
+  Resolve "that category", "the second one" and "that scenario" from the latest relevant signed history
+  including displayed rows, cited reports and assumptions. Preserve the original scope when replacing
+  just one assumption. Clarify ambiguous references. Start fresh when the user changes subjects.
   Only saved data counts. Never create or change drafts for a question about recorded activity.
 - action=add for a new purchase, refund, transfer or list, even with other drafts open. A shared date
   or payment source applies to all items. If expected_rows is positive, it counts transactions in this
@@ -87,12 +91,21 @@ def _state(token):
     return state
 
 
-def _remember(turns, exclusions, question=None, report=None):
+def _remember(turns, exclusions, question=None, report=None, follow_up=None):
     history = turns.copy()
     if report is not None:
-        history.append({"question": question[:1200], "answer": report["text"][:1400],
-                        "rows": [{"label": r["label"][:100], "value": r["value"][:100]} for r in report["rows"][:8]],
-                        "filters": report["context"]})
+        # Preserve the end of longer reviews, where the recommendations usually are.
+        answer = report["text"]
+        if len(answer) > 2000:
+            answer = answer[:1200] + " … " + answer[-800:]
+        turn = {"question": question[:1200], "answer": answer,
+                "rows": [{"label": r["label"][:100], "value": r["value"][:100]} for r in report["rows"][:8]],
+                "filters": report["context"]}
+        if len(report["rows"]) > 8:
+            turn["additional_row_labels"] = [r["label"][:100] for r in report["rows"][8:50]]
+        if follow_up:
+            turn["follow_up"] = follow_up
+        history.append(turn)
     history = history[-MAX_REPORTS:]
     state = {"history": history, "chat_exclusions": exclusions}
     while len(token := signing.dumps(state, salt=HISTORY_SALT, compress=True)) > MAX_HISTORY_LENGTH:
@@ -108,7 +121,7 @@ def _context(context, options):
     filters = context.get("filters", {})
     if filters != {}:
         if isinstance(filters, dict):
-            filters = {"exclude_months": None, "subcategory_name": None,
+            filters = {**dict.fromkeys(ai_questions.OPTIONS), "exclude_months": None, "subcategory_name": None,
                        "answer_type": "answer", "rank": None, "fields": [],
                        **filters}  # Pre-upgrade tab
         ai_questions.validate(filters)
@@ -163,6 +176,11 @@ def _report(result, data, deadline):
             report = ai_analysis.analyze(data, initial=report, deadline=deadline, scope=scope)
     if "clarification" in report:
         return {"action": "clarify", "text": report["clarification"]}
+    # Keep a resolved clarification with the answer it produced, including the
+    # original task when the user's reply was only a name or a date.
+    follow_up = report.get("follow_up", {})
+    if data["unresolved"]:
+        follow_up["prior_question"] = data["unresolved"]["message"][:800]
     report = ai_questions.present(report, plan)
     if duration or scope:
         if scope:
@@ -173,7 +191,7 @@ def _report(result, data, deadline):
             value = "Paused for this answer" if duration == "once" else "Cleared"
         report["rows"].insert(0, {"label": label, "value": value})
     return {"action": "report", **report,
-            "history": _remember(data["history"], standing, data["message"], report)}
+            "history": _remember(data["history"], standing, data["message"], report, follow_up)}
 
 
 def respond(message, context, ask, lookup=None, *, expected=0, multipart=False, deadline=None):
@@ -195,7 +213,8 @@ def respond(message, context, ask, lookup=None, *, expected=0, multipart=False, 
     complex_query = re.search(
         r"compar|\bvs\b|versus|why|breakdown|trend|chang|increas|decreas|budget|drivers|drove|more than|"
         r"less than|what if|exclud|percent|average|investigat|analy[sz]|synthesi[sz]|stands? out|"
-        r"how (?:are|did) (?:we|i)|overview|review|insights?",
+        r"how (?:are|did) (?:we|i)|overview|review|insights?|anomal|unusual|typical|median|surplus|"
+        r"savings? rate|recurring|scenario",
         message, re.I,
     )
     effort = "high" if multipart or expected > 1 or len(prices) > 1 or complex_query else "medium"
