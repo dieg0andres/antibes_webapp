@@ -249,8 +249,17 @@ class AnalystCases(AnalystLedger):
                 case = cases[number]
                 reply = answer(number)
                 if case.filters.get("report") == "clarify":
-                    self.assertIn(reply["action"], ("clarify", "report"))
+                    self.assertEqual(reply["action"], "clarify")
                 else:
                     self.assertEqual(reply["action"], "report")
                 self.assert_answer(case, reply)
+                if number == 44:
+                    self.assertIn("lunar gold", reply["text"].lower())
+                    self.assertRegex(reply["text"].lower(), r"account|coral card|checking")
+                    self.assertNotRegex(reply["text"].lower(), r"which (?:time )?period|what dates")
+                if number == 42:
+                    self.assertEqual(reply["text"].lower().count("april"), 1)
+                if number == 30 and reply.get("rows"):
+                    for amount in ("$166.50", "$45.50", "$11.00"):
+                        self.assertNotIn(amount, reply["text"])
         self.assertEqual(list(Transaction.objects.values()), initial)

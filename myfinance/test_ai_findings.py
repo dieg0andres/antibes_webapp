@@ -104,6 +104,39 @@ class FindingsTests(FinanceTestCase):
             with self.subTest(answer=answer), self.assertRaises(ValueError):
                 inquiry.finish({"primary": 1, "answer": answer})
 
+    def test_breakdown_keeps_the_insight_and_only_hides_duplicate_primary_deltas(self):
+        script = [
+            response(report_reply(report="investigate", answer_type="breakdown", **COMPARE)),
+            tool_reply(call(1, "activity", self.comparison),
+                       call(2, "activity", {**self.comparison, "group_by": "merchant"})),
+            response({"primary": 1, "answer": "Travel drove most of the {{r1.change_cents}} rise.\n\n"
+                      "{{r1.group_1_cents}}. {{r1.group_2_cents}}.\n\n{{r2.group_1_cents}}. "
+                      "{{r1.group_1_current_refund_cents}}."}),
+        ]
+        with patch("ai.client._response", side_effect=script):
+            result = _reply("Which categories drove the increase? Show changes.", {}, 0, False)
+        self.assertIn("Travel drove most of the $223.00 rise.", result["text"])
+        self.assertNotIn("Travel rose", result["text"])
+        self.assertNotIn("Food rose", result["text"])
+        self.assertIn("Hotel 7 rose by $166.50", result["text"])
+        self.assertIn("Travel had $25.00 in refunds", result["text"])
+        self.assertIn({"label": "Travel", "value": "+$166.50"}, result["rows"])
+        self.assertIn({"label": "Food", "value": "+$56.50"}, result["rows"])
+
+    def test_table_only_answer_keeps_a_headline_and_validates_every_finding(self):
+        inquiry = ai_analysis.Investigation("2025-04-01")
+        inquiry.execute("activity", self.comparison)
+        reply = inquiry.finish({"primary": 1, "answer": "{{r1.group_1_cents}}.\n{{r1.group_2_cents}}."},
+                               breakdown=True)
+        self.assertIn("$223.00 higher", reply["text"])
+        self.assertNotIn("$166.50", reply["text"])
+        with self.assertRaises(ValueError):
+            inquiry.finish({"primary": 1, "answer": "Food rose by {{r1.group_1_cents}}."}, breakdown=True)
+        self.purchase(date=date(2025, 3, 1), merchant="New store", amount_cents=60000)
+        inquiry.execute("activity", {**self.comparison, "group_by": "merchant"})
+        reply = inquiry.finish({"primary": 2, "answer": "{{r2.group_1_cents}}."}, breakdown=True)
+        self.assertIn("with no matches in February", reply["text"])
+
     def test_wrong_category_cannot_borrow_a_valid_delta(self):
         inquiry = ai_analysis.Investigation("2025-04-01")
         inquiry.execute("activity", self.comparison)

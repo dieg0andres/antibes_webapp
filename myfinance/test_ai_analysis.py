@@ -115,6 +115,43 @@ class AnalystTests(FinanceTestCase):
         self.assertEqual(shown["rows"], [{"label": "Change percent", "value": "72.40%"}])
         self.assertEqual(shown["transactions"], [])
 
+    def test_missing_comparison_requires_the_same_selection_and_uses_only_local_text(self):
+        filters = dict(start="2025-03-01", end="2025-03-31", compare_start="2025-02-01",
+                       compare_end="2025-02-28", merchant="Bookshop")
+
+        def compare(instructions, data, tools, execute, schema, **kwargs):
+            execute("activity", dict(plan(report="compare", **filters), details=False))
+            return {"primary": 1, "answer": "It doubled from $0."}
+
+        self.tools.side_effect = compare
+        reply = self.turn("Did it double?", report="investigate", **filters)
+        self.assertIn("at Bookshop in February 2025 or in March 2025", reply["text"])
+        self.assertNotRegex(reply["text"], r"[$%]|doubled")
+        self.assertFalse(reply["rows"] or reply["transactions"])
+        self.assertEqual(reply["context"]["report"], "compare")
+        for change in ({"merchant": "Cafe"}, {"compare_start": "2025-02-03"}, {"metric": "expense"},
+                       {"source_id": self.source.pk}, {"exclude_months": ["2025-03"]}):
+            with self.subTest(change=change), self.assertRaisesRegex(AIError, "saved records"):
+                self.turn("Did it double?", report="investigate", **{**filters, **change})
+        with self.assertRaisesRegex(AIError, "saved records"):
+            self.turn("Review the quarter", report="synthesize", **filters)
+
+    def test_budget_totals_explain_each_gap_once_without_a_second_model_call(self):
+        for month, cents in [(1, 1500), (2, 800), (3, 900), (4, 1000)]:
+            self.purchase(date=date(2025, month, 4), amount_cents=cents)
+            if month < 3:
+                MonthlyBudget.objects.create(month=date(2025, month, 1), category=self.food, amount_cents=1000)
+        self.purchase(date=date(2025, 1, 1), amount_cents=0, source=Source.objects.create(name="Inactive"))
+        for kind, amount in (("budget_overages", "$5.00"), ("budget_net", "$3.00 over")):
+            result = self.turn("Total and missing months?", report="budget", answer_type=kind,
+                               start="2025-01-01", end="2025-03-31")
+            self.assertIn(amount, result["text"])
+            self.assertEqual(result["text"].count("March"), 1)
+            self.assertIn("No budget on file for March 2025", result["text"])
+            self.assertEqual(result["text"].count("Some accounts"), 1)
+            self.assertFalse(result["rows"])
+        self.tools.assert_not_called()
+
     def test_history_is_tab_scoped_bounded_and_tampering_rejected(self):
         self.purchase()
         for i in range(20):

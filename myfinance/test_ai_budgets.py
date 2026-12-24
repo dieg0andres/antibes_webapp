@@ -47,6 +47,22 @@ class BudgetAnalysisTests(FinanceTestCase):
         self.assertEqual(scenario["facts"]["net_cents"], 693)
         self.assertEqual(scenario["facts"]["comparable_months"], 8)
 
+    def test_range_totals_with_one_remaining_month_distinguish_zero_from_incomplete(self):
+        self.allocate(2, 1000)
+        self.purchase(date=date(2024, 2, 5), amount_cents=800)
+
+        def total(kind):
+            return analyze("2024-01-01", "2024-02-29", "2024-03-05",
+                           exclude_months=["2024-01"], answer_type=kind)["text"]
+
+        for kind in ("budget_overages", "budget_net"):
+            self.assertIn("no completed months", total(kind))
+            self.assertNotIn("$", total(kind))
+        self.purchase(date=date(2024, 3, 1))
+        self.assertIn("$0.00", total("budget_overages"))
+        self.assertIn("$2.00 under", total("budget_net"))
+        self.assertIn("Excluded by request", total("budget_net"))
+
     def test_direct_answer_leads_with_variance_and_handles_exact_matches(self):
         self.allocate(1, 3500000)
         self.allocate(2, 1500)

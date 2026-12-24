@@ -53,8 +53,21 @@ class SpendingComparisonTests(FinanceTestCase):
     def test_empty_period_cannot_be_compared_even_with_a_transfer(self):
         self.purchase(date=date(2025, 2, 1), amount_cents=500, kind="transfer")
         self.purchase(date=date(2025, 3, 1), amount_cents=0)
-        facts = self.compare(group_by="category")["facts"]
-        self.assertEqual(facts, {"previous_count": 0, "previous_cents": None, "count": 1, "total_cents": 0})
+        result = self.compare(group_by="category")
+        self.assertEqual(result["facts"], {"previous_count": 0, "previous_cents": None, "count": 1, "total_cents": 0})
+        self.assertIn("$0.00 after refunds in March 2025", result["text"])
+        self.assertIn("no matches in February 2025", result["text"])
+
+    def test_missing_period_names_the_gap_and_preserves_a_known_refund(self):
+        self.purchase(date=date(2025, 2, 1), amount_cents=375, kind="refund")
+        result = self.compare()
+        self.assertIn("refunds exceeded purchases by $3.75 in February 2025", result["text"])
+        self.assertIn("no matches in March 2025", result["text"])
+        self.assertNotIn("change_cents", result["facts"])
+        absent = self.compare(merchant="Bookshop")
+        self.assertIn("at Bookshop in February 2025 or in March 2025", absent["text"])
+        self.assertNotRegex(absent["text"], r"[$%]")
+        self.assertEqual([r["value"] for r in absent["rows"]], ["No matches", "No matches"])
 
     def test_scoped_groups_and_signed_remainder_reconcile_before_truncation(self):
         rail = Subcategory.objects.create(category=self.travel, name="Rail")

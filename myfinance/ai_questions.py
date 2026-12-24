@@ -48,7 +48,8 @@ CHOICES = {
 DATES = ("start", "end", "compare_start", "compare_end")
 IDS = ("category_id", "subcategory_id", "source_id")
 PROPERTIES = {
-    **{key: {"type": "string", "enum": list(options)} for key, options in CHOICES.items()},
+    # Accept old plans, but offer the router only the dedicated clarification response.
+    **{key: {"type": "string", "enum": [v for v in options if v != "clarify"]} for key, options in CHOICES.items()},
     **{key: {"type": ["string", "null"]} for key in (*DATES, "merchant", "notes", "subcategory_name")},
     **{key: {"type": ["integer", "null"]} for key in (*IDS, "min_cents", "max_cents")},
     "exclude_months": {"type": ["array", "null"], "items": {"type": "string"}, "maxItems": 120},
@@ -56,7 +57,7 @@ PROPERTIES = {
 }
 # Only the router chooses what the user sees. Internal tools just ask for evidence.
 ANSWERS = ("answer", "count", "total_and_count", "exists", "transaction", "list",
-           "total_and_list", "breakdown", "calculation", "budget_amount", *ai_merchants.VIEWS)
+           "total_and_list", "breakdown", "calculation", "budget_amount", *ai_budgets.TOTAL_VIEWS, *ai_merchants.VIEWS)
 FIELDS = ("merchant", "date", "amount", "category", "source")
 PRESENTATION = {
     "answer_type": {"type": "string", "enum": list(ANSWERS)},
@@ -120,6 +121,9 @@ merchant or notes for a classification. Use subcategory_id for a specific catego
 If no relevant label exists for a service list, ask whether to look for recurring charges instead.
 For report=budget, answer_type=answer gives the budget variance. Use budget_amount for just the planned
 allocation for one month. Use breakdown if asked for spending and plan together.
+For a range of months use budget_overages for the sum of positive overruns (includes how many
+months were over), or budget_net for the net variance after savings. Both automatically name
+any missing months and why. Use answer for multiple measures, scenarios or subtotals like "the rest".
 Budget compares spending against each monthly plan overall or for a category. It covers single months,
 ranges and years, counts over/under months, adds overages and calculates net variance. Start on day 1.
 For completed months or "how many months this year" end on the last day of the last closed month.
@@ -137,8 +141,9 @@ Choose the depth of the answer independently of whether a table is requested:
   out?" or "Review the quarter across spending, trends and budgets." The analyst can combine several reads.
   Keep answer_type=answer unless the user requested a specific presentation. Respect their time period.
 Both investigations can analyze recorded spending and budgets, never balances, income or investments.
-Use clarify for ambiguity and unknown labels, unsupported only for unrelated, unsafe or impossible requests
-such as saving, balances or guaranteed forecasts. Never substitute a different question."""
+Use a clarification instead of a plan for ambiguity and unknown labels. Use unsupported only for
+unrelated, unsafe or impossible requests such as saving, balances or guaranteed forecasts.
+Never substitute a different question."""
 
 
 def validate(plan):
@@ -153,7 +158,7 @@ def validate(plan):
         raise ValueError("Invalid position")
     if kind == "transaction" and (plan["report"] != "summary" or plan["group_by"] != "none"):
         raise ValueError("Expected an individual transaction")
-    if kind == "budget_amount" and plan["report"] != "budget":
+    if kind in ("budget_amount", *ai_budgets.TOTAL_VIEWS) and plan["report"] != "budget":
         raise ValueError("Expected a monthly budget")
     merchants = plan["report"] == "merchants"
     if merchants:
@@ -581,15 +586,19 @@ def _report(plan, today, scope, details):
         pairs = [(previous, dollars(previous_total) if previous_count else "No matches"),
                  (period, dollars(total) if count else "No matches")]
         facts.update(previous_count=previous_count, previous_cents=previous_total if previous_count else None)
+        before = _when(plan["compare_start"], plan["compare_end"])
         if count and previous_count:
             change = facts["change_cents"] = total - previous_total
             if compare_spending:
                 facts.update(current=current.facts(), previous=prior.facts())
             pairs.append(("Change", ("+" if change > 0 else "") + dollars(change)))
-            before = _when(plan["compare_start"], plan["compare_end"])
             text = _comparison(plan["metric"], change, when, before)
+        elif count or previous_count:
+            known = text if count else _summary(plan, previous_count, previous_total, before)
+            missing = before if count else when
+            text = f"{known} I found no matches {missing}, so I can’t compare the two periods."
         else:
-            text += " I need matching entries in both periods to compare them."
+            text = _summary(plan, 0, None, f"{before} or {when}") + " I can’t compare the two periods."
     if trend:
         pairs, notes = ai_trends.series(_groups(rows, plan), plan, today, scope, facts)
         caveats.extend(notes)

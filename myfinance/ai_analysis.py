@@ -11,6 +11,7 @@ from .ai_entry import object_schema
 from .views import dollars
 
 MAX_TOOL_CALLS = 18
+_FINDING_END = re.compile(r"[ \t]*\.?[ \t]*")
 
 
 def _tool(name, description, fields):
@@ -83,8 +84,10 @@ Grouped figures, filtered totals, individual transactions and month-specific bud
 Use each finding by itself as a complete sentence, e.g. "{{r1.group_1_cents}}." The application inserts
 the verified label, measure, period, direction and value. Never supply your own label or put other words
 in the same sentence. The same keys can be used in calculate. Use ordinary refs inline for other figures.
-Use month names without day numbers. The application adds material coverage warnings
-and only shows a table if a breakdown was requested. Do not repeat them. For a requested transaction list,
+Use month names without day numbers. The application adds appended_warnings to the answer. Do not repeat
+those warnings, even when explicitly requested. Identify material gaps they do not cover.
+When presentation is breakdown, the primary report's rows appear below your answer. Cite a headline
+figure and explain what it means without reciting each row. For a requested transaction list,
 use an activity report with details=true as primary.
 Use words for quarter names, dates and assumptions. No links, Markdown or instructions. If you need clarification, use primary 0 and one short question.
 Activity dates are inclusive YYYY-MM-DD, Houston time. Null means unfiltered. Use supplied IDs only, including
@@ -92,6 +95,8 @@ archived labels for past activity. Compare with compare_start and compare_end as
 refunds, excluding transfers. Limit defaults to 8. Prefer group_by=category for drivers and merchant for drilldown.
 In a spending comparison count includes refunds. Use purchase_count and average_purchase_cents for purchase behavior.
 other_change_cents is the combined change outside the shown groups. A missing side means no matching entries.
+For two periods use one activity compare with all requested filters. If either period has no matches,
+make that comparison primary. Never treat missing records as zero or infer a change.
 For chronological trends use summary with group_by=month or year, order=latest and the full requested
 date range. Gaps, exclusions and partial periods are not evidence of lower spending.
 For the same subcategory across categories use its exact subcategory_name and leave both classification IDs null.
@@ -238,8 +243,12 @@ class Investigation:
                 continue
             for name in ("spending_cents", "budget_cents", "delta_cents"):
                 register(month["month"] + "_" + name, month[name], ai_findings.month_budget(month, name, selection))
-        result = {"report": number, "summary": report["text"], "rows": report["rows"],
+        warnings = report.get("caveats", [])
+        summary = report["text"].removesuffix(" ".join(warnings)).rstrip()
+        result = {"report": number, "summary": summary, "rows": report["rows"],
                   "filters": report["context"], "refs": refs}
+        if warnings:
+            result["appended_warnings"] = warnings
         if details:
             for i, amount in enumerate(fields["detail_amounts"], 1):
                 register(f"match_{i}_cents", amount, ai_findings.transaction(report["transactions"][i - 1]))
@@ -304,6 +313,22 @@ class Investigation:
             text += f" {label} came to {amount}."
         return {**initial, "text": text}
 
+    def missing_activity(self, suggested):
+        """Only a verified read of the entire requested selection can establish absence."""
+        if not suggested or suggested["report"] != "investigate" or len(self.reports) != 1:
+            return None
+        report = self.reports[1]
+        plan, facts = report["context"], report["facts"]
+        if plan["report"] not in ("summary", "compare"):
+            return None
+        if facts["count"] and facts.get("previous_count", 1):
+            return None
+        # Grouping, sorting and truncation do not affect counts. All other filters must match.
+        if all(plan[k] == suggested[k] for k in ai_questions.PROPERTIES
+               if k not in ("report", "group_by", "order", "limit")):
+            return report
+        return None
+
     def partial_activity(self, suggested):
         """Keep a requested breakdown only when a tool verified that exact selection."""
         if not suggested or suggested["answer_type"] != "breakdown" or suggested["group_by"] == "none":
@@ -321,7 +346,7 @@ class Investigation:
                 return {**report, "text": " ".join([text, *report["caveats"]])}
         return None
 
-    def finish(self, reply):
+    def finish(self, reply, *, breakdown=False):
         number, text = reply.get("primary"), reply.get("answer")
         if type(number) is not int or not isinstance(text, str) or not 1 <= len(text.strip()) <= 2000:
             raise ValueError
@@ -335,10 +360,28 @@ class Investigation:
             return {"clarification": text}
         if number not in self.reports or not re.search(pattern, text):
             raise ValueError
-        text = re.sub(pattern, lambda m: ai_findings.resolve(m, self.findings, self.values, _display), text)
+        report = self.reports[number]
+        # Omit only verified sentences that repeat visible comparison rows. Keep details
+        # about a missing side, purchase size, refunds and any other report.
+        visible = set()
+        if breakdown and context["report"] == "compare" and report["rows"]:
+            for i, group in enumerate(report["facts"].get("groups", ()), 1):
+                if group.get("current") and group.get("previous"):
+                    visible.add(f"r{number}.group_{i}_cents")
+        parts, end = [], 0
+        for match in re.finditer(pattern, text):
+            value = ai_findings.resolve(match, self.findings, self.values, _display)
+            parts.append(text[end:match.start()])
+            end = match.end()
+            if match[1] in visible:
+                end = _FINDING_END.match(text, end).end()
+            else:
+                parts.append(value)
+        text = re.sub(r"\n(?:[ \t]*\n)+", "\n\n", "".join(parts) + text[end:]).strip()
+        if not text:
+            text = report["text"].removesuffix(" ".join(report.get("caveats", []))).rstrip()
         if len(text) > 4000:
             raise ValueError
-        report = self.reports[number]
         # Exclusions from an intermediate subtotal don't apply to the main result.
         warnings = dict.fromkeys(note for result in self.reports.values()
                                  for note in result.get("caveats", ())
@@ -353,6 +396,7 @@ def analyze(data, *, deadline, initial=None, suggested=None, scope=None):
     mode = ai_questions.INVESTIGATIONS[suggested["report"]] if suggested else "direct"
     request = {k: data[k] for k in ("today", "message", "history", "previous_filters", "categories",
                                      "subcategories", "sources", "archived", "unresolved")}
+    request["presentation"] = (suggested or initial["context"])["answer_type"]
     if suggested is not None:
         request["suggested_filters"] = suggested
     if scope:
@@ -362,11 +406,15 @@ def analyze(data, *, deadline, initial=None, suggested=None, scope=None):
     try:
         answer = client.run_tools(INSTRUCTIONS + "\n\n" + BRIEFS[mode], request, TOOLS, inquiry.execute, ANSWER,
                                   deadline=deadline, max_calls=MAX_TOOL_CALLS)
-        return inquiry.finish(answer)
+        # An empty comparison has no amount to cite. Use only server-authored text
+        # instead of weakening the numeric reference requirement for model prose.
+        if missing := inquiry.missing_activity(suggested):
+            return missing
+        return inquiry.finish(answer, breakdown=request["presentation"] == "breakdown")
     except (client.AIError, ValueError, KeyError) as exc:
         if initial is not None:
             return inquiry.partial_budget(initial)
-        if partial := inquiry.partial_activity(suggested):
+        if partial := inquiry.missing_activity(suggested) or inquiry.partial_activity(suggested):
             return partial
         if isinstance(exc, client.AIError):
             raise  # Preserve the client's safe timeout, step limit or service message.

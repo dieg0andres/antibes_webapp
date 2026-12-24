@@ -13,6 +13,8 @@ from .budgets import shift
 from .models import Category, MonthlyBudget, Transaction
 from .views import dollars
 
+TOTAL_VIEWS = ("budget_overages", "budget_net")
+
 
 def _date(value):
     parsed = date.fromisoformat(value) if isinstance(value, str) else None
@@ -120,10 +122,21 @@ def _month_answer(name, item, budget, current, detailed):
     return f"{answer} Your net spending {verb} {dollars(actual)} against a {dollars(plan)} budget."
 
 
-def _period_answer(facts, dates, budget):
+def _period_answer(facts, dates, budget, answer_type):
     count, over = facts["comparable_months"], facts["over_months"]
     if not count:
         return "I found no completed months with enough records to compare."
+    if answer_type in TOTAL_VIEWS:
+        period = f"{count} comparable months"
+        if count == 1:
+            included = next(m for m in facts["months"] if m["status"] == "included")
+            period = f"{dates[included['month']]:%B %Y}, the only comparable month"
+        if answer_type == "budget_net":
+            return f"Your net spending was {_position(facts['net_cents'], budget)} across {period}."
+        if not over:
+            return f"You stayed within {budget} across {period}. Positive overages totaled {dollars(0)}."
+        scope = f"{over} of {period}" if count > 1 else period
+        return f"You went over {budget} in {scope}. The overages totaled {dollars(facts['overage_cents'])}."
     if count == 1:
         month = next(m for m in facts["months"] if m["status"] == "included")
         name = dates[month["month"]].strftime("%B %Y")
@@ -219,7 +232,7 @@ def analyze(start, end, today, *, category_id=None, exclude_months=(), scope=Non
     facts = _totals(months)
     count = facts["comparable_months"]
     budget = f"your {category} budget" if category else "budget"
-    if single:
+    if single and answer_type not in TOTAL_VIEWS:
         item = months[0]
         day = dates[item["month"]]
         name = day.strftime("%B %Y")
@@ -237,7 +250,7 @@ def analyze(start, end, today, *, category_id=None, exclude_months=(), scope=Non
         if delta is not None:
             rows.append({"label": "Over budget" if delta > 0 else "Remaining", "value": dollars(abs(delta))})
     else:
-        text = _period_answer(facts, dates, budget)
+        text = _period_answer(facts, dates, budget, answer_type)
     if not single and count:
         rows[:0] = [
             {"label": "Overages only", "value": dollars(facts["overage_cents"])},

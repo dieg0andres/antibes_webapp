@@ -178,7 +178,8 @@ class AnalystInsights(AnalystLedger):
                         (None, None), (june["spending_cents"], june["budget_cents"]), (MISSING,)),
             22: Insight("Did my spending at Orbit Books double in March 2025 compared with February?",
                         (None, None, None), (absent["total_cents"], absent["previous_cents"], absent.get("change_cents")),
-                        (r"no match|no .*record|didn.t find|can.t|couldn.t|need .*entries|no .*spending",)),
+                        (r"no match|no .*record|didn.t find|can.t|couldn.t|need .*entries|no .*spending",
+                         r"february|2025-02", r"march|2025-03")),
             23: Insight("Which merchant received the most in Q1 2025 after refunds? Give their total and what "
                         "my net spending would have been without them.",
                         ("Cedar Inn", 51625, 69325),
@@ -269,5 +270,11 @@ class AnalystInsights(AnalystLedger):
         for number in self.selected(cases):
             case = cases[number]
             with self.subTest(case=number, prompt=case.prompt):
-                self.assert_answer(case, answer(number))
+                reply = answer(number)
+                self.assert_answer(case, reply)
+                if number == 20:
+                    self.assertEqual(reply["text"].lower().count("april"), 1)
+                if number == 8 and reply["rows"]:
+                    for amount in ("$212.00", "$11.00"):
+                        self.assertNotIn(amount, reply["text"])
         self.assertEqual([list(model.objects.values()) for model in (Transaction, MonthlyBudget)], before)
