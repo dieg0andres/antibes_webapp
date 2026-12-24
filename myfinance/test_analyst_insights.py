@@ -37,6 +37,7 @@ class Insight(NamedTuple):
     signals: tuple = ()
     after: int | None = None
     trend: bool = False
+    today: str = TODAY
 
 
 def read(period, baseline=None, **filters):
@@ -82,7 +83,8 @@ class AnalystInsights(AnalystLedger):
         old_trip, new_trip = travel["previous"], travel["current"]
 
         quarter = read(Q1, group_by="category")
-        trip_cost = groups(quarter)["Travel"]
+        categories = groups(quarter)
+        trip_cost = categories["Travel"]
         saving = calc("difference", trip_cost, calc("reduce_percent", trip_cost, parameter=20))
         reduced = calc("difference", quarter["total_cents"], saving)
         budget = read(Q1, report="budget")
@@ -186,6 +188,16 @@ class AnalystInsights(AnalystLedger):
                         (leader, merchants[leader], calc("difference", quarter["total_cents"], merchants[leader]))),
             24: Insight("In that scenario would March still have been over budget? By how much either way?",
                         (-3550,), (calc("difference", flat, march_budget["budget_cents"]),), ("under|below|left",), 4),
+            25: Insight("Review my last three completed months of spending against budget. What are the most "
+                        "important insights? Identify emerging trends, unusual spending patterns, and the biggest "
+                        "drivers of change. Distinguish between recurring increases and potential one-off expenses. "
+                        "If you were my personal CFO, what three things would you recommend I investigate first, "
+                        "and why?",
+                        (120950, 105000, 15950, "Travel", "Cedar Inn"),
+                        (budget["spending_cents"], budget["budget_cents"], budget["net_cents"],
+                         max(categories, key=categories.get), leader),
+                        ("over|above|exceed", "recur|repeat|regular", "spike|one.off|unusual|exceptional",
+                         r"\bthird\b|(?:^|\n)3[.)]"), today="2025-04-15"),
         }
 
     def selected(self, cases):
@@ -245,13 +257,13 @@ class AnalystInsights(AnalystLedger):
             (1, "Net spending rose by $223.00.", []),
             (1, "Travel rose by $152.00 of the $223.00 increase.", []),
             (21, "No budget, so you saved $0.00.", []),
+            (25, "Net spending was $1,209.50 against a $1,050.00 plan. You finished $159.50 over budget.", []),
         ]:
             with self.subTest(case=number), self.assertRaises(AssertionError):
                 self.assert_answer(cases[number], dict(reply, text=text, rows=rows))
 
     @skipUnless(os.environ.get("MYFINANCE_EVAL_LIVE") == "1", "Opt in to billed Astra evaluations")
-    @patch("myfinance.ai_chat.timezone.localdate", return_value=date.fromisoformat(TODAY))
-    def test_live_questions(self, _today):
+    def test_live_questions(self):
         cases = self.cases()
         replies = {}
         before = [list(model.objects.values()) for model in (Transaction, MonthlyBudget)]
@@ -264,7 +276,8 @@ class AnalystInsights(AnalystLedger):
                     previous = answer(case.after)
                     prior = {"last": "report", "filters": previous["context"], "history": previous["history"]}
                 print(f"Testing insight case {number}", flush=True)
-                replies[number] = _reply(case.prompt, prior, 0, False)
+                with patch("myfinance.ai_chat.timezone.localdate", return_value=date.fromisoformat(case.today)):
+                    replies[number] = _reply(case.prompt, prior, 0, False)
             return replies[number]
 
         for number in self.selected(cases):

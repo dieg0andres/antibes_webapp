@@ -160,16 +160,34 @@ def comparison_stat(plan, label, side, name, value):
     return f"{label} had {dollars(value)} in {measure} {when}"
 
 
+def _budget_position(delta):
+    if not delta:
+        return "on budget"
+    direction = "over" if delta > 0 else "under"
+    return f"{dollars(abs(delta))} {direction} budget"
+
+
+def budget_summary(plan, facts, selection):
+    """Describe only the comparable portion of a budget report."""
+    count = facts["comparable_months"]
+    if count == 1:
+        month = next(m["month"] for m in facts["months"] if m["status"] == "included")
+        period = date.fromisoformat(month + "-01").strftime("In %B %Y")
+    else:
+        period = f"Across the {count} comparable months {_period(plan)}"
+    scope = f" for {_label(selection)}" if selection else ""
+    return (f"{period}, net spending{scope} was {dollars(facts['spending_cents'])} "
+            f"against a plan of {dollars(facts['budget_cents'])}. "
+            f"You finished {_budget_position(facts['net_cents'])}.")
+
+
 def month_budget(month, name, selection):
     label = date.fromisoformat(month["month"] + "-01").strftime("%B %Y")
     if selection:
         label = f"{_label(selection)} in {label}"
     value = month[name]
     if name == "delta_cents":
-        if not value:
-            return f"{label} was on budget"
-        direction = "over" if value > 0 else "under"
-        return f"{label} was {dollars(abs(value))} {direction} budget"
+        return f"{label} was {_budget_position(value)}"
     measure = "Net spending" if name == "spending_cents" else "The budget"
     return f"{measure} for {label} was {dollars(value)}"
 

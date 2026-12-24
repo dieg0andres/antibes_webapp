@@ -178,6 +178,86 @@ class AnalystTests(FinanceTestCase):
             with self.subTest(label=invalid), self.assertRaises(ValueError):
                 inquiry.finish({"primary": 1, "answer": invalid + " and {{r1.total_cents}}."})
 
+    def test_numbered_reviews_keep_the_final_limit_and_validate_every_claim(self):
+        inquiry = ai_analysis.Investigation("2026-12-21")
+        inquiry.add({"context": plan(), "facts": {"total_cents": 425}, "rows": [], "text": "Summary"})
+        steps = "1. Check the bill.\n2. Check refunds.\n3. Review the plan."
+        draft = "You spent {{r1.total_cents}}.\n" + "Review your receipts. " * 95 + "\n" + steps
+        self.assertGreater(len(draft), 2000)
+        answer = inquiry.finish({"primary": 1, "answer": draft}, synthesis=True)
+        self.assertIn("You spent $4.25.", answer["text"])
+        self.assertTrue(answer["text"].endswith(steps))
+        with self.assertRaises(ValueError):
+            inquiry.finish({"primary": 1, "answer": draft})
+        for extra in ("1. Check $999.\n2. Review.", "1. Check.\n2. Save 20%.", "1. Check.\n3. Review.",
+                      "1.50 dollars.\n2.50 dollars.", "1. Check.\n2. Check 4 purchases.", "1. Check.",
+                      "1. Check.\n2. https://example.com", "1. Check.\n2. {{r99.total_cents}}.", "x" * 4001):
+            with self.subTest(extra=extra[:60]), self.assertRaises((ValueError, KeyError)):
+                inquiry.finish({"primary": 1, "answer": "{{r1.total_cents}}.\n" + extra}, synthesis=True)
+
+    def test_failed_review_uses_only_exact_verified_figures(self):
+        for month, actual in [(9, 37050), (10, 30800), (11, 53100)]:
+            self.purchase(date=date(2026, month, 10), amount_cents=actual)
+            MonthlyBudget.objects.create(month=date(2026, month, 1), category=self.food, amount_cents=35000)
+        self.purchase(date=date(2026, 12, 1))
+        period = dict(start="2026-09-01", end="2026-11-30")
+
+        def review(instructions, data, tools, execute, schema, **kwargs):
+            execute("activity", dict(plan(group_by="month", **period), details=False))
+            execute("monthly_budget", dict(category_id=None, exclude_months=None, **period))
+            return {"primary": 1, "answer": "Unverified $999. {{r1.trend}}."}
+
+        def exhausted(*args, **kwargs):
+            review(*args, **kwargs)
+            raise AIError("The analysis needs more steps.")
+
+        for failure in (exhausted, review):
+            self.tools.side_effect = failure
+            reply = self.turn("Review my last three completed months against budget.",
+                              report="synthesize", limit=3, **period)
+            self.assertIn("couldn’t complete the full review", reply["text"])
+            self.assertIn("$1,209.50 against a plan of $1,050.00", reply["text"])
+            self.assertIn("$159.50 over budget", reply["text"])
+            self.assertIn("then fell to $308.00 in October 2026, then rose to $531.00 in November", reply["text"])
+            self.assertNotIn("999", reply["text"])
+            self.assertFalse(reply["rows"] or reply["transactions"])
+        self.tools.side_effect = review
+        for change in ({"merchant": "Cafe"}, {"category_id": self.food.pk}, {"source_id": self.source.pk},
+                       {"start": "2026-10-01"}, {"exclude_months": ["2026-10"]}, {"metric": "refund"}):
+            with self.subTest(change=change), self.assertRaisesRegex(AIError, "monthly totals"):
+                self.turn("Review the selection", report="synthesize", **{**period, **change})
+
+    def test_review_fallback_omits_provisional_months_and_keeps_the_warning(self):
+        for month, actual in [(9, 800), (10, 1200)]:
+            self.purchase(date=date(2026, month, 10), amount_cents=actual)
+            MonthlyBudget.objects.create(month=date(2026, month, 1), category=self.food, amount_cents=1000)
+        period = dict(start="2026-09-01", end="2026-10-31")
+        inquiry = ai_analysis.Investigation("2026-12-21")
+        inquiry.execute("monthly_budget", dict(category_id=None, exclude_months=None, **period))
+        inquiry.execute("activity", dict(plan(group_by="month", **period), details=False))
+        report = inquiry.partial_review(plan(report="synthesize", **period))
+        self.assertIn("$2.00 under budget", report["text"])
+        self.assertIn("October 2026 could be incomplete", report["text"])
+        self.assertNotIn("$12.00", report["text"])
+
+    def test_ordered_findings_stay_bound_to_their_labels_and_warn_about_missing_budgets(self):
+        period = dict(start="2026-09-01", end="2026-10-31")
+        for month in (9, 10, 11):
+            self.purchase(date=date(2026, month, 1), amount_cents=month * 100)
+        inquiry = ai_analysis.Investigation("2026-12-21")
+        inquiry.execute("activity", dict(plan(group_by="month", **period), details=False))
+        inquiry.execute("monthly_budget", dict(category_id=None, exclude_months=None, **period))
+        draft = "1) {{r1.group_1_cents}}.\n2) {{r1.group_2_cents}}."
+        answer = inquiry.finish({"primary": 1, "answer": draft}, synthesis=True)
+        self.assertIn("1. Net spending in September 2026 totaled $9.00.", answer["text"])
+        self.assertIn("2. Net spending in October 2026 totaled $10.00.", answer["text"])
+        with self.assertRaises(ValueError):
+            inquiry.finish({"primary": 1, "answer": draft.replace("2) ", "2) Food rose by ")}, synthesis=True)
+        partial = inquiry.partial_review(plan(report="synthesize", **period))
+        self.assertIn("then rose to $10.00", partial["text"])
+        self.assertIn("No budget on file", partial["text"])
+        self.assertNotIn("$0.00", partial["text"])
+
     def test_malformed_arguments_unverified_numbers_and_invalid_tool_are_not_answers(self):
         inquiry = ai_analysis.Investigation("2026-12-21")
         for name, args in [("delete", {}), ("activity", dict(plan(), sql="DROP", details=False)),
