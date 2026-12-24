@@ -115,3 +115,45 @@ class RecurringScenarios(FinanceTestCase):
         self.assertIn("clarification", self.estimate(metric="transfer"))
         self.assertIn("clarification", self.estimate(start="2027-01-01"))
         self.assertIn("clarification", self.estimate(rank=1))
+
+    def test_excluded_month_after_last_charge_prevents_both_cost_estimates(self):
+        for month in (5, 8, 11):
+            self.purchase(date=date(2026, month, 5), merchant="Course", amount_cents=2400)
+        filters = {"exclude_months": ["2026-12"]}
+        direct = ai_questions.execute(plan(report="merchants", answer_type="monthly_cost", **filters), {}, self.today)
+        self.assertIn("couldn’t estimate", direct["text"])
+        self.assertNotIn("monthly_cents", self.estimate(**filters)["evidence"])
+        self.assertEqual(self.estimate()["evidence"]["monthly_cents"][0], 800)
+
+    def test_filtered_monthly_payments_cannot_create_a_quarterly_pattern(self):
+        for month in range(6, 13):
+            selected = month % 3 == 0
+            self.purchase(date=date(2026, month, 1), merchant="Course", amount_cents=1000 if selected else 2000,
+                          comments="Private tag" if selected else "")
+        for filters in ({"max_cents": 1500}, {"notes": "Private tag"}):
+            with self.subTest(filters=filters):
+                direct = ai_questions.execute(plan(report="merchants", answer_type="monthly_cost", **filters),
+                                              {}, self.today)
+                self.assertNotIn("$", direct["text"])
+                self.assertNotIn("monthly_cents", self.estimate(**filters)["evidence"])
+                merchants = ai_questions.execute(plan(report="merchants", answer_type="breakdown", **filters),
+                                                 {}, self.today)
+                self.assertEqual(merchants["rows"][0]["label"], "Course")
+                self.assertIn("Frequency unclear", merchants["rows"][0]["value"])
+        catalogs = {"categories": {}, "subcategories": {}, "sources": {}}
+        scope = ai_scope.Scope([rule(min_cents=1500)], catalogs, catalogs)
+        self.assertNotIn("monthly_cents", self.estimate(scope=scope)["evidence"])
+
+    def test_matching_stream_has_prorated_scope_warning_without_private_note(self):
+        for month in (6, 9, 12):
+            self.purchase(date=date(2026, month, 1), merchant="Course", amount_cents=3000, comments="Private tag")
+        for filters in ({"notes": "Private tag"}, {"source_id": self.source.pk}, {"min_cents": 2500}):
+            result = self.estimate(**filters, reduction_percent=50)
+            self.assertEqual(result["evidence"]["monthly_savings_cents"][0], 500)
+            self.assertIn("selected filters", result["text"])
+            self.assertIn("prorated", result["text"])
+            self.assertIn("renewal dates", result["text"])
+            for field in ("text", "evidence", "rows", "caveats"):
+                self.assertNotIn("Private tag", str(result[field]))
+        self.purchase(date=date(2026, 12, 15), merchant="Course", amount_cents=100)
+        self.assertNotIn("monthly_cents", self.estimate(min_cents=2500)["evidence"])
