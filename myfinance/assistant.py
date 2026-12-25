@@ -1,18 +1,16 @@
 """Private MyFinance conversations. This endpoint can only read and prepare drafts."""
 
-import fcntl
 import json
-import math
 import time
 
 from django.conf import settings
-from django.core.cache import cache
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
 from ai import client
+from ai.limits import admit
 from main.private_access import private_view
 
 from . import ai_chat
@@ -20,21 +18,11 @@ from .forms import TransactionForm
 from .models import ImportBatch, Source, Subcategory
 from .views import duplicate_token
 
-REQUESTS_PER_MINUTE = 18
 AI_SECONDS = 88
 
 
 def _admit():
-    # One shared Antibes login and one key. Serialize the file cache across workers.
-    with (settings.CACHE_DIR / "finance-ai.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        now = time.time()
-        key = "myfinance-ai-requests"
-        recent = [t for t in cache.get(key, []) if t > now - 60]
-        if len(recent) >= REQUESTS_PER_MINUTE:
-            return max(1, math.ceil(min(recent) + 60 - now))
-        cache.set(key, [*recent, now], 60)
-        return 0
+    return admit("finance")
 
 
 def _reply(message, prior, expected, multipart):

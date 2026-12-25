@@ -348,6 +348,14 @@ dialog h2 { font-size: 17px; }
 }
 .detected .i-close { color: var(--muted); }
 .detected button:hover { background: var(--hover); }
+.astra { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 8px; }
+.astra button {
+    display: inline-flex; align-items: center; gap: 5px; border-radius: 6px;
+    background: var(--hover); padding: 6px 10px; white-space: nowrap;
+}
+.astra button:disabled { color: var(--muted); }
+#astra-status { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+#astra-status.review { color: var(--orange); flex-basis: 100%; }
 #suggestions {
     position: absolute; z-index: 3; top: calc(100% + 4px); left: -5px; right: -5px;
     padding: 4px; max-height: min(235px, 42dvh); overflow-y: auto;

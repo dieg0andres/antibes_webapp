@@ -128,6 +128,34 @@ other words set the date, time, project, label and priority.
   Changing a field manually replaces the corresponding shortcut.
   Descriptions are never parsed.
 
+### Fill with Astra
+
+In **Add task**, use keyboard dictation or type one sentence in **Task name**.
+For example, “Call Ana tomorrow at nine in the morning about the shipment.
+Put it in Work and tag it Calls.” Choose **Fill with Astra**. Review the title,
+description, project, labels, priority and schedule, then choose **Add task**.
+**Undo fill** restores the original wording and fields until you edit the draft.
+Normal Quick Add and editing existing tasks do not call Astra.
+
+Missing details keep the usual Quick Add defaults. For example, starting from
+Today sets today's date and starting from a project selects that project.
+Relative dates use Chicago time. When you name a project or label, Astra
+prefers an exact name and can recognize variations such as “errand” for
+**Errands** or “summer vacation” for **Summer Trip**. Check the highlighted
+message if a match is unclear. Only existing projects and labels can be
+selected. Set reminders and repeats with the usual controls. A due time
+alone doesn't trigger a notification.
+
+Each **Fill with Astra** request sends the task name, local clock information
+and all existing project and label names to OpenAI through the shared Antibes
+client. My Todoist doesn't record audio or send other tasks, pictures or the
+separate description field. If the request fails, the draft stays editable.
+
+The feature defaults to off. Set `MYTODOIST_AI_ENABLED=True` in the private
+environment to enable it. Use the same [OpenAI key file](myfinance.md#data-and-configuration)
+as MyFinance. The two apps have independent switches and request limits.
+No additional service or migration is required.
+
 ## Reminders
 
 Type `!` after a space in a new or existing task name. Pick a suggestion

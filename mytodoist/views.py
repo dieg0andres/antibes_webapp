@@ -11,6 +11,7 @@ from django.db.models import F, ProtectedError
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.templatetags.static import static
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
@@ -183,6 +184,7 @@ def workspace_context(data):
             "colors": COLORS, "icons": ICONS, "dates": DATE_FILTERS, "zone": settings.TIME_ZONE,
             "push": push_config(),
             "pictureLimits": pictures.LIMITS,
+            "aiDraft": reverse("mytodoist_ai_draft") if settings.MYTODOIST_AI_ENABLED else "",
         },
         "can_lock": bool(settings.PRIVATE_PASSWORD_HASH),
     }
