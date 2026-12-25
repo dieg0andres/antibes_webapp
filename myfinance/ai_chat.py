@@ -33,8 +33,9 @@ INSTRUCTIONS = """Interpret the latest MyFinance message. Choose exactly one res
   including displayed rows, cited reports and assumptions. Preserve the original scope when replacing
   just one assumption. Clarify ambiguous references. Start fresh when the user changes subjects.
   Only saved data counts. Never create or change drafts for a question about recorded activity.
-- action=add for a new purchase, refund, transfer or list, even with other drafts open. A shared date
-  or payment source applies to all items. If expected_rows is positive, it counts transactions in this
+- action=add for a new purchase, refund, transfer, investment contribution or withdrawal, or a list,
+  even with other drafts open. A shared date or payment source applies to all items.
+  If expected_rows is positive, it counts transactions in this
   segment, not shared instructions. Keep every item in order including repeats, renumbering from 1.
 - action=update for an explicit correction or answer to a draft question. Use only the supplied open
   draft row numbers. If open_count exceeds the available drafts, never apply a bulk edit to only the

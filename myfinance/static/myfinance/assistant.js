@@ -2,7 +2,8 @@ import {splitMessage, verifyBatch, verifyProse} from "./batches.js?v=1";
 
 // Only the active tab holds drafts and recent reports. No URL, storage or offline queue.
 const fields = ["merchant", "amount", "date", "kind", "source", "category", "subcategory",
-  "description", "comments"];
+  "investment_bucket", "investment_direction", "description", "comments"];
+const duplicateFields = ["merchant", "kind", "source", "amount", "date", "investment_bucket", "investment_direction"];
 const dollars = new Intl.NumberFormat("en-US", {style:"currency", currency:"USD"});
 
 export function draftData(formData) {
@@ -39,11 +40,11 @@ export function citationUrl(url) {
   }
 }
 
-export function draftLabel({kind, amount}) {
+export function draftLabel({kind, amount, investment_direction}) {
   if (!amount) return "Amount needed";
   const [whole, fraction = ""] = amount.split(".");
   if (!/^\d+$/.test(whole) || !/^\d{0,2}$/.test(fraction)) return "Check amount";
-  return (kind === "refund" ? "−" : "") +
+  return (kind === "refund" || (kind === "investment" && investment_direction === "withdrawal") ? "−" : "") +
     dollars.format(BigInt(whole)).replace(/00$/, fraction.padEnd(2, "0"));
 }
 
@@ -137,6 +138,7 @@ function showWarning(form, reason, token = "") {
 function createDraft(template, draft, number, options, onSave, onRemove) {
   const form = template.content.firstElementChild.cloneNode(true);
   const {merchant, source, subcategory, category, kind, amount, date} = form.elements;
+  const {investment_bucket:bucket, investment_direction:direction} = form.elements;
   const edit = form.querySelector("details");
   const question = form.querySelector(".question");
   const links = form.querySelector(".citations");
@@ -161,17 +163,29 @@ function createDraft(template, draft, number, options, onSave, onRemove) {
   }
 
   function summarize() {
-    const spending = kind.value !== "transfer";
+    const investing = kind.value === "investment";
+    const spending = !investing && kind.value !== "transfer";
+    for (const select of [bucket, direction]) {
+      select.closest("label").hidden = select.disabled = !investing;
+      select.required = investing;
+    }
+    subcategory.closest("label").hidden = category.disabled = subcategory.disabled = investing;
+    form.querySelector(".merchant-label").textContent = investing ? "Institution (optional)" : "Merchant";
+    amount.min = investing ? "0.01" : "0";
     merchant.required = subcategory.required = spending;
     category.value = subcategory.selectedOptions[0]?.dataset.category || "";
-    form.querySelector("h3").textContent = merchant.value || (spending ? "Merchant needed" : "Transfer");
-    form.querySelector(".draft-amount").textContent = draftLabel({kind:kind.value, amount:amount.value});
+    form.querySelector("h3").textContent = merchant.value ||
+      (investing ? "Investments" : spending ? "Merchant needed" : "Transfer");
+    form.querySelector(".draft-amount").textContent = draftLabel({
+      kind:kind.value, amount:amount.value, investment_direction:direction.value,
+    });
     form.querySelector(".detail").textContent = [
       kind.selectedOptions[0]?.text || "Type needed", date.value || "Date needed",
       source.value ? source.selectedOptions[0].text : "Source needed",
     ].join(" · ");
-    form.querySelector(".classification").textContent = subcategory.value ?
-      subcategory.selectedOptions[0].text : (spending ? "Choose a classification" : "");
+    form.querySelector(".classification").textContent = investing ?
+      [bucket.selectedOptions[0].text, direction.selectedOptions[0].text].join(" · ") :
+      subcategory.value ? subcategory.selectedOptions[0].text : (spending ? "Choose a classification" : "");
   }
   summarize();
   const existing = "A matching transaction is already recorded. Save this separate transaction anyway.";
@@ -182,10 +196,8 @@ function createDraft(template, draft, number, options, onSave, onRemove) {
     summarize();
     error.textContent = "";
     basis.textContent = "";
-    if (event.target === merchant) links.replaceChildren();
-    if (["merchant", "kind", "source", "amount", "date"].includes(event.target.name)) {
-      showWarning(form, "");
-    }
+    if (event.target === merchant || event.target === kind) links.replaceChildren();
+    if (duplicateFields.includes(event.target.name)) showWarning(form, "");
     if (draft.question && form.elements.confirm.disabled && form.checkValidity()) {
       showWarning(form, "I reviewed these details and want to save them.");
     }
@@ -240,9 +252,14 @@ export function draftContext(message, rows) {
   return [...new Set([...selected, ...recent])].slice(0,12).sort((a,b) => a.row - b.row);
 }
 
-export function repeatKey({date, kind, source, amount, merchant}) {
-  if (!date || !kind || !source || !amount || (!merchant && kind !== "transfer")) return null;
-  return JSON.stringify([date,kind,String(source),draftLabel({amount}),merchant.trim().toLowerCase()]);
+export function repeatKey({date, kind, source, amount, merchant = "", investment_bucket, investment_direction}) {
+  if (!date || !kind || !source || !amount) return null;
+  const key = [date,kind,String(source),draftLabel({amount}),merchant.trim().toLowerCase()];
+  if (kind === "investment") {
+    if (!investment_bucket || !investment_direction) return null;
+    key.push(investment_bucket, investment_direction);
+  } else if (!merchant && kind !== "transfer") return null;
+  return JSON.stringify(key);
 }
 
 // Stage the entire list in memory. No result reaches the chat if even one part fails.

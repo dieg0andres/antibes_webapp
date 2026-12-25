@@ -79,6 +79,41 @@ class IncomeStatementFlowTests(FinanceTestCase):
         self.post("income", expected, id=number, check=self.review["rows"][number - 1]["check"],
                   person="maureen", bucket="w2", month=month, confirm=False)
 
+    def test_checking_pdf_mixed_investments_and_purchase_keep_verified_amounts(self):
+        self.begin(*checking_transfer())
+        evidence = self.review["totals"]
+        self.assertEqual([b["id"] for b in self.review["investment_buckets"]], ["roth", "bridge", "sergio", "other"])
+        self.tag()  # Change an unsaved income choice into a withdrawal.
+        for number, bucket in [(1, "roth"), (4, "sergio")]:
+            row = self.review["rows"][number-1]
+            self.post("investment", id=number, check=row["check"], investment_bucket=bucket,
+                      draft_comments="Plan", merchant="", cents=1, investment_direction="forged")
+        withdrawal, _, _, contribution = self.review["rows"][:4]
+        self.assertNotIn("income", withdrawal)
+        self.assertEqual((withdrawal["investment_direction"], withdrawal["cents"]), ("withdrawal", -20000))
+        self.assertEqual(contribution["investment_direction"], "contribution")
+        self.assertEqual(contribution["cents"], -contribution["bank_cents"])
+        self.assertEqual(self.review["totals"], evidence)
+        self.assertFalse(Transaction.objects.exists())
+        self.tag(expected=409)
+        for n in (3, 6, 10):  # Card payment, pending and bank fee.
+            self.post("investment", 409, id=n, check=self.review["rows"][n-1]["check"], investment_bucket="roth")
+        checks = {str(r["id"]): r["check"] for r in (withdrawal, contribution)}
+        fields = dict(ids=[1, 4, 5], revision=self.review["revision"], request_id=str(uuid4()))
+        self.post("save", 409, **fields)
+        self.post("save", investment_checks=checks, **fields)
+        receipt = self.review["receipt"]
+        self.post("save", investment_checks=checks, **fields)
+        self.assertEqual(receipt, self.review["receipt"])
+        self.assertEqual(receipt["net"], 300)
+        self.assertEqual(receipt["investment_count"], 2)
+        self.assertEqual(receipt["invested"], contribution["cents"] - 20000)
+        self.assertEqual(Transaction.objects.net_invested_cents(), receipt["invested"])
+        self.assertEqual(Transaction.objects.spending_cents(), 300)
+        self.assertEqual(Transaction.objects.filter(comments="Plan", subcategory=None).count(), 2)
+        self.assertFalse(MonthlyIncome.objects.exists())
+        self.assertEqual(self.provider.call_count, 3)
+
     def test_mixed_save_routes_transfer_once_to_adjusted_month_and_keeps_spending_separate(self):
         self.begin(*checking_transfer())
         deposit = self.review["rows"][0]

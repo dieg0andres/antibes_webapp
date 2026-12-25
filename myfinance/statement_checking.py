@@ -13,7 +13,7 @@ SECTIONS = {"deposits": "Deposits", "withdrawals": "Withdrawals", "checks": "Che
 _CAUTION = {
     "cash": "Cash withdrawal. Check whether you want to count this as spending.",
     "person": "Confirm the purpose of this payment or exclude it as a transfer.",
-    "funding": "Account funding. Confirm whether you track this as spending or savings.",
+    "funding": "Account funding. Record an investment, confirm spending or exclude this entry.",
     "wire": "Wire transfer. Check its purpose before including it in spending.",
     "check": "Confirm the payee and purpose using the check image or your records.",
     "other": "Confirm this debit is an expense or exclude it.",
@@ -86,7 +86,7 @@ Classify activity by the following rules in order:
   transfer only for a clear internal checking/savings transfer. wire for any outgoing wire.
   person for ALL Zelle and other peer payments regardless of recipient or memo.
   cash for ALL ATM or WITHDRWL entries, even at a merchant location.
-  funding for brokerage, investing, college savings plans and account funding (including Acc Fund).
+  funding for brokerage, investing, retirement, college plans (529) and account funding (including Acc Fund).
   expense for ordinary purchases, utilities, school, mortgage, and bills. other for any uncertain debit.
   An uncertain purpose alone does not make the transcription incomplete.
 """

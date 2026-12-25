@@ -22,6 +22,11 @@ and questions. Try “Yesterday on my Apple Card, Costco $75.25 for groceries
 and $42 at Shell for gas.” Dates default to today in Houston. Check the date,
 amount, source, type and classification of each suggestion.
 
+- For an investment, try “I contributed $500 to my Roth from checking” or
+  “I withdrew $120 from my bridge account back to checking.” Review the
+  subcategory and direction under **Edit details**. Use a positive dollar
+  amount for either direction. **Save transaction** records the movement
+  after your review. Moves between investment accounts are ordinary transfers.
 - For a long paste, use one transaction and amount per line. Put shared
   details such as “Yesterday on my Apple Card” on their own line above or
   below the list. The browser groups entries into small requests. Each group
@@ -173,6 +178,8 @@ totals with the original file. Pending activity stays out of posted totals.
   funding and uncertain debits need your confirmation. CSVs have no check
   images. Eligible deposits from December 2026 onward can be
   [tagged as income](#income-from-checking-statements) before approval.
+  Use [Record as investment](#investments-from-checking-statements) for
+  contributions and money returning from investments.
 - **Credit card** shows purchases, refunds, payments and net spending under
   **Calculated totals and file**. These totals cannot establish that the export
   reconciles to the card balance. Unclear activity stays out of the totals and
@@ -269,8 +276,9 @@ handwriting leaves the disputed fields out. The check still needs review.
   transfers stay in **Excluded**. New checking deposits from December 2026,
   including incoming transfers, can be [tagged as income](#income-from-checking-statements).
   For cash, peer payments, wires, account funding,
-  checks and unclear debits, confirm **Count this debit as spending** or
-  choose **Exclude this entry**. A category suggestion alone cannot confirm
+  checks and unclear debits, choose **Record as investment**, confirm
+  **Count this debit as spending** or choose **Exclude this entry**.
+  A category suggestion alone cannot confirm
   these choices. Confirm repeated debits separately. You can reopen your
   exclusions while the review is open. Checking statements staged under the
   earlier **Drafts only** option retain that restriction, even on re-upload.
@@ -337,6 +345,34 @@ handwriting leaves the disputed fields out. The check still needs review.
   local reads stay available for reference. Only an explicit new submission
   sends those statements to Astra.
 
+#### Investments from checking statements
+
+1. In an open checking PDF or CSV review, choose **Investments** in the
+   filter to find likely and tagged entries. Other eligible movements are
+   available under **All entries**, including internal transfers in **Excluded**.
+2. Open an entry and choose **Record as investment**. The signed bank amount
+   determines the direction. Money leaving checking counts as a contribution.
+   Money returning to checking counts as a withdrawal. The posting date
+   determines the investment year. Card repayments, fees, pending activity
+   and credit card statements have no investment option.
+3. Choose **Retirement - Roth**, **Retirement - Bridge**, **Sergio** or
+   **Other**. The institution, description and comments are optional.
+   **Tag as investment** updates the draft. **Remove investment tag** lets
+   you return to spending or deposit review before saving.
+4. Check any duplicate warnings. **Use existing** links a matching investment
+   without changing it. A different subcategory or an existing spending entry
+   requires review. Only confirm a separate transaction if both movements
+   occurred. A previous income approval can also trigger a warning.
+5. Select the ready entries. **Save** records the movements once and shows
+   net invested separately from spending and income. Open a saved investment
+   to visit the corresponding year in **Investments**.
+
+Suggestions use earlier investments with the same direction and a consistent
+institution or bank label on that checking account. Matching runs locally.
+Suggestions require confirmation and never change earlier transactions.
+The investment option also works on eligible deposits from before the income
+cutoff while a statement is open. Completed statements stay read-only.
+
 #### Income from checking statements
 
 1. Upload a checking PDF or CSV in **MyFinance AI**. In statement review,
@@ -391,11 +427,15 @@ from December 2026 while preserving existing monthly totals. No data import
 or backfill is needed. Run the offline
 tests with `python manage.py test myfinance.test_income_statement_flow
 myfinance.test_statement_income myfinance.test_income_matching myfinance.test_income`.
-The migration leaves existing ledger transactions and approvals unchanged.
+Migration `0015_statement_investment_bucket` adds a blank investment
+subcategory to existing statement rows and prevents an investment from
+also receiving an income tag. Existing ledger transactions and approvals
+stay unchanged.
 Run `python manage.py test myfinance.test_ai_client myfinance.test_statement_astra
 myfinance.test_statement_checking myfinance.test_statement_suggestions myfinance.test_statement_categories
 myfinance.test_statement_import myfinance.test_statement_csv myfinance.test_csv_statement_flow
-myfinance.test_statement_csv_checking myfinance.test_checking_csv_flow` and
+myfinance.test_statement_csv_checking myfinance.test_checking_csv_flow
+myfinance.test_statement_investments myfinance.test_ai_entry myfinance.test_assistant` and
 `python tools/check_js_tests.py --run`. The synthetic PDF builder is
 `myfinance.statement_fixtures.apple_pdf`. Its default sample closes at $169.50
 with two identical $24 purchases, a prior-month $4.50 purchase, a $70 charge,
@@ -679,8 +719,9 @@ accounts stays an ordinary transfer.
 - Investment movements are tagged transfers. They stay out of income, net spending,
   and monthly expense budgets. Existing records and budget allocations stay unchanged
   until you edit them.
-- Statement review has no investment option yet. Exclude a manually recorded movement
-  from the statement review to avoid counting it again as spending or income.
+- In [checking statement review](#investments-from-checking-statements), tag
+  the movement with its investment subcategory. Choose **Use existing** for
+  an investment already recorded manually.
 
 ## Annual investment goals
 

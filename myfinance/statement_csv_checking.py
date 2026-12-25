@@ -46,8 +46,9 @@ Use pending for explicitly pending activity. Classify inflows as deposit includi
 incoming transfers, except explicit merchant refunds (refund). Never treat a deposit as a card refund.
 For outgoing activity: fee for bank fees, check for paper checks, payment only for card repayments,
 transfer only for clear internal checking/savings transfers. Use cash for ATM and cash withdrawals,
-person for all outgoing Zelle/peer payments, wire for wires, funding for brokerage/investment funding,
-expense for ordinary purchases, utilities and bills, other for uncertain debits. An uncertain debit
+person for all outgoing Zelle/peer payments, wire for wires, funding for brokerage, retirement,
+college plans (529) and other investment funding, expense for ordinary purchases, utilities and
+bills, other for uncertain debits. An uncertain debit
 purpose alone does not make the file incomplete. No check images are available.
 """
 _INVALID = "Check the checking CSV layout, account type, currency and dates."

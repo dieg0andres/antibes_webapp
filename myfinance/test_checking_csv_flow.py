@@ -142,6 +142,25 @@ class CheckingCsvFlowTests(FinanceTestCase):
         fields = dict(id=number, month="2026-12", person=person, bucket=bucket, check=row["check"])
         self.post("income", expected, **{**fields, **options})
 
+    def test_verified_csv_handles_withdrawals_before_income_cutoff_and_mixed_selection(self):
+        self.december()
+        self.assertTrue(self.review["rows"][1]["possible_investment"])
+        for number in (1, 5):
+            row = self.review["rows"][number - 1]
+            self.post("investment", id=number, check=row["check"], investment_bucket="bridge")
+        self.tag(3, "diego", "rsu")
+        credit, _, income, _, debit, _ = self.review["rows"]
+        self.assertEqual((credit["cents"], debit["cents"]), (-9000, 5000))
+        self.assertEqual(credit["status"], "ready")
+        self.post("save", ids=[1, 3, 5], income_checks={"3": income["check"]},
+                  investment_checks={"1": credit["check"], "5": debit["check"]}, request_id=str(uuid4()))
+        receipt = self.review["receipt"]
+        self.assertEqual((receipt["net"], receipt["income"], receipt["invested"]), (0, 30000, -4000))
+        self.assertEqual(MonthlyIncome.objects.get().amount_cents, 30000)
+        self.assertEqual(Transaction.objects.get(investment_direction="withdrawal").date, date(2026, 11, 30))
+        self.assertEqual(Transaction.objects.net_invested_cents(), -4000)
+        self.assertEqual(self.ask.call_count, 2)
+
     def test_cutoff_uses_posting_date_and_all_incoming_transfers_allow_independent_choices(self):
         self.december()
         self.assertContains(self.client.get(self.url.removesuffix("data/")), 'min="2026-12"')

@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}MyFinance AI{% endblock %}
 {% block styles %}<link rel="stylesheet" href="{% static 'myfinance/assistant.css' %}?v=12">{% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=17"></script>{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/assistant.js' %}?v=18"></script>{% endblock %}
 {% block content %}
 <section class="assistant" aria-labelledby="ai-title">
   <header class="heading">
@@ -91,11 +91,22 @@
     <details>
       <summary>Edit details</summary>
       <div class="fields">
-        <label>Merchant<input name="merchant" maxlength="255"></label>
+        <label><span class="merchant-label">Merchant</span><input name="merchant" maxlength="255"></label>
         <label>Amount (USD)<input name="amount" type="number" inputmode="decimal" step="0.01" min="0" required></label>
         <label>Date<input name="date" type="date" required></label>
-        <label>Type<select name="kind" required><option value="">Choose type</option><option value="expense">Expense</option><option value="refund">Refund</option><option value="transfer">Transfer</option></select></label>
+        <label>Type<select name="kind" required>
+          <option value="">Choose type</option>
+          {% for key, label in entry_types %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select></label>
         <label class="full">Category / subcategory<select name="subcategory"><option value="">Choose classification</option></select></label>
+        <label hidden>Investment subcategory<select name="investment_bucket" disabled>
+          <option value="">Choose investment</option>
+          {% for key, label in investment_buckets %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select></label>
+        <label hidden>Direction<select name="investment_direction" disabled>
+          <option value="">Choose direction</option>
+          {% for key, label in investment_directions %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select></label>
         <input type="hidden" name="category">
         <label class="full">Source<select name="source" required><option value="">Choose source</option></select></label>
         <label>Description<textarea name="description" maxlength="500" rows="2"></textarea></label>

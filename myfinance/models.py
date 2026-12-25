@@ -397,6 +397,9 @@ class ImportRow(models.Model):
     # Only new, eligible checking deposits have an income destination. The original
     # posting date and amount always stay in evidence, independent of the chosen month.
     income = models.JSONField(null=True, blank=True)
+    # An explicit draft choice. The checking entry supplies the direction,
+    # posting date and amount, even if the user changes the subcategory.
+    investment_bucket = models.CharField(max_length=12, choices=InvestmentBucket, blank=True)
     merchant = models.CharField(max_length=255, blank=True)
     draft_description = models.TextField(blank=True)
     draft_comments = models.TextField(blank=True)
@@ -415,6 +418,10 @@ class ImportRow(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["batch", "number"], name="unique_statement_occurrence"),
             models.UniqueConstraint(fields=["batch", "transaction"], name="one_match_per_statement"),
+            models.CheckConstraint(
+                condition=Q(investment_bucket="") | Q(investment_bucket__in=InvestmentBucket.values, income__isnull=True),
+                name="import_investment_or_income",
+            ),
         ]
 
 

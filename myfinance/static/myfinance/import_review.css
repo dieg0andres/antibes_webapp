@@ -48,7 +48,7 @@
 #discard:hover, .skip:hover { color:var(--error); }
 
 .entries header { padding:18px 20px 12px; }
-#counts { margin-top:3px; }
+#counts, #investment-hint { margin-top:3px; }
 .filters { margin-top:15px; }
 .filters select { flex:1; }
 .filters input { flex:1.25; }
@@ -82,7 +82,8 @@
   width:min(510px,94vw); margin:auto; padding:20px 24px; max-height:90dvh; overflow:auto;
   border:1px solid var(--rim); border-radius:18px; color:var(--ink); background:var(--sheet);
 }
-#detail-content > *, #detail form > *, #detail-progress, #detail-error { margin-top:13px; }
+#detail-content > *, .draft-panel > *, #detail form > *, #detail-progress, #detail-error { margin-top:13px; }
+#detail-content .draft-panel:empty { display:none; }
 #detail .evidence, .proposal { background:var(--tint); border-radius:10px; padding:11px; }
 #detail .evidence .meta, #detail .saved-note strong { display:block; margin-bottom:3px; }
 #detail .saved-note { white-space:pre-wrap; }
@@ -100,7 +101,13 @@
 #detail .income-draft { border-top:1px solid var(--rim); }
 .income-destination { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .income-draft .included { width:100%; }
-#detail .income-link { color:var(--accent); }
+#detail .entry-link, #detail .invest-choice { color:var(--accent); }
+#detail .invest-choice { width:100%; gap:8px; }
+#detail .invest-choice .icon { flex:none; }
+#detail .alternative > summary { padding:11px 0; color:var(--secondary); font-weight:550; }
+#detail .alternative > form { margin-top:10px; }
+#detail .investment-flow { color:var(--accent); }
+#detail .undo-investment { width:100%; }
 .match { border-top:1px solid var(--rim); padding-top:12px; flex-wrap:wrap; }
 .match > div { flex:1 1 120px; }
 .match .btn { margin-left:auto; }

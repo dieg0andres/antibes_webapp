@@ -56,6 +56,7 @@ _COMMON = frozenset("cafe coffee shop store stores market restaurant street road
 
 def targets(rows):
     return [r for r in rows if not r.decision and not r.manual and not r.proposed_subcategory
+            and not r.investment_bucket and not r.category_review
             and r.evidence["kind"] == "expense" and not r.evidence.get("pending")
             and (r.merchant or r.evidence.get("description"))]
 
