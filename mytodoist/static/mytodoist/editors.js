@@ -95,7 +95,7 @@ function taskEditor(task, data, today, phone, astra) {
                 <button type="button" class="text-action" aria-describedby="astra-status" disabled>
                     ${icon("sparkle", 16)}<span>Fill with Astra</span>
                 </button>
-                <span id="astra-status" role="status">Sends task name to OpenAI</span>
+                <span id="astra-status" role="status">Sends the task name and all project and label names to OpenAI</span>
             </div>` : ""}
         </div>
         <textarea name="description" aria-label="Description" placeholder="Description" maxlength="10000" rows="2">${esc(task.description)}</textarea>

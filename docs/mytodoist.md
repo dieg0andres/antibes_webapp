@@ -139,14 +139,16 @@ Normal Quick Add and editing existing tasks do not call Astra.
 
 Missing details keep the usual Quick Add defaults. For example, starting from
 Today sets today's date and starting from a project selects that project.
-Relative dates use Chicago time. Projects and labels match existing names only.
-If a match is unclear, check the highlighted message and choose the right item
-yourself. Set reminders and repeats with the usual controls. A due time alone
-doesn't trigger a notification.
+Relative dates use Chicago time. When you name a project or label, Astra
+prefers an exact name and can recognize variations such as “errand” for
+**Errands** or “summer vacation” for **Summer Trip**. Check the highlighted
+message if a match is unclear. Only existing projects and labels can be
+selected. Set reminders and repeats with the usual controls. A due time
+alone doesn't trigger a notification.
 
-Each **Fill with Astra** request sends the task name and local clock information
-to OpenAI through the shared Antibes client. My Todoist handles text only.
-It doesn't record audio or send other tasks, project lists, pictures or the
+Each **Fill with Astra** request sends the task name, local clock information
+and all existing project and label names to OpenAI through the shared Antibes
+client. My Todoist doesn't record audio or send other tasks, pictures or the
 separate description field. If the request fails, the draft stays editable.
 
 The feature defaults to off. Set `MYTODOIST_AI_ENABLED=True` in the private

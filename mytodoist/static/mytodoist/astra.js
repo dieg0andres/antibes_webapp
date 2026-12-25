@@ -1,8 +1,19 @@
 import {watchDraft} from "./editors.js";
 import {inboxProject} from "./quick-add.js";
 
-// Match only against the open workspace. Astra never receives the collections
-// and cannot create new ones or supply database IDs.
+// Astra suggests names. Only the open workspace can supply a matching ID.
+function matchingName(name, choices) {
+    const key = value => value.trim().replace(/\s+/g, " ").toLowerCase();
+    const requested = key(name);
+    const exact = choices.filter(item => key(item.name) === requested);
+    if (exact.length) return exact.length === 1 ? exact[0] : null;
+
+    // If Astra echoes the spoken form, accept only a unique spelling variant.
+    const variant = value => value.replace(/[\s-]+/g, " ").replace(/([a-z]{3})s$/, "$1");
+    const matches = choices.filter(item => variant(key(item.name)) === variant(requested));
+    return matches.length === 1 ? matches[0] : null;
+}
+
 export function suggestedFields(draft, defaults, data, tokens = []) {
     // Keep explicit shortcuts if omitted by Astra. Date words can instead
     // belong to the title, so only carry over #project, @label and p1–p4.
@@ -13,9 +24,8 @@ export function suggestedFields(draft, defaults, data, tokens = []) {
     }
     const notes = [];
     function match(name, choices, kind) {
-        const key = value => value.trim().replace(/\s+/g, " ").toLowerCase();
-        const found = choices.filter(item => key(item.name) === key(name));
-        if (found.length === 1) return found[0];
+        const found = matchingName(name, choices);
+        if (found) return found;
         notes.push(`Astra couldn’t match the ${kind} “${name}”. Check your selection.`);
     }
     if (draft.project) {

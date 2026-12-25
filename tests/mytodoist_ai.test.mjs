@@ -19,9 +19,35 @@ test("Astra is opt-in and only appears for new tasks on desktop and phone", () =
     for (const phone of [true, false]) {
         const editor = (item, options) => editorMarkup(item, "save", data, options, today, phone);
         assert.match(editor(task, config), /Fill with Astra/);
+        assert.match(editor(task, config), /project and label names .*OpenAI/);
         assert.doesNotMatch(editor(task, {}), /Fill with Astra/);
         assert.doesNotMatch(editor({...task, id: 9, title: "Existing"}, config), /Fill with Astra/);
     }
+});
+
+test("Both lists accept a unique spoken variant, preferring exact names and keeping matches separate", () => {
+    const defaults = {project: 3, labels: new Set()};
+    const choices = {
+        projects: [...data.projects, {name: "Summer Trip", id: 8}],
+        labels: [...data.labels, {name: "Errands", id: 4}],
+    };
+    const spoken = {...draft, project: "summer trips", labels: ["errand", "call", "follow-up"]};
+    const match = suggestedFields(spoken, defaults, choices);
+    assert.deepEqual(match.fields, {project: 8, labels: new Set([4, 2, 1])});
+    assert.equal(match.review, "");
+    choices.labels.push({name: "Errand", id: 5});
+    choices.projects.push({name: "Summer Trips", id: 9});
+    assert.deepEqual(suggestedFields(spoken, defaults, choices).fields, {project: 9, labels: new Set([5, 2, 1])});
+    const ambiguous = suggestedFields({...draft, project: "summer-trip", labels: ["Work", "Calls"]}, defaults, choices);
+    assert.deepEqual(ambiguous.fields, {project: 3, labels: new Set([2])});
+    assert.match(ambiguous.review, /summer-trip.*Work/);
+});
+
+test("An unclear project keeps the current selection alongside other valid suggestions", () => {
+    const defaults = {project: 3, labels: new Set()};
+    const review = "Which travel project did you mean?";
+    const result = suggestedFields({...draft, labels: ["Calls"], review}, defaults, data);
+    assert.deepEqual(result, {fields: {project: 3, labels: new Set([2])}, review});
 });
 
 test("Omissions preserve context, clear instructions override it and uncertain matches are visible", () => {
