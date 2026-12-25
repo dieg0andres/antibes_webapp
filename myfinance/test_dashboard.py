@@ -4,7 +4,9 @@ from unittest.mock import patch
 from django.test import Client, override_settings
 from django.urls import reverse
 
-from .models import AnnualInvestmentGoal, Category, MonthlyBudget, MonthlyIncome, Source, Subcategory, Transaction
+from .models import (
+    AnnualInvestmentGoal, Category, MonthlyBudget, MonthlyIncome, MonthlyInvestmentPlan, Source, Subcategory, Transaction,
+)
 from .tests import FinanceTestCase
 
 
@@ -50,12 +52,15 @@ class DashboardTests(FinanceTestCase):
         self.assertContains(page, 'id="close-drawer"', count=1)
         self.assertContains(page, 'id="close"', count=1)
         self.assertContains(page, 'id="investment-progress"', count=1)
+        self.assertContains(page, 'id="plan-comparison"', count=1)
+        self.assertContains(page, f'href="{reverse("myfinance_budgets")}#investment-plan"')
         self.assertContains(page, 'id="cash-flow"', count=1)
         self.assertContains(page, 'href="' + self.data + '"')
         self.assertNotContains(page, "transactions.js")
         self.assertNotContains(page, "https://")
         self.assertEqual(page.context["snapshot"]["transactions"], [])
         self.assertEqual(page.context["snapshot"]["budgets"], [])
+        self.assertEqual(page.context["snapshot"]["investment_plans"], [])
         self.assertEqual(self.url, "/personal_finance/")
         self.assertEqual(self.data, "/personal_finance/data/")
         self.assertContains(self.client.get(reverse("myfinance_budgets")), f'href="{self.url}"')
@@ -115,6 +120,26 @@ class DashboardTests(FinanceTestCase):
             str(self.source.pk): "2026-03-05", str(card.pk): "2026-02-01", str(empty.pk): None,
         })
         self.assertEqual(len(data["transactions"]), 2)
+
+    def test_monthly_investment_plans_are_separate_exact_and_refreshable(self):
+        roth = MonthlyInvestmentPlan.objects.create(month=date(2028, 4, 1), bucket="roth", amount_cents=0)
+        other = MonthlyInvestmentPlan.objects.create(
+            month=date(2027, 5, 1), bucket="other", amount_cents=9007199254740993,
+        )
+        data = self.client.get(self.url).context["snapshot"]
+        self.assertEqual(data["investment_plans"], [
+            {"month": "2027-05", "bucket": "other", "cents": "9007199254740993"},
+            {"month": "2028-04", "bucket": "roth", "cents": "0"},
+        ])
+        self.assertEqual(data["investment_goals"], {})
+        for key in ("budgets", "transactions", "investments"):
+            self.assertEqual(data[key], [])
+        roth.amount_cents = 345
+        roth.save()
+        other.delete()
+        self.assertEqual(self.client.get(self.data).json()["investment_plans"], [
+            {"month": "2028-04", "bucket": "roth", "cents": "345"},
+        ])
 
     def test_investment_snapshot_is_separate_exact_and_omits_private_notes(self):
         expense = self.purchase()

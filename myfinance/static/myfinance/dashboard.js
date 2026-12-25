@@ -1,5 +1,5 @@
-import {breakdown, group, label, member, money, prepare, ratio, series, shift, slice, sum, summary, unbudgeted} from "./reports.js?v=6";
-import {household} from "./household.js?v=1";
+import {breakdown, group, label, member, money, prepare, ratio, series, shift, slice, sum, summary, unbudgeted} from "./reports.js?v=7";
+import {household} from "./household.js?v=2";
 import {donut, plot, svg} from "./charts.js?v=3";
 import {categoryTable} from "./category_table.js?v=3";
 import {drawer} from "./drilldown.js?v=7";

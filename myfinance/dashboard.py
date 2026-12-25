@@ -12,7 +12,9 @@ from django.views.decorators.http import require_safe
 from main.private_access import private_view
 
 from .classifications import report_categories, report_subcategories
-from .models import AnnualInvestmentGoal, InvestmentBucket, MonthlyBudget, MonthlyIncome, Source, Transaction
+from .models import (
+    AnnualInvestmentGoal, InvestmentBucket, MonthlyBudget, MonthlyIncome, MonthlyInvestmentPlan, Source, Transaction,
+)
 from .views import SYMBOLS
 
 
@@ -29,6 +31,9 @@ def snapshot():
     planned = {category for _, category, _ in plans}
     investments = Transaction.objects.of_type("investment").values_list(
         "pk", "date", "investment_bucket", "investment_direction", "amount_cents", "merchant", "source_id",
+    )
+    investment_plans = MonthlyInvestmentPlan.objects.order_by("month", "bucket").values_list(
+        "month", "bucket", "amount_cents",
     )
     goals = {}
     for year, bucket, cents in AnnualInvestmentGoal.objects.values_list("year", "bucket", "amount_cents"):
@@ -53,6 +58,10 @@ def snapshot():
         "income": {month: str(cents) for month, cents in income.items()},
         "investment_buckets": dict(InvestmentBucket.choices),
         "investment_goals": goals,
+        "investment_plans": [
+            {"month": month.strftime("%Y-%m"), "bucket": bucket, "cents": str(cents)}
+            for month, bucket, cents in investment_plans
+        ],
         "investments": [
             {"id": pk, "date": day.isoformat(), "bucket": bucket, "direction": direction,
              "cents": str(cents), "merchant": merchant, "source": source}

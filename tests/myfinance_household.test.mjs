@@ -24,6 +24,54 @@ const raw = {
 };
 const data = prepare(raw);
 
+const scheduled = prepare({...raw, investment_plans:[
+  {month:"2026-01",bucket:"bridge",cents:"0"},
+  {month:"2026-03",bucket:"roth",cents:"800"},
+  {month:"2026-03",bucket:"bridge",cents:"500"},
+  {month:"2026-03",bucket:"other",cents:"0"},
+  {month:"2026-10",bucket:"roth",cents:"3000"},
+  {month:"2028-07",bucket:"sergio",cents:"9007199254740993"},
+]});
+
+test("compare planned monthly amounts to net movements without changing actuals or annual goals", () => {
+  const {plan, ...rest} = householdReport(scheduled,"2026-03");
+  const {plan:missing, ...baseline} = householdReport(data,"2026-03");
+  assert.deepEqual(rest,baseline);
+  assert.equal(missing.total.planned,null);
+  assert.equal(plan.month,"2026-03");
+  assert.equal(plan.total.planned,1300n);
+  assert.equal(plan.total.net,-550n);
+  assert.deepEqual(plan.total.rows,rest.cash.movements);
+  assert.deepEqual(plan.buckets.map(b => [b.planned,b.net]), [
+    [800n,0n],[500n,-700n],[null,150n],[0n,0n],
+  ]);
+  assert.deepEqual(plan.buckets[1].rows, [rest.cash.movements[0]]);
+  assert.equal(householdReport(scheduled,"2026-01").plan.total.planned,0n);
+  assert.equal(householdReport(scheduled,"2026-02").plan.total.planned,null);
+  assert.deepEqual(summary(slice(scheduled,"2026-03","")),summary(slice(data,"2026-03","")));
+});
+
+test("annual plan includes later months while actuals stop today and future-only years are selectable", () => {
+  const {plan,cash} = householdReport(scheduled,"2026");
+  assert.equal(plan.total.net,cash.invested);
+  assert.equal(plan.total.planned,4300n);
+  assert.equal(plan.month,"2026-03");
+  assert.deepEqual(plan.buckets.map(b => [b.planned,b.net]), [
+    [3800n,1100n],[500n,-300n],[null,150n],[0n,0n],
+  ]);
+  assert.ok(scheduled.years.includes("2028"));
+  assert.ok(scheduled.months.includes("2028-07"));
+  assert.equal(scheduled.latest,data.latest);
+  assert.deepEqual(series(scheduled,"2026","years",""),series(data,"2026","years",""));
+  for (const period of ["2028","2028-07"]) {
+    const future = householdReport(scheduled,period);
+    assert.equal(future.plan.month,"2028-07");
+    assert.equal(future.plan.total.planned,9007199254740993n);
+    assert.equal(future.plan.total.net,null);
+    assert.equal(future.cash.left,null);
+  }
+});
+
 test("monthly cash flow and calendar-year progress have different start dates and the same cutoff", () => {
   const report = householdReport(data,"2026-03");
   assert.deepEqual(report.total,{net:950n, goal:3000n, met:1, count:2});

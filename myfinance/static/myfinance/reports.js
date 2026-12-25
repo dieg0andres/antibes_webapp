@@ -47,14 +47,16 @@ export function prepare(raw, selected = "") {
     merchant: row.merchant || raw.investment_buckets[row.bucket],
     value: BigInt(row.cents) * (row.direction === "withdrawal" ? -1n : 1n),
   }));
-  const periods = new Set([...transactions, ...budgets, ...investments].map(row => row.month));
+  const investment_plans = (raw.investment_plans || []).map(row => ({...row, value:BigInt(row.cents)}));
+  const periods = new Set([...transactions, ...budgets, ...investments, ...investment_plans].map(row => row.month));
   for (const key of [...Object.keys(raw.investment_goals || {}), ...Object.keys(raw.income || {})]) periods.add(key);
   const today = raw.today.slice(0, 7);
   periods.add(today);
   if (/^[1-9][0-9]{3}(-(0[1-9]|1[0-2]))?$/.test(selected)) periods.add(selected);
   const years = [...new Set([...periods].map(key => key.slice(0, 4)))].sort();
   const months = years.flatMap(year => Array.from({length: 12}, (_, i) => shift(year + "-01", i)));
-  return {...raw, transactions, investments, budgets, years, months, latest: transactions[0]?.month || today};
+  return {...raw, transactions, investments, investment_plans, budgets, years, months,
+    latest: transactions[0]?.month || today};
 }
 
 export function group(items, key) {

@@ -153,6 +153,29 @@ svg [role=button] { cursor:pointer; }
 .cash-line.balance:last-of-type strong { font-size:clamp(18px,1.52vw,23px); color:var(--accent); letter-spacing:-.6px; }
 .cash-line.balance strong.negative { color:var(--error); }
 .income-gap, .coverage-note { font-size:12px; margin-top:10px; }
+.plan-panel { grid-column:1/-1; }
+#plan-comparison { display:grid; grid-template-columns:auto repeat(5,minmax(0,1fr)); margin-top:14px; }
+.plan-item {
+  display:grid; grid-template-rows:1fr auto auto; align-items:end; text-align:right; gap:9px;
+  padding:8px 12px; border-left:1px solid var(--line); font-size:14px; color:var(--secondary);
+}
+.plan-item > :first-child { font-size:13px; font-weight:550; }
+.plan-item .icon { width:13px; height:13px; margin-left:3px; color:var(--muted); }
+.plan-item strong { color:var(--ink); }
+.plan-item:nth-child(2) { background:var(--tint); border-radius:12px; border:0; }
+.plan-item:nth-child(2) strong, button.plan-item:hover > :first-child { color:var(--accent); }
+button.plan-item:hover { background:var(--highlight); }
+.plan-labels { color:var(--muted); text-align:left; border:0; padding-left:0; font-size:13px; }
+@media(max-width:925px) {
+  #plan-comparison { grid-template-columns:1fr; }
+  .plan-item {
+    grid-template-columns:1.3fr 1fr 1fr; grid-template-rows:auto; align-items:center; min-height:44px;
+    padding-inline:8px; font-size:13px; border:0; border-bottom:1px solid var(--line); text-align:right;
+  }
+  .plan-item:last-child, .plan-labels { border:0; }
+  .plan-item > :first-child { text-align:left; }
+  .plan-labels { min-height:0; }
+}
 @media(max-width:600px) {
   .goal-summary { grid-template-columns:1fr 1fr; font-size:17px; }
   .goal-summary span:nth-child(2) { text-align:right; }
