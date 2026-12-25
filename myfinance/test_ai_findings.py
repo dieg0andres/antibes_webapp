@@ -5,6 +5,7 @@ from datetime import date
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from ai.client import AIError
 from . import ai_analysis, ai_questions
 from .assistant import _reply
 from .models import MonthlyBudget, Subcategory, Transaction
@@ -48,6 +49,24 @@ class FindingsTests(FinanceTestCase):
         provider.assert_called_once()
         self.assertEqual(result["text"], "You spent $531.00 after refunds in March 2025.")
         self.assertFalse(result["rows"] or result["transactions"])
+
+    def test_overflow_uses_only_verified_results_from_completed_batches(self):
+        script = [
+            response(report_reply(report="synthesize", **MARCH)),
+            tool_reply(call(1, "activity", activity(**MARCH))),
+            tool_reply(call(2, "activity", self.comparison), call(3, "coverage", {})),
+        ]
+        with patch.object(ai_analysis, "MAX_TOOL_CALLS", 2):
+            with patch("ai.client._response", side_effect=[*script, response({
+                "primary": 1, "answer": "March spending was {{r1.total_cents}}. I could not verify the drivers.",
+            })]) as provider:
+                result = _reply("Review March spending and its drivers.", {}, 0, False)
+            self.assertEqual(provider.call_args.kwargs["tool_choice"], "none")
+            self.assertEqual(result["text"], "March spending was $531.00. I could not verify the drivers.")
+            for invalid in ("{{r2.change_cents}}.", "I found $999.00. {{r1.total_cents}}."):
+                with patch("ai.client._response", side_effect=[*script, response({"primary": 1, "answer": invalid})]):
+                    with self.assertRaisesRegex(AIError, "couldn’t verify"):
+                        _reply("Review March spending and its drivers.", {}, 0, False)
 
     def test_multipart_investigation_from_router_through_calculation_and_rendering(self):
         before = list(Transaction.objects.values())

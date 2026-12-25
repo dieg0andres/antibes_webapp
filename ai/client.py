@@ -139,7 +139,7 @@ def _remaining(deadline):
 
 
 @sensitive_variables()
-def _calls(output, functions, seen, max_calls):
+def _calls(output, functions, seen):
     """Validate the entire batch before dispatching any of its read-only calls."""
     calls = []
     for item in output:
@@ -149,8 +149,6 @@ def _calls(output, functions, seen, max_calls):
                 or item.name not in functions or not isinstance(item.arguments, str)
                 or not re.fullmatch(r"[a-zA-Z0-9_-]{1,256}", item.call_id) or item.call_id in seen):
             raise AIError(INVALID)
-        if len(seen) >= max_calls:
-            raise AIError("The analysis needs more steps. Try a narrower question.")
         args = _object(item.arguments)
         if args.keys() != functions[item.name].keys():
             raise AIError(INVALID)
@@ -173,17 +171,30 @@ def run_tools(instructions, data, tools, execute, schema, *, effort="high", dead
             raise AIError(INVALID)
         history = [{"role": "user", "content": json.dumps(data, ensure_ascii=False, allow_nan=False)}]
         seen = set()
+        remaining = max_calls
         while True:
+            guidance = (f"Tool calls remaining: {remaining}. Each call in a batch counts separately. "
+                        "Prioritize the essential evidence and calculations. Finish as soon as you can."
+                        if remaining else
+                        "Tool calls remaining: 0. Give your final answer now using only completed results. "
+                        "Clearly state what you could not verify. Never guess missing results.")
             response = _response(
-                instructions=instructions, input=history.copy(), tools=tools, text=_format(schema),
+                instructions=instructions + "\n\n" + guidance, input=history.copy(), tools=tools, text=_format(schema),
                 effort=effort, timeout=_remaining(deadline), max_output_tokens=6000,
-                tool_choice="auto" if len(seen) < max_calls else "none",
+                tool_choice="auto" if remaining else "none",
                 include=["reasoning.encrypted_content"], allow_calls=True,
             )
             _remaining(deadline)
-            calls = _calls(response.output, functions, seen, max_calls)
+            calls = _calls(response.output, functions, seen)
             if not calls:
                 return _object(response.output_text)
+            if not remaining:
+                raise AIError(INVALID)
+            if len(calls) > remaining:
+                # Drop the entire batch. Replay only completed work for one final, tool-free answer.
+                remaining = 0
+                continue
+            remaining -= len(calls)
             # Replay all output, including encrypted reasoning, in the same order.
             history.extend(response.output)
             for item, args in calls:

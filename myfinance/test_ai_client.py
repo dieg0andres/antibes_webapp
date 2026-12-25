@@ -180,17 +180,40 @@ class SharedAITests(SimpleTestCase):
     def test_finance_tool_limit_counts_individual_calls_across_rounds(self):
         from .ai_analysis import MAX_TOOL_CALLS
 
-        first = tool_reply(*(function_call(f"first_{i}") for i in range(9)))
-        second = tool_reply(*(function_call(f"next_{i}") for i in range(9)))
+        first = tool_reply(*(function_call(f"first_{i}") for i in range(19)))
+        second = tool_reply(*(function_call(f"next_{i}") for i in range(19)))
         self.create.side_effect = [first, second, self.reply]
         self.assertEqual(self.run_tools(max_calls=MAX_TOOL_CALLS), {"result": 2})
-        self.assertEqual(self.execute.call_count, 18)
-        self.assertEqual(self.create.call_args.kwargs["tool_choice"], "none")
+        self.assertEqual(self.execute.call_count, 38)
+        for request, remaining in zip(self.create.call_args_list, (38, 19, 0), strict=True):
+            self.assertIn(f"Tool calls remaining: {remaining}.", request.kwargs["instructions"])
+            self.assertEqual(request.kwargs["tool_choice"], "auto" if remaining else "none")
         self.execute.reset_mock()
-        self.create.side_effect = [first, second, tool_reply(function_call("nineteen"))]
+        self.create.side_effect = [first, second, tool_reply(function_call("extra"))]
         with self.assertRaises(client.AIError):
             self.run_tools(max_calls=MAX_TOOL_CALLS)
-        self.assertEqual(self.execute.call_count, 18)
+        self.assertEqual(self.execute.call_count, 38)
+
+    def test_oversized_batch_finishes_once_with_only_completed_results(self):
+        first = tool_reply(*(function_call(f"first_{i}") for i in range(36)))
+        oversized = tool_reply(*(function_call(f"next_{i}") for i in range(3)))
+        self.create.side_effect = [first, oversized, self.reply]
+        self.assertEqual(self.run_tools(max_calls=38), {"result": 2})
+        self.assertEqual(self.execute.call_count, 36)
+        _, second, final = self.create.call_args_list
+        self.assertIn("Tool calls remaining: 2.", second.kwargs["instructions"])
+        self.assertEqual(final.kwargs["input"], second.kwargs["input"])
+        self.assertEqual(final.kwargs["tool_choice"], "none")
+        self.assertIn("Tool calls remaining: 0.", final.kwargs["instructions"])
+        self.assertIn("could not verify", final.kwargs["instructions"])
+
+    def test_oversized_batch_cannot_extend_the_deadline(self):
+        self.clock.monotonic.side_effect = [10, 97, 98]
+        self.create.side_effect = [tool_reply(function_call(), function_call("call_2")), self.reply]
+        with self.assertRaisesRegex(client.AIError, "too long"):
+            self.run_tools(max_calls=1)
+        self.execute.assert_not_called()
+        self.create.assert_called_once()
 
     def test_disallow_hosted_tools_ambiguous_names_and_loose_schemas(self):
         for tools in [[{"type": "web_search"}], self.tools * 2, [{**self.tools[0], "strict": False}]]:
@@ -225,9 +248,15 @@ class SharedAITests(SimpleTestCase):
         with self.assertRaises(client.AIError):
             self.run_tools()
         self.execute.assert_called_once()
-        self.create.side_effect = [tool_reply(function_call(), function_call("call_2"))]
+        self.create.side_effect = [tool_reply(function_call(), function_call("call_2")), self.reply]
+        self.assertEqual(self.run_tools(max_calls=1), {"result": 2})
+        self.assertEqual(self.create.call_args.kwargs["tool_choice"], "none")
+        self.assertEqual(len(self.create.call_args.kwargs["input"]), 1)
+        self.create.reset_mock()
+        self.create.side_effect = [tool_reply(function_call(), function_call("call_2", name="write")), self.reply]
         with self.assertRaises(client.AIError):
             self.run_tools(max_calls=1)
+        self.create.assert_called_once()
         self.execute.assert_called_once()
 
     def test_errors_hide_tool_data_and_never_retry_calls(self):
