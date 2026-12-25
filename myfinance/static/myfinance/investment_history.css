@@ -6,6 +6,13 @@
 .history-review .caution { color:var(--gold); }
 .history-review .error { padding-bottom:14px; color:var(--error); }
 .history-review .live-note { color:var(--secondary); margin:0 0 16px; line-height:1.5; }
+.receipt { padding:18px 22px; margin-bottom:16px; border-color:var(--halo); }
+.receipt h2 { color:var(--accent); }
+.receipt p { color:var(--secondary); }
+.close-option { text-align:center; margin-top:30px; }
+.close-option button { min-height:44px; }
+.close-option button:disabled { color:var(--muted); opacity:.72; }
+.confirm { scroll-margin-top:90px; }
 .finish > summary { cursor:pointer; color:var(--secondary); font-weight:570; }
 .finish p { margin-top:12px; line-height:1.5; }
 .password { display:grid; gap:7px; margin-top:18px; max-width:340px; }
@@ -92,9 +99,12 @@
   .actions .btn { width:100%; }
   .tray { padding:10px; gap:6px; }
   .tray .btn { padding:0 9px; }
+  [data-review] .tray { flex-wrap:wrap; gap:6px; }
+  [data-review] .tray .btn { flex:1 0 max-content; min-height:42px; justify-content:center; }
+  [data-review] .tray span { flex:auto; text-align:center; }
 }
 @media print {
-  .mast, .actions, .confirm, .finish, #print { display:none; }
+  .mast, .actions, .confirm, .finish, .close-option, #print { display:none; }
   .history-review, .history-review * { color:black !important; background:white !important; box-shadow:none !important; }
   .history-review .impact, .years .box, .change { break-inside:avoid; }
 }

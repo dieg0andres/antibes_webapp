@@ -789,23 +789,28 @@ requires entering the shared Antibes password again.
    for the group or for individual rows. Leave uncertain entries unchanged.
    The groups are suggestions and may miss investments with unrelated labels.
 2. Check the proposed category budgets and any archives separately. They start
-   unchanged. Choose **Preview changes** and review the transactions and
-   yearly totals. Use **Edit selection** to revise the batch. Leaving the
-   page without applying discards the draft.
+   unchanged. Choose **Review before saving** and review the transactions and
+   yearly totals. Use **Edit selection** to revise the batch. The preview
+   is still unsaved. Keep this tab open until you see a receipt.
 3. Acknowledge any matching amounts, approve the listed changes, enter the
-   password and choose **Apply to live records**. Each batch requires a fresh,
+   password and choose **Save and apply changes**. Each batch requires a fresh,
    verified [manual backup](database_backup.md#manual-backups). The app checks
    the ledger again, saves the batch in one transaction and verifies totals
    before committing. An expired preview (one hour), a changed ledger or a
-   failed backup blocks the write. The receipt shows the backup filename.
+   failed backup blocks the write. The **Changes saved** receipt shows how
+   many transactions were recategorized, any budget or classification edits
+   and the backup filename.
 4. Repeat as needed. Previously moved transactions leave the candidate list.
    Unchanged suggestions can remain even when you are finished. Use **Print
    reconciliation** before leaving a receipt if you want to keep it.
-5. After the last batch, open **Finish review**, confirm and enter the password,
-   then choose **Close bulk review**. This discards unsaved selections, removes
-   the link and blocks the URL and outstanding approvals on all devices.
-   Existing records and manual backup pairs remain. No restart or further
-   cleanup is required.
+5. After the last batch, choose **Close bulk review…** on the receipt or
+   from an unchanged selection page. The server checks the full selection
+   before offering the close confirmation. Save or undo pending changes first.
+   Browsers with Web Locks also check for drafts in other tabs of the same
+   browser profile. Drafts are private to each tab, so check other devices
+   before closing. Confirm and enter the password to remove the link and
+   disable bulk editing on all devices. Closing leaves saved records and
+   backup pairs intact. No restart or further cleanup is required.
 
 The live review is off by default. On explicit authorization for a new review,
 the P1 application owner can open it once on the mounted production volume

@@ -305,17 +305,24 @@ def password_error(status):
     return "Check your Antibes password and try again."
 
 
+def close_token(opened):
+    # Issue only after checking a complete, clean draft or committing a batch.
+    return signing.dumps(opened, salt=SALT + ".close")
+
+
 def finish_review(request, opened, form):
-    if (opened == "local" or set(form) != {"opening", "finish", "password"}
-            or form["opening"] != opened or form["finish"] != "yes"):
+    if (opened == "local" or set(form) != {"close_token", "finish", "password"}
+            or form["finish"] != "yes"
+            or signing.loads(form["close_token"], salt=SALT + ".close", max_age=3600) != opened):
         raise signing.BadSignature
     status = confirm_password(request)
     if status != 200:
         return render(request, "myfinance/investment_history.html", {
-            "live": True, "opening": opened, "finish_error": password_error(status),
+            "live": True, "opening": opened, "closing": True,
+            "close_token": form["close_token"], "finish_error": password_error(status),
         }, status=status)
     history_access.finish(opened)
-    messages.success(request, "Investment history review closed. Saved changes are in place.")
+    messages.success(request, "Bulk review closed. No records changed when closing.")
     return redirect("myfinance_investments")
 
 
@@ -344,7 +351,7 @@ def review(request):
         with transaction.atomic():
             current = version(opened)
             if post:
-                if action == "preview":
+                if action == "preview" or (live and action == "check_close"):
                     if form.pop("version", []) != [current]:
                         raise signing.BadSignature
                     fields = form.dict()
@@ -359,13 +366,19 @@ def review(request):
             error = ""
             try:
                 changes, edits, retire = prepare(data, fields)
-                if post and action != "edit" and not (changes or edits or retire):
+                if action in ("preview", "apply") and not (changes or edits or retire):
                     raise ValidationError("Choose at least one change to preview.")
             except ValidationError as exc:
-                if action != "preview":
+                if action not in ("preview", "check_close"):
                     raise
                 error = exc.messages[0]
                 changes, edits, retire = [], [], []
+            if action == "check_close" and not error:
+                if not (changes or edits or retire):
+                    return render(request, "myfinance/investment_history.html", {
+                        "live": True, "opening": opened, "closing": True, "close_token": close_token(opened),
+                    })
+                error = "You have unsaved changes. Review and save them or undo them before closing."
             after = projection(before, changes, edits)
             initial, final = combined(before), combined(after)
             totals_row = summary(None, initial, final)
@@ -384,9 +397,12 @@ def review(request):
             else:
                 # Keep the original preview and expiry. Never echo the password.
                 preview, token, error = True, form["token"], password_error(status)
+        applied = action == "apply" and status == 200
         data.update({
             "live": live, "opening": opened, "backup": backup,
-            "error": error, "version": current, "preview": preview, "applied": action == "apply" and status == 200,
+            "error": error, "version": current, "preview": preview, "applied": applied,
+            "close_token": close_token(opened) if live and applied else "",
+            "change_count": len(changes) + len(edits) + len(retire),
             "token": token,
             "changes": changes, "edits": edits, "retire": retire, "warnings": warnings, "total": totals_row,
             "before_spending": initial["spending"], "before_invested": sum(initial[k] for k in InvestmentBucket.values),
