@@ -12,7 +12,10 @@ from unfold.contrib.filters.admin import DropdownFilter
 from unfold.widgets import UnfoldAdminDecimalFieldWidget, UnfoldAdminTextInputWidget
 
 from .forms import ENTRY_TYPES, AmountForm, FinanceForm, TransactionEntryForm
-from .models import AnnualInvestmentGoal, Category, MonthlyBudget, MonthlyIncome, Source, Subcategory, Transaction
+from .models import (
+    AnnualInvestmentGoal, Category, MonthlyBudget, MonthlyIncome, MonthlyInvestmentPlan,
+    Source, Subcategory, Transaction,
+)
 
 
 class AdminAmountForm(AmountForm):
@@ -148,8 +151,33 @@ class MonthlyBudgetAdmin(AmountAdmin):
         return (obj is None or obj.category_id is not None) and super().has_delete_permission(request, obj)
 
 
+class InvestmentPlanAdmin(AmountAdmin):
+    # Keep edits in the version-checked MyFinance forms.
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(MonthlyInvestmentPlan)
+class MonthlyInvestmentPlanAdmin(InvestmentPlanAdmin):
+    list_display = ("month", "bucket", "amount", "open_month")
+    fields = readonly_fields = list_display
+    list_filter = ("bucket",)
+    date_hierarchy = "month"
+
+    @admin.display(description="Budgets")
+    def open_month(self, obj):
+        url = reverse("myfinance_budgets", query={"month": obj.month.strftime("%Y-%m")})
+        return format_html('<a href="{}">Open month</a>', url)
+
+
 @admin.register(AnnualInvestmentGoal)
-class AnnualInvestmentGoalAdmin(AmountAdmin):
+class AnnualInvestmentGoalAdmin(InvestmentPlanAdmin):
     # Keep private notes in the shared, version-checked annual editor.
     list_display = ("year", "bucket", "amount", "open_year")
     fields = readonly_fields = list_display
@@ -159,15 +187,6 @@ class AnnualInvestmentGoalAdmin(AmountAdmin):
     def open_year(self, obj):
         url = reverse("myfinance_investments", query={"year": obj.year})
         return format_html('<a href="{}">Open year</a>', url)
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        return False
 
 
 class IncomeFilter(DropdownFilter):

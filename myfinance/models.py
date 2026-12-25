@@ -147,6 +147,28 @@ class AnnualInvestmentGoal(MoneyRecord):
         return f"{self.year} · {self.get_bucket_display()}"
 
 
+class MonthlyInvestmentPlan(MoneyRecord):
+    """A scheduled contribution, independent of expense plans and actual movements."""
+
+    month = models.DateField()
+    bucket = models.CharField("subcategory", max_length=12, choices=InvestmentBucket)
+
+    class Meta:
+        ordering = ["-month", "bucket"]
+        constraints = [
+            models.UniqueConstraint(fields=["month", "bucket"], name="investment_plan_month_bucket"),
+            models.CheckConstraint(condition=Q(month__endswith="-01"), name="investment_plan_first_of_month"),
+            models.CheckConstraint(condition=Q(bucket__in=InvestmentBucket.values), name="investment_plan_bucket"),
+        ]
+
+    def clean(self):
+        if isinstance(self.month, date) and MonthlyBudget.objects.filter(month=self.month, category=None).exists():
+            raise ValidationError("Historical budget months are locked.")
+
+    def __str__(self):
+        return f"{self.month:%Y-%m} · {self.get_bucket_display()}"
+
+
 class TransactionQuerySet(models.QuerySet):
     def of_type(self, entry_type):
         if entry_type == "investment":
