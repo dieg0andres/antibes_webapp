@@ -745,6 +745,40 @@ change years or open a link such as `/personal_finance/investments/?year=2027`.
 - Record movements in **Transactions**. Saving goals leaves earlier classifications
   and monthly expense budgets unchanged.
 
+### Local review of investment history
+
+Use a dedicated development worktree and its own SQLite database. Load a
+verified offline ledger fixture and keep a verified baseline before reviewing
+changes. Keep both files out of Git. To open the review on that copy, start
+the development server with `MYFINANCE_HISTORY_REVIEW=True`, then choose
+**Investments → Review investment history**. The tool also requires debug
+mode, the local directory setting and a loopback request.
+
+- Review proposed Roth and 529 contributions. Open a group to check individual
+  dates, amounts, descriptions, notes and original ExpensesDB row numbers.
+  Custodial accounts, annuities, possible refunds and other uncertain matches
+  start unselected. A transfer requires a direction as well as a destination.
+  Previously tagged investments and zero amounts are skipped.
+- Check separately for withdrawals in deposits recorded as income. The tool
+  flags possible matches in saved statement deposits. It leaves income totals
+  alone because aggregate income cannot identify an individual withdrawal.
+- Review any affected category allocations by month. Clear an amount to
+  remove the allocation and its note, or enter zero to retain a zero plan.
+  An amount change preserves the note. Locked totals and archived allocations
+  stay read-only. A mixed category can keep its unrelated subcategories.
+  Archiving requires resolving the selected classification's remaining
+  transactions and any allocations that would become read-only.
+- **Preview changes** shows each transaction and the before and proposed
+  totals by year. **Edit selection** goes back without saving. Check flagged
+  same-day amounts individually. Use **Print reconciliation** to save a
+  private copy of the report. Annual goals are set on the Investments page.
+- **Apply to local copy** checks the signed preview against the current ledger
+  and applies the entire selection in one transaction. A changed ledger or an
+  expired preview requires a fresh review. The original transaction IDs and
+  import links stay intact. The offline import verifier expects the original
+  classifications, so run it before applying corrections. Changes to a local
+  copy never propagate to another database through Git.
+
 ## Monthly budgets
 
 Open **Budgets** in MyFinance, choose **Shortcuts → Monthly budgets** in the directory

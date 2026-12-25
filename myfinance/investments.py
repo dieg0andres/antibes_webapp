@@ -18,6 +18,7 @@ from django.views.decorators.http import require_http_methods
 from main.private_access import private_view
 
 from .models import AnnualInvestmentGoal, InvestmentBucket, InvestmentDirection, Transaction
+from .investment_history import enabled as history_enabled
 from .monthly import CurrencyField, PeriodForm
 from .views import dollars
 
@@ -145,7 +146,7 @@ def investments(request):
         messages.success(request, f"{year} investment goals saved.")
         return redirect(reverse("myfinance_investments", query={"year": year}))
     return render(request, "myfinance/investments.html", {
-        "year": year, "current": current, "form": form, "version": version,
+        "year": year, "current": current, "form": form, "version": version, "history_enabled": history_enabled(request),
         "previous": year - 1 if year > 1000 else None, "following": year + 1 if year < 9999 else None,
         **report,
     })

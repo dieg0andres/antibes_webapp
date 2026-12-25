@@ -49,6 +49,7 @@ BRIDGE_SCREENS = {
     "calendar": "Calendar", "weather": "Weather", "stocks": "Stocks", "glance": "At a Glance",
 }
 DATA = {
+    "myfinance_investment_history": ("Review MyFinance investment history", "Local copy only"),
     "myfinance_import_review": ("Review MyFinance statement", "Import ID"),
     "myfinance_import_data": ("MyFinance statement entries and decisions", "Import ID"),
     "myfinance_data": ("MyFinance dashboard data", "GET"),
@@ -171,6 +172,8 @@ def build_directory():
         elif name in DATA:
             title, note = DATA[name]
             if name.startswith("myfinance_import_") and not settings.MYFINANCE_AI_ENABLED:
+                row["url"], note = None, "Disabled"
+            if name == "myfinance_investment_history" and not settings.MYFINANCE_HISTORY_REVIEW:
                 row["url"], note = None, "Disabled"
             groups["Data endpoints"].append({**row, "title": title, "note": note})
         elif name in ACTION_LABELS:

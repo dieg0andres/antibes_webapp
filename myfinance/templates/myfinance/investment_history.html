@@ -1,0 +1,164 @@
+{% extends "myfinance/base.html" %}
+{% load static %}
+{% block title %}Investment history{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/investment_history.css' %}?v=1">{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/investment_history.js' %}?v=1"></script>{% endblock %}
+{% block content %}
+<div class="history-review">
+  <div class="heading">
+    <div>
+      <p class="eyebrow">Investments · Local copy</p>
+      <h1>{% if applied %}Changes applied{% elif preview %}Review proposed changes{% else %}Investment history{% endif %}</h1>
+      {% if start %}<p>{{ start.date|date:"M j, Y" }} – {{ end.date|date:"M j, Y" }} · {{ records }} transactions</p>{% endif %}
+    </div>
+    {% if preview or applied %}<button class="btn" type="button" id="print">Print reconciliation</button>{% endif %}
+  </div>
+  {% if stale %}
+    <section class="glass box" role="alert">
+      <h2>Review the latest records</h2>
+      <p>This request could not be applied. The review may have expired or the records may have changed.</p>
+      <a class="btn primary" href="{% url 'myfinance_investment_history' %}">Start a fresh review</a>
+    </section>
+  {% else %}
+    {% if error %}<p role="alert" class="error">{{ error }} No records changed.</p>{% endif %}
+    <section class="glass impact" aria-label="Reconciliation" aria-live="polite">
+      <div><span>Transactions {% if applied %}moved{% else %}selected{% endif %}</span>
+        <strong><b id="selected">{{ changes|length }}</b> <small>of {{ count }}</small></strong>
+        <p>{% if applied %}Local ledger updated{% elif preview %}Awaiting confirmation{% else %}Review before applying{% endif %}</p>
+      </div>
+      <div><span>Net spending</span><strong id="spent" data-before="{{ before_spending }}">{{ total.after.spent }}</strong><p>Before {{ total.before.spent }}</p></div>
+      <div><span>Net invested</span><strong class="accent" id="invested" data-before="{{ before_invested }}">{{ total.after.invested }}</strong><p>Before {{ total.before.invested }}</p></div>
+      <div><span>Expense budgets</span><strong>{{ total.after.budget }}</strong><p>{% if preview or applied %}Before {{ total.before.budget }}{% else %}{{ locked_count }} locked month{{ locked_count|pluralize }}{% endif %}</p></div>
+    </section>
+    {% if preview or applied %}
+      <section class="years">
+      {% for result in years %}
+        <div class="glass box">
+          <h2>{{ result.year }}</h2>
+          <div class="delta muted"><span></span><span>Before</span><span>{% if applied %}After{% else %}Proposed{% endif %}</span></div>
+          <div class="delta"><strong>Net spending</strong><span>{{ result.before.spent }}</span><strong>{{ result.after.spent }}</strong></div>
+          <div class="delta"><strong>Net invested</strong><span>{{ result.before.invested }}</span><strong class="accent">{{ result.after.invested }}</strong></div>
+          {% for label,original,new in result.buckets %}
+            <div class="delta sub"><span>{{ label }}</span><span>{{ original }}</span><span>{{ new }}</span></div>
+          {% endfor %}
+          <div class="delta"><strong>Expense budgets</strong><span>{{ result.before.budget }}</span><strong>{{ result.after.budget }}</strong></div>
+          <p>Annual investment goal · {{ result.before.goal|default:"Not set" }}</p>
+        </div>
+      {% endfor %}
+      </section>
+      <section class="glass box">
+        <h2>Transaction changes · {{ changes|length }}</h2>
+        {% for row in changes %}
+          <div class="change">
+            <div><strong>{{ row.item.merchant_label }}</strong><p>{{ row.item.date|date:"M j, Y" }} · {{ row.item.source }} · #{{ row.item.pk }}{% if row.item.expensesdb_row %} · ExpensesDB row {{ row.item.expensesdb_row }}{% endif %}</p>
+              {% if row.repeat %}<p class="caution">Same date and amount · {{ row.item.description }}</p>{% endif %}
+            </div>
+            <div>{{ row.original }}<p class="accent">{{ row.destination }} · {{ row.movement }}</p></div>
+            <strong>{{ row.amount }}</strong>
+          </div>
+        {% empty %}<p>No transactions will move.</p>{% endfor %}
+      </section>
+      <section class="glass box">
+        <h2>Budgets and classifications</h2>
+        {% for entry in edits %}<p>{{ entry.plan.month|date:"M Y" }} · {{ entry.plan.category }} · {{ entry.before }} → {{ entry.after }}{% if entry.cents == None and entry.plan.basis %} · Includes its budget note{% endif %}</p>{% empty %}<p>No monthly allocations changed.</p>{% endfor %}
+        {% for entry in retire %}<p>Archive · {{ entry.label }} · {{ entry.detail }}</p>{% empty %}<p>No classifications archived.</p>{% endfor %}
+        <p>{{ locked_count }} locked month{{ locked_count|pluralize }} · {{ locked_amount }} preserved. Income and annual goals stay unchanged.</p>
+      </section>
+      {% if preview %}
+        <form method="post" class="glass box confirm">
+          {% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
+          <h2>Apply to this local copy?</h2>
+          <p>Only the listed changes will be saved. The source snapshot and production ledger stay untouched.</p>
+          {% if warnings %}<label class="check"><input type="checkbox" name="checked" value="yes" required>I checked the flagged entries with matching dates and amounts.</label>{% endif %}
+          <div class="actions"><button name="step" value="edit" formnovalidate class="btn">Edit selection</button>
+            <button class="btn primary" name="step" value="apply">Apply to local copy</button></div>
+        </form>
+      {% else %}
+        <div class="actions"><a class="btn" href="{% url 'myfinance_investment_history' %}">Review remaining entries</a><a class="btn primary" href="{% url 'myfinance_investments' %}">View investments</a></div>
+      {% endif %}
+    {% else %}
+      <form method="post" id="history-form" autocomplete="off">
+        {% csrf_token %}<input type="hidden" name="version" value="{{ version }}"><input type="hidden" name="step" value="preview">
+        <div class="section-heading">
+          <div><h2>Possible investments</h2><p>Open a group to check individual entries. Only selected rows move.</p></div>
+          <button type="button" id="clear" class="link" hidden>Clear selection</button>
+        </div>
+        <div class="glass candidates">
+          {% for group in groups %}
+            <details class="candidate" data-group="{{ group.id }}">
+              <summary>
+                <svg class="icon"><use href="#chevron"/></svg>
+                <span class="name">{{ group.name }}<small>{{ group.rows|length }} entr{{ group.rows|length|pluralize:"y,ies" }}</small></span>
+                <span class="explanation">{% if group.id == "roth" or group.id == "college" %}Suggested · {% endif %}{{ group.hint }}</span>
+                <strong>{{ group.amount }}</strong>
+                <span class="status"></span>
+              </summary>
+              {% if group.rows|length > 1 %}
+              <div class="bulk" hidden><label>Set all {{ group.rows|length }} entries
+                <select><option value="choose">Choose a destination</option><option value="">Keep unchanged</option>
+                  {% for value,label in group.rows.0.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                </select></label>
+              </div>
+              {% endif %}
+              {% for row in group.rows %}
+                <div class="movement">
+                  <div><strong>{{ row.item.merchant_label }}</strong>
+                    <p>{{ row.item.date|date:"M j, Y" }} · {{ row.item.source }}</p>
+                  </div>
+                  <div>
+                    {{ row.item.subcategory|default:row.item.type_label }}
+                    <details class="evidence"><summary>{% if row.repeat %}<span class="caution">Check same date and amount</span>{% else %}View details{% endif %}</summary>
+                      <p>Transaction #{{ row.item.pk }}{% if row.item.expensesdb_row %} · ExpensesDB row {{ row.item.expensesdb_row }}{% endif %}</p>
+                      {% if row.item.description %}<p>{{ row.item.description }}</p>{% endif %}
+                      {% if row.item.comments %}<p>{{ row.item.comments }}</p>{% endif %}
+                    </details>
+                  </div>
+                  <strong>{{ row.amount }}</strong>
+                  <select class="destination" name="{{ row.key }}" data-cents="{{ row.item.amount_cents }}" data-kind="{{ row.item.kind }}" aria-label="Destination for {{ row.item.merchant_label }} on {{ row.item.date|date:'M j, Y' }}, transaction {{ row.item.pk }}">
+                    <option value="">Keep unchanged</option>
+                    {% for value,label in row.choices %}<option value="{{ value }}"{% if row.value == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                  </select>
+                </div>
+              {% endfor %}
+            </details>
+          {% empty %}<p class="box">No further investment candidates found.</p>{% endfor %}
+        </div>
+        <div class="section-heading"><h2>Budget review</h2></div>
+        <section class="glass box">
+          <h3>{{ locked_count }} locked month{{ locked_count|pluralize }} · {{ locked_amount }}</h3>
+          <p>Historical monthly totals stay fixed. A category allocation can cover both spending and investments.</p>
+          {% for entry in allocations %}
+            <div class="decision">
+              <div><strong>{{ entry.plan.category }} · {{ entry.plan.month|date:"M Y" }}</strong>
+                <p>{{ entry.before }}{% if not entry.plan.category.active %} · Archived{% endif %}</p>
+                {% if entry.plan.basis %}<p>{{ entry.plan.basis }}</p>{% endif %}
+              </div>
+              {% if entry.plan.category.active %}
+                <label>New amount <input type="text" inputmode="decimal" name="{{ entry.key }}" value="{{ entry.value }}" placeholder="Remove"></label>
+              {% endif %}
+            </div>
+          {% empty %}<p>No category allocations to adjust for these investments.</p>{% endfor %}
+          {% if allocations %}<p>Clear the amount to remove an allocation and its note. Enter 0 to keep a zero budget. The preview shows the new total.</p>{% endif %}
+          {% for entry in archives %}
+            <div class="decision"><div><strong>{{ entry.label }}</strong><p>{{ entry.detail }}</p></div>
+              <select name="{{ entry.key }}" aria-label="Archive {{ entry.label }}"><option value="keep">Keep active</option><option value="archive"{% if entry.archive %} selected{% endif %}>Archive after moving</option></select>
+            </div>
+          {% endfor %}
+          {% if archives %}<p>Archive a classification only after moving all its transactions and resolving any monthly allocations.</p>{% endif %}
+        </section>
+        <section class="glass box">
+          <h2>Withdrawals and annual goals</h2>
+          <p>Checked {{ refunds }} refund{{ refunds|pluralize }} and {{ deposit_count }} saved income deposit{{ deposit_count|pluralize }}. Monthly income totals alone cannot identify withdrawals.</p>
+          {% for credit in credits %}<p class="caution">{{ credit.date }} · {{ credit.text }} · {{ credit.amount }} · <a class="link" target="_blank" rel="noopener" href="{% url 'myfinance_income' %}?month={{ credit.month }}">Review income</a></p>{% endfor %}
+          <p>Set goals separately in Investments. Historical contributions do not set a target.</p>
+          <div class="links">{% for result in years %}<a href="{% url 'myfinance_investments' %}?year={{ result.year }}" class="link">{{ result.year }} · {{ result.before.goal|default:"Set goals" }} <svg class="icon"><use href="#chevron"/></svg></a>{% endfor %}</div>
+        </section>
+        <div class="glass tray">
+          <span id="selection-count" aria-live="polite">{{ changes|length }} selected</span>
+          <button type="submit" class="btn primary">Preview changes <svg class="icon"><use href="#chevron"/></svg></button>
+        </div>
+      </form>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

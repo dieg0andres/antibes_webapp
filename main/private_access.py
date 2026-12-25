@@ -22,7 +22,7 @@ MAX_AGE = 400 * 24 * 60 * 60
 MONTH_PAGES = {"myfinance_budgets", "myfinance_income"}
 FINANCE_PAGES = MONTH_PAGES | {
     "myfinance", "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_ai",
-    "myfinance_import_review", "myfinance_investments",
+    "myfinance_import_review", "myfinance_investments", "myfinance_investment_history",
 }
 PAGES = FINANCE_PAGES | {"index", "mytodoist", "mytodoist_dashboard", "fleet"}
 MAX_FAILURES = 6

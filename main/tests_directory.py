@@ -264,6 +264,15 @@ class DirectoryTests(SimpleTestCase):
                 else:
                     self.assertNotContains(response, f'href="{escape(row["path"])}"')
 
+    def test_investment_history_link_requires_local_review_mode(self):
+        url = reverse("myfinance_investment_history")
+        with self.settings(MYFINANCE_HISTORY_REVIEW=False):
+            self.assertNotContains(self.client.get("/"), f'href="{url}"')
+        with self.settings(MYFINANCE_HISTORY_REVIEW=True):
+            response = self.client.get("/")
+            self.assertContains(response, f'href="{url}"', count=1)
+            self.assertContains(response, "Local copy only")
+
     def test_private_app_routes_have_directory_labels_and_usage_notes(self):
         groups = self.client.get("/").context["groups"]
         for row in groups["Other"]:

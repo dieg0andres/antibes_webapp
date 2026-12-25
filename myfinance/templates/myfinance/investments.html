@@ -26,7 +26,10 @@
       <symbol id="goal-other" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5L2 8Zm0 4 10 5 10-5M2 16l10 5 10-5"/></symbol>
     </svg>
     <div class="heading">
-      <h1>Investments</h1>
+      <div>
+        <h1>Investments</h1>
+        {% if history_enabled %}<a class="link" href="{% url 'myfinance_investment_history' %}">Review investment history</a>{% endif %}
+      </div>
       <nav class="year" aria-label="Investment year">
         {% if year != current %}<a class="today" href="?year={{ current }}">This year</a>{% endif %}
         {% if previous %}<a class="icon-btn" href="?year={{ previous }}" aria-label="Previous year, {{ previous }}"><svg class="icon back"><use href="#chevron"/></svg></a>{% endif %}
