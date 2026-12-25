@@ -1,30 +1,45 @@
 {% extends "myfinance/base.html" %}
 {% load static %}
 {% block title %}Investment history{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/investment_history.css' %}?v=1">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'myfinance/investment_history.css' %}?v=2">{% endblock %}
 {% block assets %}<script type="module" src="{% static 'myfinance/investment_history.js' %}?v=1"></script>{% endblock %}
 {% block content %}
 <div class="history-review">
   <div class="heading">
     <div>
-      <p class="eyebrow">Investments · Local copy</p>
+      <p class="eyebrow{% if live %} caution{% endif %}">Investments · {% if live %}Live records{% else %}Local copy{% endif %}</p>
       <h1>{% if applied %}Changes applied{% elif preview %}Review proposed changes{% else %}Investment history{% endif %}</h1>
       {% if start %}<p>{{ start.date|date:"M j, Y" }} – {{ end.date|date:"M j, Y" }} · {{ records }} transactions</p>{% endif %}
     </div>
     {% if preview or applied %}<button class="btn" type="button" id="print">Print reconciliation</button>{% endif %}
   </div>
-  {% if stale %}
+  {% if finish_error %}
+    <p role="alert" class="error">{{ finish_error }} The review is still open.</p>
+    <a class="link" href="{% url 'myfinance_investment_history' %}">Return to review</a>
+  {% elif stale or backup_failed %}
     <section class="glass box" role="alert">
+      {% if backup_failed %}
+      <h2>Backup could not be verified</h2>
+      <p>No changes were applied. Check the backup service before trying again.</p>
+      {% else %}
       <h2>Review the latest records</h2>
-      <p>This request could not be applied. The review may have expired or the records may have changed.</p>
+      <p>This request could not be applied. The preview may have expired, another review may be in progress, or the records may have changed.</p>
+      {% endif %}
       <a class="btn primary" href="{% url 'myfinance_investment_history' %}">Start a fresh review</a>
     </section>
   {% else %}
     {% if error %}<p role="alert" class="error">{{ error }} No records changed.</p>{% endif %}
+    {% if live and not preview %}
+      {% if applied %}
+        <p class="live-note">Changes saved and totals verified. Backup saved as {{ backup }}.</p>
+      {% else %}
+        <p class="live-note">Preview a batch before approving it. When you’re done with all batches, choose <strong>Finish review</strong> at the bottom.</p>
+      {% endif %}
+    {% endif %}
     <section class="glass impact" aria-label="Reconciliation" aria-live="polite">
       <div><span>Transactions {% if applied %}moved{% else %}selected{% endif %}</span>
         <strong><b id="selected">{{ changes|length }}</b> <small>of {{ count }}</small></strong>
-        <p>{% if applied %}Local ledger updated{% elif preview %}Awaiting confirmation{% else %}Review before applying{% endif %}</p>
+        <p>{% if applied %}{% if live %}Live records updated{% else %}Local ledger updated{% endif %}{% elif preview %}Awaiting confirmation{% else %}Review before applying{% endif %}</p>
       </div>
       <div><span>Net spending</span><strong id="spent" data-before="{{ before_spending }}">{{ total.after.spent }}</strong><p>Before {{ total.before.spent }}</p></div>
       <div><span>Net invested</span><strong class="accent" id="invested" data-before="{{ before_invested }}">{{ total.after.invested }}</strong><p>Before {{ total.before.invested }}</p></div>
@@ -65,13 +80,26 @@
         <p>{{ locked_count }} locked month{{ locked_count|pluralize }} · {{ locked_amount }} preserved. Income and annual goals stay unchanged.</p>
       </section>
       {% if preview %}
+        <form method="post" id="edit-selection" hidden>
+          {% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
+          <input type="hidden" name="step" value="edit">
+        </form>
         <form method="post" class="glass box confirm">
           {% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
-          <h2>Apply to this local copy?</h2>
-          <p>Only the listed changes will be saved. The source snapshot and production ledger stay untouched.</p>
+          {% if live %}
+            <h2>Approve these changes?</h2>
+            <p>Only the changes listed above will be saved. MyFinance will verify a new backup first. This preview expires in one hour or when your records change.</p>
+          {% else %}
+            <h2>Apply to this local copy?</h2>
+            <p>Only the listed changes will be saved. The source snapshot and production ledger stay untouched.</p>
+          {% endif %}
           {% if warnings %}<label class="check"><input type="checkbox" name="checked" value="yes" required>I checked the flagged entries with matching dates and amounts.</label>{% endif %}
-          <div class="actions"><button name="step" value="edit" formnovalidate class="btn">Edit selection</button>
-            <button class="btn primary" name="step" value="apply">Apply to local copy</button></div>
+          {% if live %}
+            <label class="check"><input type="checkbox" name="approve" value="yes" required>I reviewed and approve these changes to my live records.</label>
+            <label class="password">Antibes password <input type="password" name="password" autocomplete="current-password" required></label>
+          {% endif %}
+          <div class="actions"><button form="edit-selection" class="btn">Edit selection</button>
+            <button class="btn primary" name="step" value="apply">{% if live %}Apply to live records{% else %}Apply to local copy{% endif %}</button></div>
         </form>
       {% else %}
         <div class="actions"><a class="btn" href="{% url 'myfinance_investment_history' %}">Review remaining entries</a><a class="btn primary" href="{% url 'myfinance_investments' %}">View investments</a></div>
@@ -159,6 +187,19 @@
         </div>
       </form>
     {% endif %}
+  {% endif %}
+  {% if live and opening and not preview %}
+    <details class="glass box finish"{% if finish_error %} open{% endif %}>
+      <summary>Finish review</summary>
+      <p>This closes the bulk review for everyone and removes its link from Investments. Saved changes and backups stay in place. Any unsaved selections will be discarded.</p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="opening" value="{{ opening }}">
+        <label class="check"><input type="checkbox" name="finish" value="yes" required>I’m done with all batches. Close this review.</label>
+        <label class="password">Antibes password <input type="password" name="password" autocomplete="current-password" required></label>
+        <div class="actions"><button type="submit" class="btn" name="step" value="finish">Close bulk review</button></div>
+      </form>
+    </details>
   {% endif %}
 </div>
 {% endblock %}

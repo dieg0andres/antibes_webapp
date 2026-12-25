@@ -56,6 +56,11 @@ def _password_status(password):
         return 403
 
 
+def confirm_password(request):
+    """Require the shared password again, using the same attempt limit as unlock."""
+    return _password_status(request.POST.get("password"))
+
+
 def _task_link(request):
     value = request.POST.get("task") if request.method == "POST" else request.GET.get("task")
     return value if value and value.isascii() and value.isdecimal() and len(value) <= 19 else ""
@@ -134,7 +139,7 @@ def _access(request, view, *args, **kwargs):
             target = "myfinance"
         elif target not in PAGES:
             target = "index"
-        status = _password_status(request.POST.get("password"))
+        status = confirm_password(request)
         if status != 200:
             return _prompt(request, target, local, status)
         if target == "myfinance_edit":

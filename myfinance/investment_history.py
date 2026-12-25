@@ -1,19 +1,21 @@
-"""Opt-in loopback review for the one-time investment cutover on a local ledger copy."""
+"""Preview and reconcile one-time investment corrections on a local or live ledger."""
 
 import re
 from collections import Counter, defaultdict
 
-from django.conf import settings
+from django.contrib import messages
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, OperationalError, transaction
 from django.http import Http404, HttpResponseBadRequest
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.utils.crypto import salted_hmac
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from main.private_access import local_directory, private_view
+from main.private_access import confirm_password, private_view
+
+from . import history_access
 
 from .models import (
     AnnualInvestmentGoal, Category, ImportRow, InvestmentBucket, InvestmentDirection,
@@ -23,7 +25,7 @@ from .monthly import CurrencyField, amount
 from .views import dollars
 
 
-SALT = "myfinance.history.local"
+SALT = "myfinance.history"
 PLANS = re.compile(r"\b(?:ny\s*529|529|utma|ugma|roth|iras?|401\s*\(?k|annuities|annuity|brokerage|"
                    r"retirement|invest(?:ment|ments|ing)?)\b", re.I)
 INSTITUTIONS = re.compile(r"\b(?:fidelity|vanguard|schwab|etrade|e-trade)\b", re.I)
@@ -39,7 +41,7 @@ GROUPS = {
 
 
 def enabled(request):
-    return settings.MYFINANCE_HISTORY_REVIEW and local_directory(request)
+    return bool(history_access.opening(request))
 
 
 def investment_label(name):
@@ -69,11 +71,11 @@ def candidate(item):
     return "other"
 
 
-def version():
+def version(opened):
     # Include every potential duplicate and sibling, even outside the proposed set.
     models = (Transaction, Source, Category, Subcategory, MonthlyBudget, AnnualInvestmentGoal, MonthlyIncome, ImportRow)
     state = [list(model.objects.order_by("pk").values_list()) for model in models]
-    return salted_hmac(SALT, repr(state), algorithm="sha256").hexdigest()
+    return salted_hmac(SALT, repr((opened, state)), algorithm="sha256").hexdigest()
 
 
 def totals():
@@ -111,15 +113,13 @@ def destinations(group):
     return [(f"{direction}.{bucket}", label) for bucket, label in InvestmentBucket.choices]
 
 
-def inventory():
+def inventory(*, live=False):
     groups = defaultdict(list)
     related = set()
     occurrences = Counter()
     records = Transaction.objects.select_related("subcategory__category", "source").order_by("date", "pk")
     for item in records:
         group = candidate(item)
-        if not group and not item.investment_bucket:
-            continue
         identity = (item.source_id, item.date, item.amount_cents)
         occurrences[identity] += 1
         if group:
@@ -128,11 +128,12 @@ def inventory():
             groups[group].append({"item": item, "identity": identity, "key": f"t{item.pk}",
                                   "amount": dollars(item.amount_cents), "choices": destinations(group)})
     sections = []
+    suggestions = {} if live else {"roth": "contribution.roth", "college": "contribution.sergio"}
     for group, (label, hint) in GROUPS.items():
         if rows := groups.get(group):
             for row in rows:
                 row["repeat"] = occurrences[row["identity"]] > 1
-                row["default"] = {"roth": "contribution.roth", "college": "contribution.sergio"}.get(group, "")
+                row["default"] = suggestions.get(group, "")
             sections.append({"name": label, "hint": hint, "id": group, "rows": rows,
                              "amount": dollars(sum(row["item"].amount_cents for row in rows))})
     archives, categories = [], {}
@@ -176,7 +177,7 @@ def inventory():
 
 
 def prepare(data, fields):
-    """Validate every choice against the current local copy. No writes during preview."""
+    """Validate every choice against the current ledger. No writes during preview."""
     changes, edits, retire = [], [], []
     # Restore the entire submitted draft before checking any single amount.
     # A bad field must never turn later budget amounts into blank removals.
@@ -280,35 +281,80 @@ def apply(changes, edits, retire):
                 label.save(update_fields=["active"])
 
 
+def save_batch(opened, current, changes, edits, retire, after):
+    with history_access.exclusive(opened):
+        # Avoid an unnecessary backup for a concurrent or repeated submission.
+        if current != version(opened):
+            raise signing.BadSignature
+        backup = history_access.snapshot() if opened != "local" else ""
+        # Other apps share SQLite. Start a fresh transaction after the online
+        # backup, and refuse to apply if the reviewed data changed during it.
+        with transaction.atomic():
+            if current != version(opened):
+                raise signing.BadSignature
+            apply(changes, edits, retire)
+            saved = totals()
+            if any(saved[year] != after.get(year, Counter()) for year in set(saved) | set(after)):
+                raise ValidationError("The reconciliation did not balance.")
+        return backup
+
+
+def password_error(status):
+    if status == 429:
+        return "Too many attempts. Wait a minute before trying again."
+    return "Check your Antibes password and try again."
+
+
+def finish_review(request, opened, form):
+    if (opened == "local" or set(form) != {"opening", "finish", "password"}
+            or form["opening"] != opened or form["finish"] != "yes"):
+        raise signing.BadSignature
+    status = confirm_password(request)
+    if status != 200:
+        return render(request, "myfinance/investment_history.html", {
+            "live": True, "opening": opened, "finish_error": password_error(status),
+        }, status=status)
+    history_access.finish(opened)
+    messages.success(request, "Investment history review closed. Saved changes are in place.")
+    return redirect("myfinance_investments")
+
+
 @require_http_methods(["GET", "HEAD", "POST"])
 @private_view
 @sensitive_post_parameters()
 def review(request):
-    if not enabled(request):
+    opened = history_access.opening(request)
+    if not opened:
         raise Http404
+    live = opened != "local"
     post = request.method == "POST"
     action = request.POST.get("step") if post else "choose"
     fields = None
+    status = 200
+    backup = ""
     try:
+        if post:
+            form = request.POST.copy()
+            form.pop("csrfmiddlewaretoken", None)
+            if any(len(vals) != 1 for _, vals in form.lists()):
+                raise ValidationError("Repeated fields. Reload and review the selection.")
+            form.pop("step", None)
+            if action == "finish":
+                return finish_review(request, opened, form)
         with transaction.atomic():
-            current = version()
+            current = version(opened)
             if post:
-                form = request.POST.copy()
-                form.pop("csrfmiddlewaretoken", None)
-                if any(len(vals) != 1 for _, vals in form.lists()):
-                    raise ValidationError("Repeated fields. Reload and review the selection.")
-                form.pop("step", None)
                 if action == "preview":
                     if form.pop("version", []) != [current]:
                         raise signing.BadSignature
                     fields = form.dict()
-                elif action in ("apply", "edit") and set(form) <= {"token", "checked"}:
+                elif action in ("apply", "edit") and set(form) <= {"token", "checked", "approve", "password"}:
                     previous, fields = signing.loads(form.get("token", ""), salt=SALT, max_age=3600)
                     if current != previous:
                         raise signing.BadSignature
                 else:
                     return HttpResponseBadRequest("Invalid review action.")
-            data = inventory()
+            data = inventory(live=live)
             before = totals()
             error = ""
             try:
@@ -324,23 +370,32 @@ def review(request):
             initial, final = combined(before), combined(after)
             totals_row = summary(None, initial, final)
             warnings = [r for r in changes if r["repeat"]]
-            if action == "apply":
-                if warnings and form.get("checked") != "yes":
-                    raise ValidationError("Verify the entries with matching dates and amounts before applying.")
-                apply(changes, edits, retire)
-                saved = totals()
-                if any(saved[year] != after.get(year, Counter()) for year in set(saved) | set(after)):
-                    raise ValidationError("The reconciliation did not balance.")
-            preview = action == "preview" and not error
-            data.update({
-                "error": error, "version": current, "preview": preview, "applied": action == "apply",
-                "token": signing.dumps((current, fields), salt=SALT, compress=True) if preview else "",
-                "changes": changes, "edits": edits, "retire": retire, "warnings": warnings, "total": totals_row,
-                "before_spending": initial["spending"], "before_invested": sum(initial[k] for k in InvestmentBucket.values),
-                "years": [summary(y, before[y], after[y]) for y in sorted(before, reverse=True)],
-            })
-    except (signing.BadSignature, ValidationError, IntegrityError, OperationalError) as exc:
+        preview = action == "preview" and not error
+        token = signing.dumps((current, fields), salt=SALT, compress=True) if preview else ""
+        if action == "apply":
+            if warnings and form.get("checked") != "yes":
+                raise ValidationError("Verify the entries with matching dates and amounts before applying.")
+            if live:
+                if form.get("approve") != "yes":
+                    raise ValidationError("Approval required.")
+                status = confirm_password(request)
+            if status == 200:
+                backup = save_batch(opened, current, changes, edits, retire, after)
+            else:
+                # Keep the original preview and expiry. Never echo the password.
+                preview, token, error = True, form["token"], password_error(status)
+        data.update({
+            "live": live, "opening": opened, "backup": backup,
+            "error": error, "version": current, "preview": preview, "applied": action == "apply" and status == 200,
+            "token": token,
+            "changes": changes, "edits": edits, "retire": retire, "warnings": warnings, "total": totals_row,
+            "before_spending": initial["spending"], "before_invested": sum(initial[k] for k in InvestmentBucket.values),
+            "years": [summary(y, before[y], after[y]) for y in sorted(before, reverse=True)],
+        })
+    except history_access.BackupFailed:
+        return render(request, "myfinance/investment_history.html", {"live": True, "backup_failed": True}, status=503)
+    except (signing.BadSignature, ValidationError, IntegrityError, OperationalError, history_access.ReviewUnavailable) as exc:
         if isinstance(exc, OperationalError) and "locked" not in str(exc).lower():
             raise
-        return render(request, "myfinance/investment_history.html", {"stale": True}, status=409)
-    return render(request, "myfinance/investment_history.html", data)
+        return render(request, "myfinance/investment_history.html", {"live": live, "stale": True}, status=409)
+    return render(request, "myfinance/investment_history.html", data, status=status)
