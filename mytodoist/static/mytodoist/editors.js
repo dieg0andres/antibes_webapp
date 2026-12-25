@@ -72,10 +72,10 @@ function projectPicker() {
     </dialog>`;
 }
 
-function taskEditor(task, data, today, phone) {
+function taskEditor(task, data, today, phone, astra) {
     const selected = data.labels.filter(l => task.labels.includes(l.id));
     const project = data.projects.find(p => p.id === task.project_id);
-    const titleAttrs = `name="title" aria-label="Task name" placeholder="Task name" autofocus required maxlength="500"
+    const titleAttrs = `name="title" aria-label="Task name" placeholder="${astra ? "Type or dictate a task" : "Task name"}" autofocus required maxlength="500"
         aria-autocomplete="list" aria-controls="suggestions" autocomplete="off"`;
     const name = task.id && (phone || /[\r\n]/.test(task.title))
         ? `<textarea ${titleAttrs} aria-haspopup="listbox" rows="1">${esc(task.title)}</textarea>`
@@ -91,6 +91,12 @@ function taskEditor(task, data, today, phone) {
                 <div id="suggestions" role="listbox" aria-label="Suggestions" hidden></div>
             </div>
             <div class="detected" aria-live="polite" hidden></div>
+            ${astra ? `<div class="astra">
+                <button type="button" class="text-action" aria-describedby="astra-status" disabled>
+                    ${icon("sparkle", 16)}<span>Fill with Astra</span>
+                </button>
+                <span id="astra-status" role="status">Sends task name to OpenAI</span>
+            </div>` : ""}
         </div>
         <textarea name="description" aria-label="Description" placeholder="Description" maxlength="10000" rows="2">${esc(task.description)}</textarea>
         ${pictureFields(task)}
@@ -189,7 +195,7 @@ export function editorMarkup(item, action, data, config, today, phone = false) {
         content = `<div class="dialog-heading"><h2 id="editor-title">Schedule task</h2>${close}</div>
             <p class="truncate">${esc(item.title)}</p>${dateControls(item, today)}`;
     } else {
-        content = kind === "task" ? taskEditor(item, data, today, phone) :
+        content = kind === "task" ? taskEditor(item, data, today, phone, config.aiDraft && !item.id) :
             `<div class="dialog-heading"><h2 id="editor-title">${item.id ? "Edit" : "Add"} ${kind}</h2>${close}</div>
             ${collectionFields(item, data, config)}`;
     }

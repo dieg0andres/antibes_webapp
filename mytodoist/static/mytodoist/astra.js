@@ -1,0 +1,107 @@
+import {watchDraft} from "./editors.js";
+import {inboxProject} from "./quick-add.js";
+
+// Match only against the open workspace. Astra never receives the collections
+// and cannot create new ones or supply database IDs.
+export function suggestedFields(draft, defaults, data, tokens = []) {
+    // Keep explicit shortcuts if omitted by Astra. Date words can instead
+    // belong to the title, so only carry over #project, @label and p1–p4.
+    const fields = {...defaults, labels: new Set(defaults.labels)};
+    for (const {field, value} of tokens) {
+        if (field === "labels") fields.labels.add(value);
+        if (field === "project" || field === "priority") fields[field] = value;
+    }
+    const notes = [];
+    function match(name, choices, kind) {
+        const key = value => value.trim().replace(/\s+/g, " ").toLowerCase();
+        const found = choices.filter(item => key(item.name) === key(name));
+        if (found.length === 1) return found[0];
+        notes.push(`Astra couldn’t match the ${kind} “${name}”. Check your selection.`);
+    }
+    if (draft.project) {
+        const project = match(draft.project, [inboxProject, ...data.projects], "project");
+        if (project) fields.project = project.id;
+    }
+    for (const name of draft.labels) {
+        const label = match(name, data.labels, "label");
+        if (label) fields.labels.add(label.id);
+    }
+    for (const key of ["due", "time", "priority"]) {
+        if (draft[key] != null) fields[key] = draft[key];
+    }
+    if (draft.due === "") fields.time = fields.recurrence = "";
+    if (draft.review) notes.push(draft.review);
+    return {fields, review: notes.join(" ")};
+}
+
+export function bindAstra(form, url, csrf, apply) {
+    const button = form.querySelector(".astra button");
+    const caption = button.querySelector("span");
+    const status = form.querySelector("#astra-status");
+    const hint = status.textContent;
+    const submit = form.querySelector("button[type=submit]");
+    const input = form.elements.namedItem("title");
+    let busy = false, undo, review = "";
+
+    function display(text, warning = false) {
+        caption.textContent = busy ? "Filling…" : undo ? "Undo fill" : "Fill with Astra";
+        button.disabled = busy || !input.value.trim();
+        if (status.textContent !== text) status.textContent = text;
+        status.classList.toggle("review", warning);
+    }
+
+    function edited({target}) {
+        if (busy || !target.name) return;
+        undo = null;
+        if (target === input) review = "";
+        display(review || hint, Boolean(review));
+    }
+    form.addEventListener("input", edited);
+    form.addEventListener("change", edited);
+    form.addEventListener("submit", event => {
+        if (busy) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    });
+    button.onclick = async () => {
+        if (busy) return;
+        if (undo) {
+            undo();
+            undo = null;
+            review = "";
+            return display(hint);
+        }
+        const message = input.value.trim();
+        if (!message) return;
+        const changed = watchDraft(() => new FormData(form));
+        review = "";
+        busy = submit.disabled = true;
+        display("Reading the task name…");
+        let note = "";
+        try {
+            const response = await fetch(url, {
+                method: "POST", headers: {"X-CSRFToken": csrf}, body: new URLSearchParams({message}),
+                mode: "same-origin", redirect: "error", signal: AbortSignal.timeout(30000),
+            });
+            if (response.status === 403) {
+                note = "Unlock Antibes again before using Astra.";
+                return;
+            }
+            const result = await response.json();
+            if (!form.isConnected || !form.closest("dialog").open) return;
+            if (!response.ok) note = result.error || "Astra is unavailable. Try again.";
+            else if (changed()) note = "The task changed. Tap Fill with Astra to try again.";
+            else {
+                const applied = apply(result);
+                undo = applied.undo;
+                review = note = applied.review;
+            }
+        } catch {
+            note = "Couldn’t reach Astra. Try again or add the task manually.";
+        } finally {
+            busy = submit.disabled = false;
+            display(note || "Draft ready to review", Boolean(note));
+        }
+    };
+}

@@ -390,7 +390,7 @@ function openEditor(item, action = "save") {
         editing.pictures = bindPictures(form, item.pictures, api.action, config.pictureLimits);
         enableProjectPicker(form);
         editing.quickTitle = enableQuickAdd(form, () => data, () => today, syncTaskFields, createCollection,
-            {existing: Boolean(item.id), zone: config.zone});
+            {existing: Boolean(item.id), zone: config.zone, aiDraft: config.aiDraft, csrf: api.elements.csrfmiddlewaretoken.value});
     }
     editor.querySelector("[autofocus]")?.focus();
     if (item.kind !== "task" && action === "save") bindIconSearch($("#edit-form"));

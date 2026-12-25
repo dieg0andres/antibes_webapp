@@ -4,6 +4,7 @@ import {bindReminders} from "./reminder-picker.js";
 import {reminderClock, reminderLabel, reminderValue} from "./reminders.js";
 import {relative} from "./tasks.js";
 import {esc, icon, symbol} from "./ui.js";
+import {bindAstra, suggestedFields} from "./astra.js";
 
 function highlighted(text, tokens) {
     let html = "";
@@ -26,19 +27,19 @@ function chip(token, index, today, timed) {
 }
 
 // The browser handles selection, paste and undo. The mirror paints the highlights.
-export function enableQuickAdd(form, getData, getToday, syncFields, createCollection, {existing = false, zone} = {}) {
+export function enableQuickAdd(form, getData, getToday, syncFields, createCollection, {existing = false, zone, aiDraft, csrf} = {}) {
     const input = form.elements.namedItem("title");
-    const edit = existing ? editTitle(input.value) : null;
+    let edit = existing ? editTitle(input.value) : null;
     const matchText = inserted => edit ? edit.update(input.value, input.selectionStart, inserted) : input.value;
     const mirror = form.querySelector(".title-highlights");
     const detected = form.querySelector(".detected");
     const show = bindSuggestions(input, form.querySelector("#suggestions"), accept, {inline: true});
     const boxes = () => [...form.querySelectorAll('[name="labels"]')];
     const fields = ["due", "time", "project", "priority", "recurrence"];
-    const defaults = Object.fromEntries(fields.map(name => [name, form.elements[name].value]));
+    let defaults = Object.fromEntries(fields.map(name => [name, form.elements[name].value]));
     const savedRecurrence = existing ? defaults.recurrence : "";
     defaults.labels = new Set(boxes().filter(box => box.checked).map(box => Number(box.value)));
-    const literal = new Set();
+    let literal = new Set();
     let tokens = [], choices;
     const cleanTitle = () => withoutTokens(input.value, tokens);
     const reminders = bindReminders(form, zone, getToday, refresh, value => {
@@ -116,6 +117,32 @@ export function enableQuickAdd(form, getData, getToday, syncFields, createCollec
         refresh();
         input.focus();
     }
+
+    if (aiDraft && !existing) bindAstra(form, aiDraft, csrf, draft => {
+        const description = form.elements.description;
+        const original = {title: input.value, description: description.value, defaults, edit, literal};
+        const {fields, review} = suggestedFields(draft, defaults, getData(), tokens);
+        const details = [description.value, draft.description].filter(Boolean).join("\n");
+        if (details.length > description.maxLength) return {review: "Shorten the description before using Astra."};
+        // Keep any existing reminder and repeat shortcuts active. Only the
+        // suggested title is literal, so names like “Friday report” stay intact.
+        const shortcuts = tokens.filter(t => ["reminders", "recurrence"].includes(t.field));
+        const title = [draft.title, ...shortcuts.map(t => t.text)].join(" ");
+        if (title.length > input.maxLength) return {review: "Shorten the task name before using Astra."};
+        defaults = fields;
+        description.value = details;
+        input.value = title;
+        edit = editTitle(draft.title);
+        literal = new Set();
+        show();
+        refresh();
+        return {review, undo() {
+            input.value = original.title;
+            description.value = original.description;
+            ({defaults, edit, literal} = original);
+            refresh();
+        }};
+    });
 
     fitTitle();
     input.addEventListener("input", event => {

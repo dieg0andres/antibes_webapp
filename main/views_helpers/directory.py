@@ -66,6 +66,7 @@ ACTION_LABELS = {
     "myfinance_delete": "Delete MyFinance transactions",
     "myfinance_import_upload": "Import MyFinance statement",
     "myfinance_unlock": "Unlock MyFinance",
+    "mytodoist_ai_draft": "Draft a My Todoist task with Astra",
     "mytodoist_push": "My Todoist push notifications",
     "fleet_push": "Fleet push notifications",
     "fleet_report": "Fleet machine report",
