@@ -6,7 +6,7 @@ from django.db import OperationalError
 from django.test import Client, override_settings
 from django.urls import reverse
 
-from .models import Category, MonthlyBudget, Transaction
+from .models import AnnualInvestmentGoal, Category, InvestmentBucket, MonthlyBudget, MonthlyInvestmentPlan, Transaction
 from .tests import FinanceTestCase
 
 
@@ -29,7 +29,8 @@ class BudgetTests(FinanceTestCase):
         return {
             "month": month, "version": context["version"],
             self.food_field: food, self.travel_field: travel,
-            **{field.name: field.value() or "" for field in context["form"] if field.name.startswith("basis_")},
+            **{field.name: field.value() or "" for field in context["form"]
+               if field.name.startswith(("basis_", "investment_"))},
         }
 
     def history(self):
@@ -117,11 +118,13 @@ class BudgetTests(FinanceTestCase):
         self.assertNotContains(page, self.food_basis)
         self.assertNotContains(page, "Save budget")
         self.assertNotContains(page, self.food_field)
+        self.assertNotContains(page, 'name="investment_roth"')
         self.assertEqual(page.context["yearly"], "$35,000.00")
         for month in ("2025-12", "2026-01", "2026-12"):
             self.assertEqual(self.page(month).context["copies"], {})
-        data = self.draft("2025-12", "14000")
+        data = dict(self.draft("2025-12", "14000"), investment_roth="200")
         self.assertEqual(self.client.post(self.url, data).status_code, 403)
+        self.assertFalse(MonthlyInvestmentPlan.objects.exists())
         self.assertEqual(self.client.post(self.url, {"month": "2025-12"}).status_code, 403)
         self.assertEqual(MonthlyBudget.objects.get().pk, history.pk)
         self.assertEqual(MonthlyBudget.total_cents(2025), 3500000)
@@ -248,7 +251,7 @@ class BudgetTests(FinanceTestCase):
         self.assertContains(page, "Archived")
         self.assertContains(page, 'id="budget-sort"')
         self.assertContains(page, 'data-current="4100"')
-        self.assertContains(page, 'role="columnheader"', count=6)
+        self.assertContains(page, 'role="columnheader"', count=9)
         self.assertContains(page, 'class="actual-heading"', count=3)
         self.assertNotContains(page, self.travel_field)
         self.assertEqual(page.context["archived"], 4100)
@@ -311,9 +314,99 @@ class BudgetTests(FinanceTestCase):
             self.assertNotContains(response, "budget saved", status_code=409)
             self.assertFalse(MonthlyBudget.objects.exists())
 
-    def test_empty_category_list(self):
+    def test_investments_can_be_planned_without_active_expense_categories(self):
         Category.objects.update(active=False)
         page = self.page("2027-12")
         self.assertContains(page, "Add an active category")
-        self.assertNotContains(page, "Save budget")
+        self.assertContains(page, "Save budget")
         self.assertContains(page, 'href="?month=2028-01"')
+        payload = {field.name: "" for field in page.context["form"]}
+        payload.update(month="2027-12", version=page.context["version"], investment_other="300")
+        response = self.client.post(self.url, payload, follow=True)
+        self.assertEqual(response.context["allocated"], "$300.00")
+        self.assertIsNone(MonthlyBudget.total_cents(2027))
+
+    def test_schedule_is_independent_of_goals_spending_and_actuals(self):
+        goal = AnnualInvestmentGoal.objects.create(year=2027, bucket="roth", amount_cents=500000)
+        MonthlyInvestmentPlan.objects.create(month=date(2026, 12, 1), bucket="bridge", amount_cents=9900)
+        MonthlyInvestmentPlan.objects.create(month=date(2027, 6, 1), bucket="roth", amount_cents=25000)
+        draft = self.draft("2027-01", "450", "120.05")
+        self.assertEqual(draft["investment_roth"], "")
+        draft.update(investment_roth="500.01", investment_sergio="0", investment_bridge=".07")
+        page = self.client.post(self.url, draft, follow=True)
+        for label in InvestmentBucket.labels:
+            self.assertContains(page, label)
+        self.assertContains(page, 'id="investment-plan"')
+        self.assertEqual(page.context["monthly"], "$570.05")
+        self.assertEqual(page.context["investment_monthly"], "$500.08")
+        self.assertEqual(page.context["allocated"], "$1,070.13")
+        self.assertEqual(page.context["months"][0]["total"], "$1,070.13")
+        self.assertEqual(page.context["months"][5]["total"], "$250.00")
+        self.assertEqual(page.context["count"], 2)
+        self.assertEqual(page.context["investment_yearly"], "$750.08")
+        self.assertEqual(page.context["allocated_year"], "$1,320.13")
+        self.assertEqual([line["yearly"] for line in page.context["investment_lines"]],
+                         ["$750.01", "$0.07", "$0.00", "—"])
+        self.assertEqual(self.page("2027-02").context["copies"]["January 2027"],
+                         {self.food_field: "450.00", self.travel_field: "120.05"})
+        goal.refresh_from_db()
+        self.assertEqual(goal.amount_cents, 500000)
+        self.assertFalse(Transaction.objects.exists())
+        self.assertEqual(MonthlyBudget.total_cents(2027), 57005)
+
+        draft = self.draft("2027-01", "450", "120.05")
+        draft["investment_roth"] = ""
+        page = self.client.post(self.url, draft, follow=True)
+        self.assertEqual(page.context["allocated_year"], "$820.12")
+        self.assertEqual(page.context["allocated"], "$570.12")
+        self.assertEqual(MonthlyInvestmentPlan.objects.get(bucket="roth").month, date(2027, 6, 1))
+
+    def test_zero_then_cleared_investment_only_month(self):
+        data = dict(self.draft("2027-01"), investment_bridge="0")
+        page = self.client.post(self.url, data, follow=True)
+        self.assertEqual(page.context["count"], 1)
+        self.assertEqual(page.context["monthly"], "—")
+        self.assertEqual(page.context["allocated"], "$0.00")
+        self.assertEqual(page.context["investment_yearly"], "$0.00")
+        self.assertEqual(page.context["form"]["investment_bridge"].value(), "0.00")
+        page = self.client.post(self.url, dict(self.draft("2027-01"), investment_bridge=""), follow=True)
+        self.assertContains(page, "budget cleared")
+        self.assertEqual(page.context["count"], 0)
+        self.assertEqual(page.context["allocated_year"], "—")
+        self.assertFalse(MonthlyInvestmentPlan.objects.exists())
+
+    def test_changing_the_plan_only_changes_scheduled_amounts_across_reports(self):
+        AnnualInvestmentGoal.objects.create(year=2026, bucket="bridge", amount_cents=240000)
+        movement = dict(date=date(2026, 6, 15), kind="transfer", subcategory=None, investment_bucket="bridge")
+        self.purchase(**movement, investment_direction="contribution", amount_cents=70000)
+        self.purchase(**movement, investment_direction="withdrawal", amount_cents=15000)
+        budgets = self.draft("2026-06", "450")
+        self.assertEqual(self.client.post(self.url, dict(budgets, investment_bridge="600")).status_code, 302)
+        before = self.client.get(reverse("myfinance_data")).json()
+        self.assertEqual(before.pop("investment_plans"), [{"month": "2026-06", "bucket": "bridge", "cents": "60000"}])
+        corrected = self.draft("2026-06", "450")
+        self.assertEqual(self.client.post(self.url, dict(corrected, investment_bridge="750.25")).status_code, 302)
+        after = self.client.get(reverse("myfinance_data")).json()
+        self.assertEqual(after.pop("investment_plans"), [{"month": "2026-06", "bucket": "bridge", "cents": "75025"}])
+        for key in ("budgets", "income", "transactions", "investments", "investment_goals"):
+            self.assertEqual(before[key], after[key])
+        summary = self.client.get(reverse("myfinance_investments"), {"year": 2026}).context["summary"]
+        self.assertEqual((summary["scheduled"], summary["to_schedule"]), ("$750.25", "$1,649.75"))
+        self.assertEqual((summary["net"], summary["gap"]), ("$550.00", "$1,850.00"))
+
+    def test_schedule_and_expenses_share_validation_version_and_rollback(self):
+        old = self.draft("2027-01", "75")
+        plan = MonthlyInvestmentPlan.objects.create(month=date(2027, 1, 1), bucket="roth", amount_cents=1700)
+        data = self.draft("2027-01", "75")
+        for payload in (old, dict(data, investment_roth=["", "1"]),
+                        {k: v for k, v in data.items() if k != "investment_roth"}):
+            self.assertEqual(self.client.post(self.url, payload).status_code, 409)
+        invalid = self.client.post(self.url, dict(data, investment_roth="-1"))
+        self.assertIn("investment_roth", invalid.context["form"].errors)
+        self.assertEqual(invalid.context["form"][self.food_field].value(), "75")
+        with patch.object(MonthlyInvestmentPlan, "clean", side_effect=ValidationError("Locked")):
+            self.assertEqual(self.client.post(self.url, dict(data, investment_roth="", investment_other="5")).status_code,
+                             409)
+        self.assertFalse(MonthlyBudget.objects.exists())
+        plan.refresh_from_db()
+        self.assertEqual(plan.amount_cents, 1700)

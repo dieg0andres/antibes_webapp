@@ -18,6 +18,17 @@ export function annualCents(monthly, other) {
   return BigInt(other) + (monthly ?? 0n);
 }
 
+export function allocated(expenses, investments) {
+  // An invalid draft must never make the valid section look like the whole plan.
+  if (expenses.planned === undefined || investments.planned === undefined) return {};
+  const sum = (a, b) => a === null && b === null ? null : (a ?? 0n) + (b ?? 0n);
+  return {
+    planned: expenses.planned || investments.planned,
+    monthly: sum(expenses.monthly, investments.monthly),
+    annual: sum(expenses.annual, investments.annual),
+  };
+}
+
 export function amountError(value, basis) {
   if (value === undefined) return "Enter dollars and cents, such as 150.25.";
   if (value === null && basis?.trim()) return "Enter an amount, including 0, or clear the budget basis.";
@@ -77,7 +88,9 @@ function budgetSorting(form) {
 }
 
 function editor(form, reorder) {
-  const inputs = [...form.querySelectorAll("[data-saved]")];
+  const expenseInputs = [...form.querySelectorAll(".expense-table [data-saved]")];
+  const investmentInputs = [...form.querySelectorAll("#investment-plan [data-saved]")];
+  const inputs = [...expenseInputs, ...investmentInputs];
   const notes = [...form.querySelectorAll(".basis-source textarea[name]")];
   const dialog = document.getElementById("basis-dialog");
   const text = document.getElementById("basis-text");
@@ -113,7 +126,7 @@ function editor(form, reorder) {
 
   function update() {
     let invalid = false;
-    const values = inputs.map(input => {
+    function read(input) {
       const value = cents(input.value);
       const row = input.closest(".allocation");
       const yearly = row.querySelector(".per-year");
@@ -123,13 +136,20 @@ function editor(form, reorder) {
       if (message) invalid = true;
       yearly.textContent = dollars(annualCents(value,other));
       return value;
-    });
-    const {monthly, annual, planned} = totals(values, summary.archived, summary.other, otherCount);
-    document.querySelector("#monthly").textContent = dollars(monthly);
-    document.querySelector("#annual").textContent = dollars(annual);
+    }
+    const expenses = totals(expenseInputs.map(read), summary.archived, summary.other, Number(summary.expenseCount));
+    const investments = totals(investmentInputs.map(read), "", summary.investmentOther, Number(summary.investmentCount));
+    const {monthly, annual, planned} = allocated(expenses, investments);
+    document.querySelector("#monthly").textContent = dollars(expenses.monthly);
+    document.querySelector("#annual").textContent = dollars(expenses.annual);
+    document.querySelector("#investment-monthly").textContent = dollars(investments.monthly);
+    document.querySelector("#investment-annual").textContent = dollars(investments.annual);
+    document.querySelector("#allocated").textContent = dollars(monthly);
+    document.querySelector("#allocated-year").textContent = dollars(annual);
     selected.querySelector("span").textContent = dollars(monthly);
     count.textContent = otherCount + Number(planned ?? summary.saved);
     const dirty = changed();
+    document.querySelector(".totals .unsaved").hidden = !dirty;
     draft.classList.toggle("draft", dirty);
     draft.textContent = invalid ? "Check the highlighted amounts." : dirty ? "Unsaved changes" : hint;
     if (dirty) document.querySelector("#notice").hidden = true;
@@ -143,7 +163,7 @@ function editor(form, reorder) {
       const source = options[copy.value];
       if (!source) return;
       let filled = 0;
-      for (const input of inputs) {
+      for (const input of expenseInputs) {
         if (!input.value.trim() && source[input.name] !== undefined) {
           input.value = source[input.name];
           filled++;
@@ -151,8 +171,8 @@ function editor(form, reorder) {
       }
       update();
       reorder();
-      draft.textContent = filled ? "Filled blank amounts from " + copy.value + ". Review before saving." :
-        "No matching blank amounts to fill.";
+      draft.textContent = filled ? "Filled blank expenses from " + copy.value + ". Review before saving." :
+        "No matching blank expenses to fill.";
       copy.value = "";
     });
   }

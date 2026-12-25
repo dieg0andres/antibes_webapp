@@ -1,4 +1,4 @@
-"""Calendar-year goals and recorded investment movements, separate from spending."""
+"""Calendar-year goals, scheduled contributions and recorded investment movements."""
 
 import re
 from collections import Counter
@@ -17,7 +17,7 @@ from django.views.decorators.http import require_http_methods
 
 from main.private_access import private_view
 
-from .models import AnnualInvestmentGoal, InvestmentBucket, InvestmentDirection, Transaction
+from .models import AnnualInvestmentGoal, InvestmentBucket, InvestmentDirection, MonthlyInvestmentPlan, Transaction
 from .investment_history import enabled as history_enabled
 from .monthly import CurrencyField, PeriodForm
 from .views import dollars
@@ -78,6 +78,12 @@ def progress(goal, net):
 
 
 def overview(year, form, saved):
+    # Sum at most twelve entries per bucket in Python to preserve large cent totals.
+    plans = MonthlyInvestmentPlan.objects.filter(month__year=year).order_by()
+    scheduled = Counter()
+    for key, cents in plans.values_list("bucket", "amount_cents"):
+        scheduled[key] += cents
+
     # Count the signed cash movement in its own year. An earlier year's goals
     # and expenses are never changed by a withdrawal.
     movements = Transaction.objects.of_type("investment").filter(date__year=year).order_by()
@@ -85,26 +91,38 @@ def overview(year, form, saved):
     for key, direction, cents in movements.values_list("investment_bucket", "investment_direction", "amount_cents"):
         activity[key, direction] += cents
     lines = []
-    contributed = withdrawn = total = met = count = 0
+    contributed = withdrawn = total = met = count = unscheduled = 0
     for key, label in InvestmentBucket.choices:
         incoming = activity[key, InvestmentDirection.CONTRIBUTION]
         outgoing = activity[key, InvestmentDirection.WITHDRAWAL]
         contributed += incoming
         withdrawn += outgoing
         goal = saved[key].amount_cents if key in saved else None
+        # A missing month adds nothing. A surplus belongs to its own goal only.
+        gap = goal - scheduled[key] if goal is not None else None
+        if gap is not None:
+            unscheduled += max(0, gap)
         if goal:
             count += 1
             total += goal
             met += incoming - outgoing >= goal
         lines.append({
             "key": key, "name": label, "field": form[key], "note": form[f"note_{key}"],
+            "scheduled_cents": scheduled.get(key),
+            "scheduled": dollars(scheduled[key]) if key in scheduled else "—",
+            "to_schedule": dollars(abs(gap)) if gap is not None else "—",
+            "over_scheduled": gap is not None and gap < 0,
             "contributed": dollars(incoming), "withdrawn": dollars(outgoing),
             **progress(goal, incoming - outgoing),
         })
     return {
         "lines": lines, "count": count, "met": met,
         "contributed": dollars(contributed), "withdrawn": dollars(withdrawn),
-        "summary": progress(total if saved else None, contributed - withdrawn),
+        "summary": {
+            **progress(total if saved else None, contributed - withdrawn),
+            "scheduled": dollars(sum(scheduled.values())) if scheduled else "—",
+            "to_schedule": dollars(unscheduled) if saved else "—",
+        },
     }
 
 
@@ -112,7 +130,8 @@ def overview(year, form, saved):
 @private_view
 @sensitive_post_parameters()
 def investments(request):
-    current = timezone.localdate().year
+    today = timezone.localdate()
+    current = today.year
     post = request.method == "POST"
     data = request.POST if post else request.GET
     raw = data.get("year", "" if post else str(current))
@@ -148,5 +167,6 @@ def investments(request):
     return render(request, "myfinance/investments.html", {
         "year": year, "current": current, "form": form, "version": version, "history_enabled": history_enabled(request),
         "previous": year - 1 if year > 1000 else None, "following": year + 1 if year < 9999 else None,
+        "budget_month": today.strftime("%Y-%m") if year == current else f"{year}-01",
         **report,
     })

@@ -25,7 +25,7 @@
 .totals {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto;
+  grid-template-columns: repeat(3,minmax(0,1fr)) auto;
   align-items: center;
   gap: 20px;
   position: sticky;
@@ -44,7 +44,9 @@
 .year-icon { --tone: var(--purple); }
 .totals .badge svg { width: 16px; height: 16px;
 }
-.totals > div + div { padding-left: 36px; border-left: 1px solid var(--line); }
+.totals > div + div { padding-left: clamp(12px,2vw,32px); border-left: 1px solid var(--line); }
+.totals a:hover { color:var(--accent); }
+.totals a { display:inline-block; }
 .totals strong { display: block; color: var(--ink); margin-top: 7px; font-size: clamp(23px,2.15vw,34px); font-weight: 650; letter-spacing: -.9px; overflow-wrap: anywhere; }
 .totals > div:first-child strong { color: var(--accent); }
 .totals .btn { padding: 0 25px; }
@@ -54,7 +56,15 @@
 .budget-sort { display:flex; align-items:center; gap:9px; margin-left:auto; font-size:13px; color:var(--muted); }
 #budget-sort { height:36px; font-size:12px; }
 .plan-head h2 { font-size: 19px; font-weight: 630; letter-spacing: -.5px; }
-#copy { width: 152px; font-size: 14px; height: 36px; }
+#copy { width: 166px; font-size: 14px; height: 36px; }
+#investment-plan, #breakdown { scroll-margin-top:160px; }
+#investment-plan { border-top:1px solid var(--rim); margin-top:8px; padding-top:4px; }
+#investment-plan .plan-head a { display:flex; gap:4px; align-items:center; color:var(--accent); font-size:14px; }
+#investment-plan .icon { width:17px; height:17px; }
+.badge.roth { --tone:var(--accent); }
+.badge.bridge { --tone:var(--purple); }
+.badge.sergio { --tone:var(--gold); }
+.badge.other { --tone:#73b9ff; }
 .hint, #budget > .error { padding: 2px 24px 18px; font-size: 14px; }
 .hint { color: var(--muted); }
 .hint.draft { color: var(--accent); font-weight: 550; }
@@ -72,11 +82,11 @@
 #basis-history strong { display:block; margin-top:5px; font-weight:620; color:var(--ink); }
 .basis-periods { margin:6px 0 14px; font-size:12px; color:var(--muted); }
 @media(min-width:1180px) {
-  .with-history .allocation {
+  .with-history .expense-table .allocation {
     grid-template-columns:minmax(0,1fr) repeat(3,12.5%) minmax(105px,16%) minmax(91px,14%);
     padding-inline:18px; column-gap:8px;
   }
-  .with-history .category { gap:7px; font-size:13px; }
+  .with-history .expense-table .category { gap:7px; font-size:13px; }
   .with-history .columns button { min-height:53px; gap:2px; font-size:12px; }
   .with-history .columns button > span { text-align:right; }
   .with-history .actual-value > span { display:none; }
@@ -127,6 +137,11 @@
 .allocation .money span { font-size: 15px; }
 .per-year, .past { color: var(--secondary); }
 .calendar { padding-bottom: 12px; }
+.year-totals { margin:10px 24px 5px; font-size:14px; color:var(--secondary); }
+.year-totals div { display:flex; justify-content:space-between; gap:8px; padding:5px 0; }
+.year-totals dd { margin:0; font-weight:570; overflow-wrap:anywhere; text-align:right; }
+.year-totals div:last-child { color:var(--ink); font-weight:600; padding-top:10px; border-top:1px solid var(--line); margin-top:5px; }
+.year-totals #allocated-year { color:var(--accent); }
 .calendar .period a { width: 32px; height: 32px; border-radius: 8px; }
 .months { border-top: 1px solid var(--line); padding: 8px 10px 0; }
 .months a {
@@ -142,6 +157,9 @@
 .calendar .icon { width: 16px; height: 16px; }
 .months .icon { width: 14px; height: 14px; color: var(--muted); }
 @media(max-width: 960px) {
+  .year-totals { margin-inline:15px; }
+  .totals { gap:12px; padding-inline:16px; }
+  .totals .btn { padding-inline:15px; }
   .plan { grid-template-columns: minmax(0, 1fr) 260px; gap: 14px; }
   .plan-head, .hint, .allocation, .history-tools { padding-inline: 15px; }
   .months a { padding-inline: 7px; }
@@ -152,9 +170,9 @@
   .plan { grid-template-columns: minmax(0, 1fr); }
   .period strong { width: 127px; font-size: 15px; }
   .period .today { display: none; }
-  .totals { gap: 9px; padding: 13px 15px; font-size: 13px; grid-template-columns: 1fr 1fr; top: 0; }
-  .totals > div + div { padding-left: 12px; }
-  .totals strong { font-size: clamp(19px, 5vw, 24px); letter-spacing: -.5px; }
+  .totals { gap: 10px 7px; padding: 13px 12px; font-size: 12px; grid-template-columns:repeat(3,minmax(0,1fr)); top: 0; }
+  .totals > div + div { padding-left: 7px; }
+  .totals strong { font-size: clamp(15px, 4vw, 24px); letter-spacing: -.5px; }
   .totals .btn, .locked { grid-column: 1/-1; justify-content: center; }
   .totals .badge { display: none; }
   .totals strong { margin-top: 2px; }
@@ -169,7 +187,7 @@
   .allocation .money span { left:5px; }
   .category { font-size:13px; }
   .hint { padding-top:7px; font-size:13px; }
-  #copy { width:133px; font-size:13px; }
+  #copy { width:151px; font-size:13px; }
   .columns button { gap:2px; font-size:11px; }
   .columns .icon { width:13px; height:13px; }
   .category:has(.basis-button) { gap:4px; }
@@ -193,7 +211,8 @@
 }
 @media(max-width: 360px) {
   .totals { padding-inline:10px; }
-  .totals strong { font-size:16px; }
+  .totals strong { font-size:14px; }
+  .totals { font-size:11px; }
   .category { font-size:12px; }
   .period strong { width: 112px; font-size: 14px; }
   .period { gap: 1px; }

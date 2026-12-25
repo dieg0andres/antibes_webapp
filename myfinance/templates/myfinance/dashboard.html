@@ -3,9 +3,9 @@
 {% block title %}Dashboard{% endblock %}
 {% block styles %}
   <link rel="stylesheet" href="{% static 'myfinance/transaction_editor.css' %}?v=2">
-  <link rel="stylesheet" href="{% static 'myfinance/dashboard.css' %}?v=7">
+  <link rel="stylesheet" href="{% static 'myfinance/dashboard.css' %}?v=8">
 {% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}?v=9"></script>{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}?v=10"></script>{% endblock %}
 {% block actions %}
   <button id="refresh" class="icon-btn" title="Refresh from SQLite" aria-label="Refresh dashboard"><svg class="icon"><use href="#refresh-icon"/></svg></button>
   <a class="primary" href="{% url 'myfinance_add' %}" data-editor aria-haspopup="dialog" aria-label="Add transaction"><svg class="icon"><use href="#plus"/></svg><span>Add <span class="wide">transaction</span></span></a>
@@ -84,6 +84,13 @@
     <section class="glass cash-panel" aria-labelledby="cash-heading">
       <div><h2 id="cash-heading">Household cash flow</h2><small id="cash-period"></small></div>
       <div id="cash-flow" data-income="{% url 'myfinance_income' %}"></div>
+    </section>
+    <section class="glass plan-panel" aria-labelledby="plan-heading">
+      <div class="section-head">
+        <div><h2 id="plan-heading">Investment plan</h2><small id="plan-period"></small></div>
+        <a class="link" id="manage-plans" href="{% url 'myfinance_budgets' %}#investment-plan">Budgets <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg></a>
+      </div>
+      <div id="plan-comparison"></div>
     </section>
   </div>
   <section class="glass analysis" aria-label="Explore spending">

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { amountError, annualCents, totals } from "../myfinance/static/myfinance/budgets.js";
+import { allocated, amountError, annualCents, totals } from "../myfinance/static/myfinance/budgets.js";
 import { cents, dollars } from "../myfinance/static/myfinance/monthly.js";
 import { categorySort, sortedCategories } from "../myfinance/static/myfinance/category_table.js";
 
@@ -58,6 +58,19 @@ test("live rollups include archived amounts and historical months exactly once",
   assert.deepEqual(result, {planned: true, monthly: 130n, annual: 3500130n});
   assert.equal(dollars(result.annual), "$35,001.30");
   assert.equal(dollars(totals([100n, undefined], "", "0", 0).annual), "—");
+});
+
+test("combine draft expenses and scheduled investments once without inventing zero plans", () => {
+  const blank = totals([null], "", "0", 0);
+  const zero = totals([0n, null], "", "0", 0);
+  const planned = totals([9007199254740993n, 5n], "", "23", 1);
+  const expenses = totals([10n], "200", "3000", 2);
+  assert.deepEqual(allocated(blank,blank),blank);
+  assert.deepEqual(allocated(blank,zero),zero);
+  assert.deepEqual(allocated(blank,planned),planned);
+  assert.deepEqual(allocated(expenses,planned),{planned:true, monthly:9007199254741208n, annual:9007199254744231n});
+  assert.deepEqual(allocated(expenses, totals([undefined], "", "0", 0)),{});
+  assert.deepEqual(allocated(totals([null], "", "40", 1),blank),{planned:false, monthly:null, annual:40n});
 });
 
 test("clearing a plan preserves other months and distinguishes a saved zero", () => {

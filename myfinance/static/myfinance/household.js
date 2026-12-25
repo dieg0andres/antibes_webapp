@@ -1,6 +1,30 @@
-import {annualGoals, goalProgress} from "./investments.js?v=1";
+import {annualGoals, goalProgress} from "./investments.js?v=2";
 import {label, money, sum} from "./reports.js";
 import {$, button, day, el, icon, link, swatch, track} from "./dashboard_ui.js";
+
+function investmentPlan(data, period, buckets, movements, today) {
+  // Show the whole schedule, even when only some months have elapsed.
+  // An empty schedule stays blank. Only posted movements affect cash flow.
+  const schedule = data.investment_plans.filter(row => row.month.startsWith(period));
+  let month = period, caption;
+  if (period.length === 4) {
+    month = schedule[0]?.month || period + "-01";
+    if (today.startsWith(period)) {
+      month = today;
+      caption = "Jan – Dec " + period + " · Net invested through " + day(data.today);
+    }
+  } else if (period > today) {
+    caption = label(period, true) + " · Upcoming";
+  }
+  function comparison(name, plans, rows) {
+    return {name, planned:plans.length ? sum(plans) : null, net:period > today ? null : sum(rows), rows};
+  }
+  return {
+    month, caption, total:comparison("Total", schedule, movements),
+    buckets:buckets.map(({key, name}) => comparison(name,
+      schedule.filter(row => row.bucket === key), movements.filter(row => row.bucket === key))),
+  };
+}
 
 // The spending filter never narrows the household's income, spending or investments.
 export function householdReport(data, period) {
@@ -34,6 +58,7 @@ export function householdReport(data, period) {
     label(period, true) + (period === today ? " to date" : "");
   return {
     year, annualPeriod, activity, buckets, total:annualGoals(buckets),
+    plan:investmentPlan(data, period, buckets, movements, today),
     cash:{months, missing, income, spending, spent, surplus, movements, invested, left,
       period:cashPeriod},
   };
@@ -63,6 +88,27 @@ function investmentProgress(report, details) {
       el("span", "goal-value", money(net), el("small", "", target)), icon("chevron"));
   });
   $("investment-progress").replaceChildren(summary, ...lines);
+}
+
+function planComparison({plan, cash}, details) {
+  const {month, caption, total, buckets} = plan;
+  $("manage-plans").search = "?month=" + month;
+  $("plan-period").textContent = (caption || cash.period) + (total.planned === null ? " · No plan set" : "");
+  const area = $("plan-comparison");
+  area.hidden = total.planned === null && !total.rows.length;
+  const labels = el("div", "plan-item plan-labels", el("span", "", "Subcategory"),
+    el("span", "", "Planned"), el("span", "", "Net invested"));
+  const items = [total, ...buckets].map(({name, planned, net, rows}) => {
+    const values = [el("span", "", name), el("span", "", money(planned)), el("strong", "", money(net))];
+    if (!rows.length) return el("div", "plan-item", ...values);
+    const item = button("plan-item", () =>
+      details.transactions(rows, name + " · Net invested · " + cash.period, "investment"), ...values);
+    item.setAttribute("aria-label", name + ", planned " + money(planned) + ", net invested " + money(net) +
+      ". View transactions");
+    values[0].append(icon("chevron"));
+    return item;
+  });
+  area.replaceChildren(labels, ...items);
 }
 
 function cashFlow(cash, details) {
@@ -108,4 +154,5 @@ export function household(data, period, details) {
   const report = householdReport(data, period);
   investmentProgress(report, details);
   cashFlow(report.cash, details);
+  planComparison(report, details);
 }

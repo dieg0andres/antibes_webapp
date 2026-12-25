@@ -18,7 +18,7 @@
 }
 .investment-summary > div { min-width:0; padding-right:var(--pad); }
 .investment-summary > div + div { padding-left:var(--pad); border-left:1px solid var(--line); }
-.investment-summary > div:last-child { padding-right:0; }
+.investment-summary > div:last-of-type { padding-right:0; }
 .investment-summary strong {
   display:block;
   margin:6px 0;
@@ -30,6 +30,15 @@
 }
 .investment-summary .net strong, .allocation .net { color:var(--accent); }
 .investment-summary small { display:block; font-size:13px; font-weight:450; }
+.schedule-summary {
+  grid-column:1/-1; display:flex; align-items:center; flex-wrap:wrap; gap:4px var(--pad);
+  margin-top:18px; padding-top:12px; border-top:1px solid var(--line);
+}
+.schedule-summary b { margin-left:5px; color:var(--ink); font-size:17px; font-weight:630; }
+.schedule-summary a { margin-left:auto; display:flex; gap:4px; align-items:center; min-height:40px; color:var(--accent); }
+.schedule-summary a:hover { text-decoration:underline; }
+.schedule-summary .icon { width:16px; height:16px; }
+.schedule-summary small { flex-basis:100%; }
 progress { appearance:none; border:0; display:block; height:7px; width:100%; background:var(--track); border-radius:8px; overflow:hidden; }
 progress::-webkit-progress-bar { background:transparent; }
 progress::-webkit-progress-value { background:var(--accent); border-radius:8px; }
@@ -61,6 +70,8 @@ progress::-moz-progress-bar { background:var(--accent); border-radius:8px; }
 .money input { padding:0 10px 0 25px; text-align:right; font-weight:560; font-size:15px; height:42px; }
 .money span { left:10px; font-weight:450; }
 .allocation .net { font-weight:640; }
+.net summary::marker { font-size:10px; }
+.net details span { display:block; margin-top:5px; font-size:12px; color:var(--muted); font-weight:500; }
 .allocation .progress { font-size:13px; font-weight:590; }
 .allocation progress { height:5px; margin-top:5px; }
 .allocation .errorlist { grid-column:1/-1; text-align:left; }
@@ -93,8 +104,9 @@ progress::-moz-progress-bar { background:var(--accent); border-radius:8px; }
   .money input { font-size:16px; height:44px; }
   .allocation .progress { grid-area:2/2; text-align:right; font-size:15px; }
   .allocation progress { margin-top:10px; height:7px; }
-  .withdrawn, .gap { text-align:right; }
-  .gap:has([data-over]:not([hidden])) small { visibility:hidden; }
+  .gap { text-align:right; }
+  .gap [data-over], .gap [data-plan-over],
+  .gap:has(span[hidden]) small + small, .gap:not(:has(span[hidden])) small:first-child { display:none; }
   .investment-summary { font-size:13px; padding-block:18px; }
   .investment-summary strong { font-size:22px; }
 }
@@ -107,6 +119,10 @@ progress::-moz-progress-bar { background:var(--accent); border-radius:8px; }
   .investment-summary .progress { grid-column:1/-1; display:grid; grid-template-columns:1fr auto; align-items:center; }
   .progress strong { font-size:15px; letter-spacing:0; margin:0; }
   .investment-summary progress { grid-column:1/-1; margin-top:7px; }
+  .schedule-summary { margin-top:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:16px; }
+  .schedule-summary b { display:block; margin:4px 0 0; font-size:19px; }
+  .schedule-summary a, .schedule-summary small { grid-column:1/-1; margin-left:0; }
+  .schedule-summary small { font-size:12px; }
   #investments [role=table] { display:block; }
   .allocation:nth-child(even) { border-left:none; }
   .goals-head { padding-block:15px; }
