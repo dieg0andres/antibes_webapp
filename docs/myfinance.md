@@ -778,6 +778,52 @@ change years or open a link such as `/personal_finance/investments/?year=2027`.
 - Record movements in **Transactions**. Saving goals leaves earlier classifications
   and monthly expense budgets unchanged.
 
+### One-time investment history review
+
+While the live review is open, choose **Investments → Review investment history**.
+Look for **Live records**. The page uses the usual private Antibes login. Anyone
+with an unlocked browser can view it. Applying changes or closing the review
+requires entering the shared Antibes password again.
+
+1. All live transactions start unselected. Open a group and set a destination
+   for the group or for individual rows. Leave uncertain entries unchanged.
+   The groups are suggestions and may miss investments with unrelated labels.
+2. Check the proposed category budgets and any archives separately. They start
+   unchanged. Choose **Preview changes** and review the transactions and
+   yearly totals. Use **Edit selection** to revise the batch. Leaving the
+   page without applying discards the draft.
+3. Acknowledge any matching amounts, approve the listed changes, enter the
+   password and choose **Apply to live records**. Each batch requires a fresh,
+   verified [manual backup](database_backup.md#manual-backups). The app checks
+   the ledger again, saves the batch in one transaction and verifies totals
+   before committing. An expired preview (one hour), a changed ledger or a
+   failed backup blocks the write. The receipt shows the backup filename.
+4. Repeat as needed. Previously moved transactions leave the candidate list.
+   Unchanged suggestions can remain even when you are finished. Use **Print
+   reconciliation** before leaving a receipt if you want to keep it.
+5. After the last batch, open **Finish review**, confirm and enter the password,
+   then choose **Close bulk review**. This discards unsaved selections, removes
+   the link and blocks the URL and outstanding approvals on all devices.
+   Existing records and manual backup pairs remain. No restart or further
+   cleanup is required.
+
+The live review is off by default. On explicit authorization for a new review,
+the P1 application owner can open it once on the mounted production volume
+by creating an empty owner-only marker. From the deployed checkout, activate
+the environment, unset `SQLITE_PATH` and run the following.
+
+```sh
+python manage.py shell -v 0 -c '
+from myfinance.history_access import MARKER, production_database
+if not production_database():
+    raise SystemExit("Expected mounted P1 database")
+MARKER.touch(mode=0o600, exist_ok=False)
+'
+```
+
+Closing the review removes only this marker. Deployments and restarts do not
+recreate it. The local development flag cannot enable a live review.
+
 ### Local review of investment history
 
 Use a dedicated development worktree and its own SQLite database. Load a

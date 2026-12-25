@@ -5,6 +5,11 @@
 .history-review .eyebrow { font-weight:600; margin:0 0 4px; }
 .history-review .caution { color:var(--gold); }
 .history-review .error { padding-bottom:14px; color:var(--error); }
+.history-review .live-note { color:var(--secondary); margin:0 0 16px; line-height:1.5; }
+.finish > summary { cursor:pointer; color:var(--secondary); font-weight:570; }
+.finish p { margin-top:12px; line-height:1.5; }
+.password { display:grid; gap:7px; margin-top:18px; max-width:340px; }
+.password input { min-width:0; width:100%; }
 .impact, .years { display:grid; gap:16px; }
 .impact { grid-template-columns:repeat(4,minmax(0,1fr)); background:var(--summary); padding:26px; }
 .impact > div + div { border-left:1px solid var(--rim); padding-left:22px; }
@@ -89,7 +94,7 @@
   .tray .btn { padding:0 9px; }
 }
 @media print {
-  .mast, .actions, .confirm, #print { display:none; }
+  .mast, .actions, .confirm, .finish, #print { display:none; }
   .history-review, .history-review * { color:black !important; background:white !important; box-shadow:none !important; }
   .history-review .impact, .years .box, .change { break-inside:avoid; }
 }

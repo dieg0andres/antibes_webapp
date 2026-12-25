@@ -1,12 +1,16 @@
-"""The historical cleanup must change only the choices in an approved local preview."""
+"""Only the choices in an approved preview may change the ledger."""
 
 from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError
 from django.test import Client, override_settings
 from django.urls import reverse
 
+from . import history_access
 from .models import (
     HISTORICAL_MONTH_CENTS, AnnualInvestmentGoal, Category, ImportBatch, ImportRow, MonthlyBudget,
     MonthlyIncome, Subcategory, Transaction,
@@ -171,3 +175,126 @@ class InvestmentHistoryTests(FinanceTestCase):
         self.assertEqual(self.client.post(self.url, dict(confirm, checked="yes")).status_code, 200)
         self.assertEqual(Transaction.objects.of_type("investment").count(), 2)
         self.assertEqual(MonthlyIncome.objects.get().amount_cents, 500)
+
+
+@override_settings(DEBUG=False, SECURE_SSL_REDIRECT=False, MYFINANCE_HISTORY_REVIEW=False,
+                   PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"],
+                   CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
+class LiveHistoryTests(FinanceTestCase):
+    def setUp(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.marker = root / ".myfinance-history-review"
+        self.marker.touch(mode=0o600)
+        self.enterContext(self.settings(CACHE_DIR=root, PRIVATE_PASSWORD_HASH=make_password("test-unlock")))
+        self.enterContext(patch.object(history_access, "MARKER", self.marker))
+        self.mounted = self.enterContext(patch.object(history_access, "production_database", return_value=True))
+        self.backup = self.enterContext(patch.object(history_access.backup_database, "backup",
+                                                     return_value=root / "verified.sqlite3"))
+        self.url = reverse("myfinance_investment_history")
+        self.goals = reverse("myfinance_investments")
+        self.client = Client(HTTP_HOST="app.antibesln.com")
+        self.item = self.purchase(merchant="Roth IRA")
+        login = self.client.post(reverse("myfinance_unlock"), {
+            "page": "myfinance_investment_history", "password": "test-unlock",
+        }, secure=True)
+        self.assertRedirects(login, self.url, fetch_redirect_response=False)
+
+    def post(self, **fields):
+        return self.client.post(self.url, fields, secure=True)
+
+    def batch(self):
+        page = self.client.get(self.url, secure=True)
+        self.assertContains(page, "Live records")
+        self.assertNotContains(page, "Local copy")
+        self.assertEqual(page.context["changes"], [])
+        self.assertIn("no-store", page["Cache-Control"])
+        fields = {f"t{self.item.pk}": "contribution.roth"}
+        preview = self.post(step="preview", version=page.context["version"], **fields)
+        self.assertContains(preview, "Apply to live records")
+        self.assertNotContains(preview, "Close bulk review")
+        self.assertEqual(Transaction.objects.get().kind, "expense")
+        self.backup.assert_not_called()
+        return dict(step="apply", approve="yes", password="test-unlock", token=preview.context["token"])
+
+    def test_private_https_only_with_owner_marker_and_production_database(self):
+        locked = Client(HTTP_HOST="app.antibesln.com")
+        self.assertNotContains(locked.get(self.url, secure=True), "Roth IRA")
+        self.assertEqual(locked.post(self.url, {"step": "finish"}, secure=True).status_code, 403)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertContains(self.client.get(self.goals, secure=True), self.url)
+        self.mounted.return_value = False
+        self.assertEqual(self.client.get(self.url, secure=True).status_code, 404)
+        self.mounted.return_value = True
+        self.marker.chmod(0o644)
+        self.assertEqual(self.client.get(self.url, secure=True).status_code, 404)
+        self.marker.unlink()
+        with self.settings(MYFINANCE_HISTORY_REVIEW=True):
+            self.assertNotContains(self.client.get(self.goals, secure=True), self.url)
+            self.assertEqual(self.client.get(self.url, secure=True).status_code, 404)
+
+    def test_explicit_approval_and_fresh_password_before_each_backup(self):
+        batch = self.batch()
+        self.assertEqual(self.post(**dict(batch, approve="no")).status_code, 409)
+        wrong = self.post(**dict(batch, password="bad-entry"))
+        self.assertContains(wrong, "Check your Antibes password", status_code=403)
+        self.assertNotContains(wrong, "bad-entry", status_code=403)
+        self.assertEqual(wrong.context["token"], batch["token"])
+        self.assertEqual(Transaction.objects.get().kind, "expense")
+        self.backup.assert_not_called()
+        with patch.object(history_access.backup_database, "backup", side_effect=OSError):
+            self.assertContains(self.post(**batch), "Backup could not be verified", status_code=503)
+        self.assertEqual(Transaction.objects.get().kind, "expense")
+        saved = self.post(**batch)
+        self.assertContains(saved, "verified.sqlite3")
+        self.assertContains(saved, "Finish review")
+        self.assertTrue(self.marker.exists())
+        self.assertEqual(Transaction.objects.get().investment_bucket, "roth")
+        self.assertEqual(self.post(**batch).status_code, 409)
+        self.backup.assert_called_once()
+        self.assertEqual(self.backup.call_args.args[:2], (history_access.DATABASE, "manual"))
+
+    def test_concurrent_change_during_backup_blocks_apply(self):
+        batch = self.batch()
+
+        def update(*args):
+            self.assertEqual(Transaction.objects.get().kind, "expense")
+            Transaction.objects.update(comments="Changed while backing up")
+            return Path("snapshot.sqlite3")
+
+        self.backup.side_effect = update
+        self.assertEqual(self.post(**batch).status_code, 409)
+        self.assertEqual(Transaction.objects.get().kind, "expense")
+        self.assertEqual(Transaction.objects.get().comments, "Changed while backing up")
+
+    def test_matching_non_candidate_needs_separate_confirmation(self):
+        self.purchase(merchant="Ordinary purchase")
+        page = self.client.get(self.url, secure=True)
+        fields = {f"t{self.item.pk}": "contribution.roth"}
+        preview = self.post(step="preview", version=page.context["version"], **fields)
+        self.assertContains(preview, "matching dates and amounts")
+        batch = dict(step="apply", approve="yes", password="test-unlock", token=preview.context["token"])
+        self.assertEqual(self.post(**batch).status_code, 409)
+        self.backup.assert_not_called()
+        self.assertEqual(self.post(**batch, checked="yes").status_code, 200)
+        self.assertEqual(Transaction.objects.of_type("investment").count(), 1)
+        self.assertEqual(Transaction.objects.get(merchant="Ordinary purchase").kind, "expense")
+
+    def test_finish_excludes_apply_and_blocks_stale_tabs_even_if_reopened(self):
+        batch = self.batch()
+        opening = self.client.get(self.url, secure=True).context["opening"]
+        finish = dict(step="finish", opening=opening, finish="yes", password="test-unlock")
+        self.assertEqual(self.post(**dict(finish, finish="")).status_code, 409)
+        self.assertEqual(self.post(**dict(finish, password="wrong")).status_code, 403)
+        with history_access.exclusive(opening):
+            self.assertEqual(self.post(**finish).status_code, 409)
+            self.assertEqual(self.post(**batch).status_code, 409)
+        self.assertRedirects(self.post(**finish), self.goals, fetch_redirect_response=False)
+        self.assertFalse(self.marker.exists())
+        self.assertNotContains(self.client.get(self.goals, secure=True), self.url)
+        self.assertEqual(self.client.get(self.url, secure=True).status_code, 404)
+        self.assertEqual(self.post(**batch).status_code, 404)
+        self.marker.touch(mode=0o600)
+        self.assertEqual(self.post(**batch).status_code, 409)
+        self.assertEqual(self.post(**finish).status_code, 409)
+        self.assertEqual(Transaction.objects.get().kind, "expense")
+        self.backup.assert_not_called()
