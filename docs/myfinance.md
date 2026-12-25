@@ -702,6 +702,9 @@ uses the Antibes private password and shares SQLite records with Django admin.
   subcategory. Phones put all filters under **Filters**. The count and net
   spending include all matches across pages. Refunds reduce spending and
   transfers are excluded. Search terms stay out of the URL.
+- Dashboard and transaction filters omit archived expense labels with no
+  remaining transactions. Labels used by past transactions stay searchable.
+  Archived budget allocations retain their original names and amounts.
 - Select **Add transaction** or open `/personal_finance/add/` directly.
   Enter an unsigned amount and choose Expense, Refund, Transfer or Investments. The date
   starts on today in Houston. Select a merchant suggestion with a tap or

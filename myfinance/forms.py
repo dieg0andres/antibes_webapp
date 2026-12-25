@@ -4,7 +4,8 @@ from decimal import Decimal
 from django import forms
 from django.db.models import Q
 
-from .models import Category, InvestmentBucket, InvestmentDirection, Source, Subcategory, Transaction
+from .classifications import report_categories, report_subcategories
+from .models import Category, InvestmentBucket, InvestmentDirection, Source, Transaction
 
 
 ENTRY_TYPES = [*Transaction.Kind.choices, ("investment", "Investments")]
@@ -116,8 +117,9 @@ class Filters(forms.Form):
     q = forms.CharField(required=False, max_length=200, label="Search",
                         widget=forms.TextInput(attrs={"type": "search", "placeholder": "Search transactions…"}))
     month = forms.ChoiceField(required=False)
-    category = forms.ModelChoiceField(Category.objects.all(), required=False, empty_label="All categories")
-    subcategory = forms.ModelChoiceField(Subcategory.objects.select_related("category"), required=False,
+    category = forms.ModelChoiceField(report_categories().filter(filterable=True), required=False,
+                                      empty_label="All categories")
+    subcategory = forms.ModelChoiceField(report_subcategories().select_related("category"), required=False,
                                          widget=SubcategorySelect, empty_label="All subcategories")
     source = forms.ModelChoiceField(Source.objects.all(), required=False, empty_label="All sources")
     kind = forms.ChoiceField(required=False, label="Type", choices=[("", "All types"), *ENTRY_TYPES])

@@ -5,7 +5,7 @@
   <link rel="stylesheet" href="{% static 'myfinance/transaction_editor.css' %}?v=2">
   <link rel="stylesheet" href="{% static 'myfinance/dashboard.css' %}?v=7">
 {% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}?v=8"></script>{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}?v=9"></script>{% endblock %}
 {% block actions %}
   <button id="refresh" class="icon-btn" title="Refresh from SQLite" aria-label="Refresh dashboard"><svg class="icon"><use href="#refresh-icon"/></svg></button>
   <a class="primary" href="{% url 'myfinance_add' %}" data-editor aria-haspopup="dialog" aria-label="Add transaction"><svg class="icon"><use href="#plus"/></svg><span>Add <span class="wide">transaction</span></span></a>
