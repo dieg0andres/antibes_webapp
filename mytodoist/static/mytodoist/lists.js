@@ -1,4 +1,4 @@
-import {appearancePicker, esc, icon, symbol, titleCase, tool} from "./ui.js";
+import {alphabeticalLabels, appearancePicker, esc, icon, symbol, titleCase, tool} from "./ui.js";
 import {dashboardMarkup} from "./dashboard.js";
 import {reminderSummary} from "./reminders.js";
 import {formatDay, inView, matches, monday, offset, relative, searchTasks, sortTasks} from "./tasks.js";
@@ -149,10 +149,8 @@ function organize(data, today) {
                 `<button data-action="create" data-kind="${kind}" class="add-row">${icon("plus")}Add ${kind}</button>`}
         </section>`;
     }
-    const collator = new Intl.Collator(undefined, {sensitivity: "base"});
-    const labels = [...data.labels].sort((a, b) => collator.compare(a.name, b.name));
     return section('<span class="avatar">DG</span>My Filters', data.filters, "filter")
-        + section("Labels", labels, "label");
+        + section("Labels", alphabeticalLabels(data.labels), "label");
 }
 
 function dateTag(task, today) {

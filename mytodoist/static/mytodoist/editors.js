@@ -1,4 +1,4 @@
-import {esc, icon, options, symbol, titleCase, tool} from "./ui.js";
+import {alphabeticalLabels, esc, icon, options, symbol, titleCase, tool} from "./ui.js";
 import {dateChoices} from "./tasks.js";
 import {inboxProject} from "./quick-add.js";
 import {reminderPicker} from "./reminder-picker.js";
@@ -73,7 +73,8 @@ function projectPicker() {
 }
 
 function taskEditor(task, data, today, phone, astra) {
-    const selected = data.labels.filter(l => task.labels.includes(l.id));
+    const labels = alphabeticalLabels(data.labels);
+    const selected = labels.filter(l => task.labels.includes(l.id));
     const project = data.projects.find(p => p.id === task.project_id);
     const titleAttrs = `name="title" aria-label="Task name" placeholder="${astra ? "Type or dictate a task" : "Task name"}" autofocus required maxlength="500"
         aria-autocomplete="list" aria-controls="suggestions" autocomplete="off"`;
@@ -93,7 +94,7 @@ function taskEditor(task, data, today, phone, astra) {
             <div class="detected" aria-live="polite" hidden></div>
             ${astra ? `<div class="astra">
                 <button type="button" class="text-action" aria-describedby="astra-status" disabled>
-                    ${icon("sparkle", 16)}<span>Fill with Astra</span>
+                    ${icon("sparkle", 16)}<span>Fill with AI</span>
                 </button>
                 <span id="astra-status" role="status">Sends the task name and all project and label names to OpenAI</span>
             </div>` : ""}
@@ -115,7 +116,7 @@ function taskEditor(task, data, today, phone, astra) {
             <summary>${icon("label", 16)}<span id="selected-labels">${esc(selected.map(l => l.name).join(", ") || "Labels")}</span>${icon("down", 15)}</summary>
             <input type="search" aria-label="Find a label" placeholder="Find or create a label" maxlength="80" id="find-label">
             <div class="pick-list">
-            ${data.labels.map(l => labelOption(l, task.labels.includes(l.id))).join("")}
+            ${labels.map(l => labelOption(l, task.labels.includes(l.id))).join("")}
             </div>
             <button type="button" class="text-action" data-action="inline-label">${icon("plus", 16)} New label</button>
         </details>`;

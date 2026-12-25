@@ -1,5 +1,5 @@
 import {dayInZone, defaultsFor, offset, relative} from "./tasks.js";
-import {icon, titleCase} from "./ui.js";
+import {alphabeticalLabels, icon, titleCase} from "./ui.js";
 import {fixedViews, key, pageMarkup, projectRows, searchResults, sideMarkup, toolbarMarkup} from "./lists.js";
 import {collectionFields, displayMarkup, editorMarkup, labelOption, collectionAppearance, projectCaption, watchDraft} from "./editors.js";
 import {bindAppearance, bindIconSearch, collectionValues, renameCollection} from "./project-edit.js";
@@ -408,10 +408,9 @@ function addMissingLabels(input) {
     // The save response may also include labels created in another tab.
     // Every @shortcut needs a checkbox so it survives task submission.
     const list = $("#edit-form .pick-list");
-    const ids = new Set([...list.querySelectorAll("input")].map(box => Number(box.value)));
-    const added = data.labels.filter(label => !ids.has(label.id));
-    if (!added.length) return;
-    list.insertAdjacentHTML("beforeend", added.map(label => labelOption(label)).join(""));
+    const checked = new Map([...list.querySelectorAll("input")].map(box => [Number(box.value), box.checked]));
+    if (data.labels.every(label => checked.has(label.id))) return;
+    list.innerHTML = alphabeticalLabels(data.labels).map(label => labelOption(label, checked.get(label.id))).join("");
     const search = $("#find-label");
     if (input === search) search.value = "";
     search.dispatchEvent(new Event("input", {bubbles: true}));

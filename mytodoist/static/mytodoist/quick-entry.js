@@ -123,12 +123,12 @@ export function enableQuickAdd(form, getData, getToday, syncFields, createCollec
         const original = {title: input.value, description: description.value, defaults, edit, literal};
         const {fields, review} = suggestedFields(draft, defaults, getData(), tokens);
         const details = [description.value, draft.description].filter(Boolean).join("\n");
-        if (details.length > description.maxLength) return {review: "Shorten the description before using Astra."};
+        if (details.length > description.maxLength) return {review: "Shorten the description before using AI."};
         // Keep any existing reminder and repeat shortcuts active. Only the
         // suggested title is literal, so names like “Friday report” stay intact.
         const shortcuts = tokens.filter(t => ["reminders", "recurrence"].includes(t.field));
         const title = [draft.title, ...shortcuts.map(t => t.text)].join(" ");
-        if (title.length > input.maxLength) return {review: "Shorten the task name before using Astra."};
+        if (title.length > input.maxLength) return {review: "Shorten the task name before using AI."};
         defaults = fields;
         description.value = details;
         input.value = title;

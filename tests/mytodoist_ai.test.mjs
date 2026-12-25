@@ -14,14 +14,15 @@ const config = {aiDraft: "/mytodoist/ai/draft/", zone: "America/Chicago", csrf: 
 const draft = {title: "Send Friday report", description: "", project: null, priority: null,
     due: null, time: null, labels: [], review: ""};
 
-test("Astra is opt-in and only appears for new tasks on desktop and phone", () => {
+test("Fill with AI is opt-in and only appears for new tasks on desktop and phone", () => {
     const task = {kind: "task", priority: 4, labels: []};
     for (const phone of [true, false]) {
         const editor = (item, options) => editorMarkup(item, "save", data, options, today, phone);
-        assert.match(editor(task, config), /Fill with Astra/);
+        assert.match(editor(task, config), /Fill with AI/);
+        assert.doesNotMatch(editor(task, config), /Astra/);
         assert.match(editor(task, config), /project and label names .*OpenAI/);
-        assert.doesNotMatch(editor(task, {}), /Fill with Astra/);
-        assert.doesNotMatch(editor({...task, id: 9, title: "Existing"}, config), /Fill with Astra/);
+        assert.doesNotMatch(editor(task, {}), /Fill with AI/);
+        assert.doesNotMatch(editor({...task, id: 9, title: "Existing"}, config), /Fill with AI/);
     }
 });
 
@@ -73,7 +74,7 @@ function editor(t, reply) {
         project: {value: "3"}, due: {value: today}, time: {value: ""}, recurrence: {value: ""},
         priority: {value: "4"}, reminders: {value: "[]"}};
     const labels = data.labels.map(item => ({value: String(item.id), checked: false}));
-    const button = {querySelector: () => caption}, caption = {}, submit = {};
+    const button = {querySelector: () => caption}, caption = {textContent: "Fill with AI"}, submit = {};
     const status = {classList: {toggle() {}}};
     const controls = {".astra button": button, "#astra-status": status, "button[type=submit]": submit,
         ".title-highlights": {}, ".detected": target(), "#suggestions": target(),
@@ -119,6 +120,7 @@ test("Send only the raw title once, keep shortcuts and notes, then undo without 
     assert.ok(ui.labels.every(box => box.checked));
     assert.equal(ui.caption.textContent, "Undo fill");
     await ui.button.onclick();
+    assert.equal(ui.caption.textContent, "Fill with AI");
     assert.equal(ui.fields.title.value, raw);
     assert.equal(ui.fields.description.value, "Private note");
     assert.equal(ui.fields.project.value, "3");
@@ -131,7 +133,7 @@ test("Edits, closed dialogs and failures leave the draft intact and release Add 
     const filling = ui.button.onclick();
     ui.type("Buy eggs");
     await filling;
-    assert.match(ui.status.textContent, /changed/);
+    assert.match(ui.status.textContent, /changed.*Fill with AI/);
     ui.dialog.open = false;
     await ui.button.onclick();
     ui.dialog.open = true;
@@ -139,5 +141,6 @@ test("Edits, closed dialogs and failures leave the draft intact and release Add 
     await ui.button.onclick();
     assert.equal(ui.title(), "Buy eggs");
     assert.match(ui.status.textContent, /manually/);
+    assert.equal(ui.caption.textContent, "Fill with AI");
     assert.equal(ui.submit.disabled, false);
 });

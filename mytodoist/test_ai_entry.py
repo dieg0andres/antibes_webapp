@@ -97,7 +97,7 @@ class TaskDraftTests(TestCase):
         for _ in range(18):
             response = self.post()
             self.assertEqual(response.status_code, 503)
-            self.assertEqual(response.json()["error"], "Astra unavailable")
+            self.assertEqual(response.json()["error"], "AI is unavailable. Try again or add the task manually.")
         throttled = self.post()
         self.assertEqual(throttled.status_code, 429)
         self.assertTrue(1 <= int(throttled["Retry-After"]) <= 60)

@@ -50,6 +50,9 @@ const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "
 export const esc = value => String(value ?? "").replace(/[&<>"']/g, char => entities[char]);
 export const titleCase = text => text.charAt(0).toUpperCase() + text.slice(1);
 
+const labelOrder = new Intl.Collator(undefined, {sensitivity: "base"});
+export const alphabeticalLabels = labels => [...labels].sort((a, b) => labelOrder.compare(a.name, b.name));
+
 export function icon(name, size = 18, day = "") {
     const shape = name === "today"
         ? `<rect x="3" y="3" width="18" height="18" rx="4"/><text x="12" y="16" text-anchor="middle"
