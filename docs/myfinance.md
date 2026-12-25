@@ -442,10 +442,14 @@ The Antibes Python client uses the OpenAI Responses API with GPT-6.3 Astra,
 structured outputs and `store=False`. One interpretation call per message
 or list segment routes it to drafting, a report, an investigation or a
 clarification. Basic reports are answered directly by Django. For multi-month
-budgets and investigations Astra can request up to 18 read-only tool calls
-per investigation. Each call in a parallel group counts separately.
-These cover ledger searches and comparisons, monthly budgets, account coverage,
+budgets and investigations Astra can request up to 38 read-only tool calls
+per investigation. These cover ledger searches and comparisons, monthly budgets, account coverage,
 historical benchmarks, income, household surplus, recurring costs and calculations.
+Each call in a parallel group counts separately. Astra sees the remaining count
+each round. If a batch would exceed it, the app skips that entire batch.
+After a skipped batch or the last allowed call, the app disables tools and asks
+for one final answer using completed results and identifying any gaps.
+The same deadline and verification checks apply.
 Django supplies the amounts, counts and percentages used in
 investigation answers. Check which evidence and assumptions the model selected.
 For named findings such as a category change, Django renders the name,

@@ -380,7 +380,7 @@ class AnalystTests(FinanceTestCase):
             self.assertEqual(reply["action"], "clarify")
             self.assertEqual(self.route.call_args.kwargs["timeout"], 86)
             self.assertEqual(self.tools.call_args.kwargs["deadline"], 188)
-            self.assertEqual(self.tools.call_args.kwargs["max_calls"], 18)
+            self.assertEqual(self.tools.call_args.kwargs["max_calls"], 38)
             clock.monotonic.side_effect = [0, 1, 89]
             with self.assertRaises(AIError):
                 self.turn("Too slow")
