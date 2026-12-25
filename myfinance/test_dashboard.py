@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.test import Client, override_settings
 from django.urls import reverse
 
-from .models import AnnualInvestmentGoal, MonthlyBudget, MonthlyIncome, Source, Transaction
+from .models import AnnualInvestmentGoal, Category, MonthlyBudget, MonthlyIncome, Source, Subcategory, Transaction
 from .tests import FinanceTestCase
 
 
@@ -164,6 +164,21 @@ class DashboardTests(FinanceTestCase):
         for detail in ("maureen", "diego", "w2", "from_statements"):
             self.assertNotIn(detail, str(data))
 
+    def test_archived_labels_without_activity_drop_out_but_budget_names_survive(self):
+        retired = Category.objects.create(name="Retirement Savings")
+        Subcategory.objects.create(category=retired, name="Roth IRAs")
+        Subcategory.objects.create(category=self.food, name="Savings", active=False)
+        MonthlyBudget.objects.create(category=self.travel, month=date(2027, 1, 1), amount_cents=19250)
+        Category.objects.filter(pk__in=[retired.pk, self.travel.pk]).update(active=False)
+        data = self.client.get(self.data).json()
+        self.assertNotIn(str(retired.pk), data["categories"])
+        self.assertEqual(list(data["subcategories"]), [str(self.other.pk)])
+        self.assertTrue(data["categories"][str(self.food.pk)]["filterable"])
+        archived = data["categories"][str(self.travel.pk)]
+        self.assertFalse(archived["filterable"])
+        self.assertEqual(archived["name"], "Travel")
+        self.assertEqual(data["budgets"][0]["cents"], "19250")
+
     def test_separate_budgets_exact_amounts_order_and_refresh(self):
         first = self.purchase(amount_cents=9007199254740993)
         repeat = self.purchase(amount_cents=9007199254740993)
@@ -177,6 +192,8 @@ class DashboardTests(FinanceTestCase):
         self.assertEqual([t["id"] for t in data["transactions"]], [refund.pk,repeat.pk,first.pk])
         self.assertEqual(data["transactions"][1]["cents"], "9007199254740993")
         self.assertEqual(data["categories"][str(self.food.pk)]["name"], "Food")
+        self.assertTrue(data["categories"][str(self.food.pk)]["filterable"])
+        self.assertIn(str(self.other.pk), data["subcategories"])
         self.assertEqual(data["budgets"], [
             {"month":"2025-12", "category":None, "cents":"3500000"},
             {"month":"2026-01", "category":self.food.pk, "cents":"0"},

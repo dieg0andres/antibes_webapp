@@ -268,8 +268,9 @@ function initialize(raw) {
   if (!data.sources[pivotFilters.source]) pivotFilters.source = "";
   pivot = explorer(data,details,pivotFilters);
   if (![...data.months,...data.years].includes(state.period)) state.period = data.latest;
-  if (!data.categories[state.category]) state.category = "";
-  const categories = Object.entries(data.categories).map(([id,c]) => [id,c.name]).sort((a,b) => a[1].localeCompare(b[1]));
+  const categories = Object.entries(data.categories).filter(([,c]) => c.filterable !== false)
+    .map(([id,c]) => [id,c.name]).sort((a,b) => a[1].localeCompare(b[1]));
+  if (!categories.some(([id]) => id === state.category)) state.category = "";
   options($("category"),[["","All categories"],...categories],state.category);
   const sources = Object.entries(data.sources).map(([key,title]) => {
     const latest = data.last_by_source[key];

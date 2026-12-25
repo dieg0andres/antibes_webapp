@@ -159,6 +159,27 @@ class WorkspaceTests(FinanceTestCase):
         self.assertEqual(self.client.post(url, data, **FRAGMENT).status_code, 204)
         self.assertContains(self.client.post(self.url, {"filter-category": self.food.pk}), "Market")
 
+    def test_filters_hide_unused_archives_and_children_of_archived_categories(self):
+        entry = self.purchase(merchant="Archived expense")
+        self.other.active = False
+        self.other.save()
+        Subcategory.objects.create(category=self.food, name="Unused savings", active=False)
+        Subcategory.objects.create(category=self.travel, name="Unused child")
+        self.travel.active = False
+        self.travel.save()
+        page = self.client.get(self.url)
+        self.assertNotContains(page, "Unused savings")
+        self.assertNotContains(page, "Unused child")
+        options = page.context["filters"].fields
+        self.assertEqual(list(options["category"].queryset), [self.food])
+        self.assertEqual(list(options["subcategory"].queryset), [self.other])
+        response = self.client.post(self.url, {"filter-subcategory": self.other.pk})
+        self.assertContains(response, "Archived expense")
+        entry.delete()
+        refreshed = self.client.get(self.url).context["filters"].fields
+        self.assertFalse(refreshed["subcategory"].queryset.exists())
+        self.assertEqual(list(refreshed["category"].queryset), [self.food])
+
     def test_autocomplete_breaks_ties_by_recency_skips_archived_and_escapes_names(self):
         old = self.purchase(merchant="shop", date=date(2025, 1, 2))
         other = Subcategory.objects.create(category=self.travel, name="Hotels")

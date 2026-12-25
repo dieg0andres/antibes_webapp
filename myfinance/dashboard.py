@@ -11,10 +11,8 @@ from django.views.decorators.http import require_safe
 
 from main.private_access import private_view
 
-from .models import (
-    AnnualInvestmentGoal, Category, InvestmentBucket, MonthlyBudget, MonthlyIncome,
-    Source, Subcategory, Transaction,
-)
+from .classifications import report_categories, report_subcategories
+from .models import AnnualInvestmentGoal, InvestmentBucket, MonthlyBudget, MonthlyIncome, Source, Transaction
 from .views import SYMBOLS
 
 
@@ -26,6 +24,9 @@ def snapshot():
         "pk", "date", "kind", "amount_cents", "subcategory_id", "merchant", "source_id",
     )
     plans = MonthlyBudget.objects.order_by("month").values_list("month", "category_id", "amount_cents")
+    # A budget can outlive its category. Keep the label for reports even if
+    # there are no transactions to filter by.
+    planned = {category for _, category, _ in plans}
     investments = Transaction.objects.of_type("investment").values_list(
         "pk", "date", "investment_bucket", "investment_direction", "amount_cents", "merchant", "source_id",
     )
@@ -42,10 +43,11 @@ def snapshot():
     return {
         "today": now.date().isoformat(),
         "read": now.strftime("%b %-d, %Y at %-I:%M %p %Z"),
-        "categories": {c.pk: {"name": c.name, "icon": SYMBOLS.get(c.name.casefold(), "card")}
-                       for c in Category.objects.all()},
+        "categories": {c.pk: {"name": c.name, "icon": SYMBOLS.get(c.name.casefold(), "card"),
+                              "filterable": c.filterable}
+                       for c in report_categories() if c.filterable or c.pk in planned},
         "subcategories": {s.pk: {"name": s.name, "category": s.category_id}
-                          for s in Subcategory.objects.all()},
+                          for s in report_subcategories()},
         "sources": {pk: name for pk, name, _ in sources},
         "last_by_source": {pk: latest.isoformat() if latest else None for pk, _, latest in sources},
         "income": {month: str(cents) for month, cents in income.items()},
