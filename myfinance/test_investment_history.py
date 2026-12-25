@@ -210,7 +210,9 @@ class LiveHistoryTests(FinanceTestCase):
         self.assertIn("no-store", page["Cache-Control"])
         fields = {f"t{self.item.pk}": "contribution.roth"}
         preview = self.post(step="preview", version=page.context["version"], **fields)
-        self.assertContains(preview, "Apply to live records")
+        self.assertContains(preview, "Save and apply changes")
+        self.assertContains(preview, "1 unsaved change.")
+        self.assertNotContains(preview, 'name="close_token"')
         self.assertNotContains(preview, "Close bulk review")
         self.assertEqual(Transaction.objects.get().kind, "expense")
         self.backup.assert_not_called()
@@ -246,7 +248,10 @@ class LiveHistoryTests(FinanceTestCase):
         self.assertEqual(Transaction.objects.get().kind, "expense")
         saved = self.post(**batch)
         self.assertContains(saved, "verified.sqlite3")
-        self.assertContains(saved, "Finish review")
+        self.assertContains(saved, "Changes saved")
+        self.assertContains(saved, "1 transaction recategorized")
+        self.assertContains(saved, "0 budget allocations changed")
+        self.assertContains(saved, "Close bulk review")
         self.assertTrue(self.marker.exists())
         self.assertEqual(Transaction.objects.get().investment_bucket, "roth")
         self.assertEqual(self.post(**batch).status_code, 409)
@@ -279,10 +284,78 @@ class LiveHistoryTests(FinanceTestCase):
         self.assertEqual(Transaction.objects.of_type("investment").count(), 1)
         self.assertEqual(Transaction.objects.get(merchant="Ordinary purchase").kind, "expense")
 
+    def test_closing_requires_complete_clean_draft_even_without_javascript(self):
+        category = Category.objects.create(name="Retirement Savings")
+        plan = MonthlyBudget.objects.create(category=category, month=date(2026, 1, 1), amount_cents=12000)
+        unused = Category.objects.create(name="Brokerage")
+        page = self.client.get(self.url, secure=True)
+        self.assertContains(page, "Review before saving")
+        self.assertNotContains(page, 'name="close_token"')
+        self.assertNotContains(page, 'name="password"')
+        tx, budget, archive = f"t{self.item.pk}", f"b{plan.pk}", f"c{unused.pk}"
+        clean = {"step": "check_close", "version": page.context["version"], tx: "", budget: "120.00",
+                 f"c{category.pk}": "keep", archive: "keep"}
+        for change in ({tx: "contribution.roth"}, {budget: "0"}, {budget: ""}, {archive: "archive"}):
+            with self.subTest(change=change):
+                response = self.post(**{**clean, **change})
+                self.assertContains(response, "You have unsaved changes")
+                self.assertNotContains(response, 'name="close_token"')
+                self.assertEqual(response.context["change_count"], 1)
+                self.assertTrue(self.marker.exists())
+        blocked = self.post(**{**clean, tx: "contribution.bridge", budget: "oops", archive: "archive"})
+        self.assertTrue(blocked.context["error"])
+        self.assertContains(blocked, 'value="contribution.bridge" selected')
+        self.assertContains(blocked, 'value="oops"')
+        self.assertContains(blocked, 'value="archive" selected')
+        self.assertNotContains(blocked, 'name="close_token"')
+        missing = self.post(**{k: v for k, v in clean.items() if k != tx})
+        self.assertNotContains(missing, 'name="close_token"')
+        self.assertEqual(self.post(step="finish", opening=page.context["opening"], finish="yes",
+                                   password="test-unlock").status_code, 409)
+        self.assertTrue(self.marker.exists())
+        self.assertEqual(Transaction.objects.get().kind, "expense")
+        self.assertEqual(MonthlyBudget.objects.get().amount_cents, 12000)
+        self.assertTrue(Category.objects.get(pk=unused.pk).active)
+        self.backup.assert_not_called()
+        ready = self.post(**clean)
+        self.assertContains(ready, 'name="close_token"')
+        self.assertNotContains(ready, 'id="history-form"')
+
+    def test_receipt_counts_only_approved_changes_and_allows_explicit_close(self):
+        second = self.purchase(merchant="NY529", amount_cents=3500)
+        category = Category.objects.create(name="Retirement Savings")
+        plan = MonthlyBudget.objects.create(category=category, month=date(2026, 1, 1), amount_cents=12000)
+        page = self.client.get(self.url, secure=True)
+        fields = {f"t{self.item.pk}": "contribution.roth", f"t{second.pk}": "contribution.sergio",
+                  f"b{plan.pk}": "", f"c{category.pk}": "archive"}
+        preview = self.post(step="preview", version=page.context["version"], **fields)
+        self.assertContains(preview, "4 unsaved changes.")
+        token = preview.context["token"]
+        self.assertEqual(self.post(step="finish", close_token=token, finish="yes",
+                                   password="test-unlock").status_code, 409)
+        self.assertTrue(self.marker.exists())
+        edited = self.post(step="edit", token=token)
+        self.assertContains(edited, "4 unsaved changes")
+        self.assertNotContains(edited, 'name="close_token"')
+        saved = self.post(step="apply", token=token, approve="yes", password="test-unlock")
+        self.assertContains(saved, "2 transactions recategorized")
+        self.assertContains(saved, "1 budget allocation changed")
+        self.assertContains(saved, "1 classification archived")
+        self.assertTrue(self.marker.exists())
+        self.assertEqual(Transaction.objects.of_type("investment").count(), 2)
+        closed = self.post(step="finish", close_token=saved.context["close_token"], finish="yes",
+                           password="test-unlock")
+        self.assertRedirects(closed, self.goals, fetch_redirect_response=False)
+        self.assertFalse(self.marker.exists())
+        self.assertEqual(Transaction.objects.of_type("investment").count(), 2)
+        self.backup.assert_called_once()
+
     def test_finish_excludes_apply_and_blocks_stale_tabs_even_if_reopened(self):
         batch = self.batch()
-        opening = self.client.get(self.url, secure=True).context["opening"]
-        finish = dict(step="finish", opening=opening, finish="yes", password="test-unlock")
+        page = self.client.get(self.url, secure=True)
+        opening = page.context["opening"]
+        clean = self.post(step="check_close", version=page.context["version"], **{f"t{self.item.pk}": ""})
+        finish = dict(step="finish", close_token=clean.context["close_token"], finish="yes", password="test-unlock")
         self.assertEqual(self.post(**dict(finish, finish="")).status_code, 409)
         self.assertEqual(self.post(**dict(finish, password="wrong")).status_code, 403)
         with history_access.exclusive(opening):
