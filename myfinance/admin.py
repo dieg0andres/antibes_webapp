@@ -11,8 +11,8 @@ from unfold.admin import ModelAdmin
 from unfold.contrib.filters.admin import DropdownFilter
 from unfold.widgets import UnfoldAdminDecimalFieldWidget, UnfoldAdminTextInputWidget
 
-from .forms import AmountForm, FinanceForm
-from .models import Category, MonthlyBudget, MonthlyIncome, Source, Subcategory, Transaction
+from .forms import ENTRY_TYPES, AmountForm, FinanceForm, TransactionEntryForm
+from .models import AnnualInvestmentGoal, Category, MonthlyBudget, MonthlyIncome, Source, Subcategory, Transaction
 
 
 class AdminAmountForm(AmountForm):
@@ -65,17 +65,47 @@ class AmountAdmin(FinanceAdmin):
         return f"${Decimal(obj.amount_cents).scaleb(-2):,.2f}"
 
 
+class AdminTransactionForm(TransactionEntryForm, AdminAmountForm):
+    def clean(self):
+        # Unlike the public editor, the staff form displays both sets of fields.
+        data = self.cleaned_data
+        if data.get("kind") == "investment" and data.get("subcategory"):
+            self.add_error("subcategory", "Clear the spending subcategory for an investment.")
+        elif data.get("kind") != "investment" and (data.get("investment_bucket") or data.get("investment_direction")):
+            self.add_error("kind", "Choose Investments or clear the two investment fields.")
+        return super().clean()
+
+
+class TransactionTypeFilter(DropdownFilter):
+    title = parameter_name = "kind"
+
+    def lookups(self, request, model_admin):
+        return ENTRY_TYPES
+
+    def queryset(self, request, queryset):
+        return queryset.of_type(self.value()) if self.value() else queryset
+
+
 @admin.register(Transaction)
 class TransactionAdmin(AmountAdmin):
-    form = AdminAmountForm
-    fields = ("date", "kind", "amount", "source", "subcategory", "merchant", "description",
-              "comments", "expensesdb_row", "created_at", "updated_at")
+    form = AdminTransactionForm
+    fields = ("date", "kind", "amount", "source", "subcategory", "investment_bucket", "investment_direction",
+              "merchant", "description", "comments", "expensesdb_row", "created_at", "updated_at")
     readonly_fields = ("expensesdb_row", "created_at", "updated_at")
-    list_display = ("date", "kind", "amount", "merchant", "subcategory", "source")
-    list_filter = ("kind", "source", "subcategory__category", "date")
+    list_display = ("date", "transaction_type", "amount", "merchant", "classification", "source")
+    list_filter = (TransactionTypeFilter, "investment_bucket", "investment_direction", "source",
+                   "subcategory__category", "date")
     list_select_related = ("source", "subcategory__category")
     search_fields = ("merchant", "description", "comments", "subcategory__name", "subcategory__category__name")
     date_hierarchy = "date"
+
+    @admin.display(description="Kind")
+    def transaction_type(self, obj):
+        return obj.type_label
+
+    @admin.display(description="Classification")
+    def classification(self, obj):
+        return f"Investments / {obj.subcategory_label}" if obj.investment_bucket else obj.subcategory
 
     def get_search_results(self, request, queryset, search_term):
         results, duplicates = super().get_search_results(request, queryset, search_term)
@@ -85,8 +115,10 @@ class TransactionAdmin(AmountAdmin):
 
     def get_form(self, request, obj=None, **kwargs):
         kwargs["help_texts"] = {
-            "kind": "Expenses add to spending. Refunds reduce it. Transfers are excluded.",
-            "subcategory": "Choose a category and subcategory pair. Optional for transfers.",
+            "kind": "Transfers and investments stay out of spending and income.",
+            "subcategory": "For expenses, refunds and ordinary transfers only.",
+            "investment_bucket": "For Investments, choose this instead of a spending subcategory.",
+            "investment_direction": "Required for Investments only.",
             "merchant": "Required for expenses and refunds.",
         }
         return super().get_form(request, obj, **kwargs)
@@ -114,6 +146,28 @@ class MonthlyBudgetAdmin(AmountAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return (obj is None or obj.category_id is not None) and super().has_delete_permission(request, obj)
+
+
+@admin.register(AnnualInvestmentGoal)
+class AnnualInvestmentGoalAdmin(AmountAdmin):
+    # Keep private notes in the shared, version-checked annual editor.
+    list_display = ("year", "bucket", "amount", "open_year")
+    fields = readonly_fields = list_display
+    list_filter = ("year", "bucket")
+
+    @admin.display(description="Investments")
+    def open_year(self, obj):
+        url = reverse("myfinance_investments", query={"year": obj.year})
+        return format_html('<a href="{}">Open year</a>', url)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 class IncomeFilter(DropdownFilter):

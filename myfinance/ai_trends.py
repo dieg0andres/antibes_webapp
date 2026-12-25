@@ -29,7 +29,9 @@ def _activity(plan, today):
     ledger = Transaction.objects.filter(date__lte=today)
     if plan["source_id"]:
         ledger = ledger.filter(source_id=plan["source_id"])
-    if plan["metric"] not in ("all", "transfer"):
+    if plan["metric"] == "transfer":
+        ledger = ledger.filter(investment_bucket="")
+    elif plan["metric"] != "all":
         ledger = ledger.exclude(kind=Transaction.Kind.TRANSFER)
     months = ledger.order_by().values_list(TruncMonth("date")).annotate(last=Max("date"))
     return {_index(month): last for month, last in months}

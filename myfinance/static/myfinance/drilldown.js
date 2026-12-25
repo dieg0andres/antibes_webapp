@@ -3,6 +3,7 @@ import {$, amount, button, day, el, empty, icon, link, options, path, pct, read,
 
 let sortOrder = "recent";
 const transactionCount = rows => rows.length.toLocaleString() + (rows.length === 1 ? " transaction" : " transactions");
+const movement = row => row.direction === "withdrawal" ? "Withdrawal" : "Contribution";
 
 export function drawer(data) {
   const dialog = $("drawer");
@@ -19,7 +20,7 @@ export function drawer(data) {
     area.scrollTop = 0;
     area.focus({preventScroll:true});
   }
-  $("close").onclick = () => dialog.close();
+  $("close-drawer").onclick = () => dialog.close();
   dialog.onclose = () => {
     if (dialog.open) return;
     history.length = 0;
@@ -39,8 +40,9 @@ export function drawer(data) {
 
   async function detail(row) {
     const lines = el("dl", "fields");
-    for (const [key, value] of [["Category", data.categories[row.category].name],
-      ["Subcategory", data.subcategories[row.subcategory].name], ["Source", data.sources[row.source]]]) {
+    const category = row.bucket ? "Investments" : data.categories[row.category].name;
+    const subcategory = row.bucket ? data.investment_buckets[row.bucket] : data.subcategories[row.subcategory].name;
+    for (const [key, value] of [["Category", category], ["Subcategory", subcategory], ["Source", data.sources[row.source]]]) {
       lines.append(el("dt", "", key), el("dd", "", value));
     }
     const notes = el("div", "notes", "Loading description…");
@@ -50,10 +52,11 @@ export function drawer(data) {
     const error = el("p", "error");
     error.dataset.editorError = "";
     error.setAttribute("role","alert");
-    open(row.merchant, member(data,"kind",row.kind) + " · " + day(row.date), row.value,
+    const type = row.bucket ? movement(row) : member(data,"kind",row.kind);
+    open(row.merchant, type + " · " + day(row.date), row.value,
       [lines, notes, edit, error]);
     try {
-      const extra = await read(path("details",row.id));
+      const extra = await read(path("details",row.id) + (row.bucket ? "?type=investment" : ""));
       notes.replaceChildren(el("h3","","Description"), el("p","",extra.description || "No description"));
       if (extra.comments) notes.append(el("h3","","Comments"),el("p","",extra.comments));
     } catch (error) {
@@ -62,10 +65,12 @@ export function drawer(data) {
   }
 
   function rowButton(row) {
+    const description = row.bucket ? movement(row) + " · " + data.investment_buckets[row.bucket] :
+      member(data,"subcategory",row.subcategory);
     return button("row-button", () => detail(row),
       el("span", "row-copy", el("strong","",row.merchant),
         el("small","",day(row.date) + " · " + data.sources[row.source]),
-        el("small","",member(data,"subcategory",row.subcategory))),
+        el("small","",description)),
       amount(row.value), icon("chevron"));
   }
 
@@ -102,7 +107,12 @@ export function drawer(data) {
     const value = measure === "count" ? context : measure === "refund" ? -net : net;
     const note = measure === "count" ? "Net spending · " + money(net) :
       measure === "refund" ? "Refunds · " + context : context;
-    open(title, note, value, [toolbar, rows.length ? list : empty("No transactions in this selection.")]);
+    const contents = [toolbar, rows.length ? list : empty("No transactions in this selection.")];
+    if (measure === "investment") {
+      const contributed = sum(rows.filter(row => row.direction === "contribution"));
+      contents.unshift(el("p", "plan-line", money(contributed) + " contributed · " + money(contributed - net) + " withdrawn"));
+    }
+    open(title, note, value, contents);
   }
 
   function ranked(rows, key, title, context, plan = null) {

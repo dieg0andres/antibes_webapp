@@ -1,8 +1,9 @@
-import {breakdown, group, label, member, money, prepare, ratio, series, shift, slice, sum, summary, unbudgeted} from "./reports.js?v=5";
+import {breakdown, group, label, member, money, prepare, ratio, series, shift, slice, sum, summary, unbudgeted} from "./reports.js?v=6";
+import {household} from "./household.js?v=1";
 import {donut, plot, svg} from "./charts.js?v=3";
 import {categoryTable} from "./category_table.js?v=3";
-import {drawer} from "./drilldown.js?v=6";
-import {transactionEditor} from "./transaction_editor.js?v=1";
+import {drawer} from "./drilldown.js?v=7";
+import {transactionEditor} from "./transaction_editor.js?v=2";
 import {explorer} from "./pivot.js";
 import {$, active, amount, button, day, el, empty, icon, link, options, pct, read, swatch, track} from "./dashboard_ui.js";
 
@@ -256,6 +257,7 @@ function report() {
   metrics();
   trend();
   mix();
+  household(data, state.period, details);
   analysis();
 }
 
@@ -274,7 +276,7 @@ function initialize(raw) {
     return el("span","",title + " ",el("b","",latest ? day(latest) : "No entries"));
   });
   $("as-of").replaceChildren(el("b","source-label",sources.length ? "Latest by source" : "No sources yet"),...sources);
-  $("read").textContent = `SQLite · ${data.transactions.length.toLocaleString()} transactions · ${data.budgets.length} budget rows · Read ${data.read}`;
+  $("read").textContent = `SQLite · ${data.transactions.length.toLocaleString()} spending entries · ${data.investments.length.toLocaleString()} investments · ${data.budgets.length} budget rows · Read ${data.read}`;
   report();
 }
 
@@ -312,6 +314,13 @@ transactionEditor({
   },
 });
 window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });
+window.addEventListener("hashchange", () => {
+  // Opening another period bookmark in this tab doesn't reload the page.
+  const period = location.hash.slice(1);
+  if (period !== state.period && (data.months.includes(period) || data.years.includes(period))) {
+    choosePeriod(period);
+  }
+});
 if (/^[0-9]{4}$/.test(state.period)) state.range = "years";
 initialize(JSON.parse($("ledger").textContent));
 new ResizeObserver(drawTrend).observe($("plot-wrap"));

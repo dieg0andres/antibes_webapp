@@ -8,7 +8,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 
-from .models import Category, Source, Subcategory, Transaction
+from .models import Category, InvestmentBucket, InvestmentDirection, Source, Subcategory, Transaction
 
 MAX_ROWS_PER_RESPONSE = 12
 MAX_LOOKUPS = 2
@@ -20,12 +20,14 @@ _CLASSIFICATION = {
 }
 _FIELDS = {
     "merchant": _TEXT, "amount": _TEXT, "date": _TEXT, "source": _ID, "subcategory": _ID,
-    "kind": {"type": "string", "enum": ["", *Transaction.Kind.values]},
+    "kind": {"type": "string", "enum": ["", *Transaction.Kind.values, "investment"]},
+    "investment_bucket": {"type": "string", "enum": ["", *InvestmentBucket.values]},
+    "investment_direction": {"type": "string", "enum": ["", *InvestmentDirection.values]},
     "description": _TEXT, "comments": _TEXT,
 }
 _LENGTHS = {
     "merchant": 255, "amount": 19, "date": 10, "kind": 10, "description": 500, "comments": 500,
-    "basis": 500, "question": 500, "city": 50,
+    "basis": 500, "question": 500, "city": 50, "investment_bucket": 12, "investment_direction": 12,
 }
 _PUBLIC_URL = URLValidator(schemes=["http", "https"])
 
@@ -53,7 +55,14 @@ selections. Use only active IDs, never the archived labels. If the purchase purp
 List only fields corrected or supplied by this reply in changed, including "subcategory" when a clarification
 resolves the purchase. Use [] for new drafts. Leave unrelated rows out of updates.
 Use Houston today when omitted and resolve relative dates. ISO YYYY-MM-DD dates and unsigned USD strings with
-two decimals. Use kind to distinguish refunds, expenses and transfers. A deposit or income is not a refund.
+two decimals. Use kind to distinguish refunds, expenses, transfers and investments. A deposit or income is not a refund.
+Use kind=investment for cash sent to an investment (investment_direction=contribution) or returned
+to checking (withdrawal). Record the checking side once. Moves between investments are ordinary transfers.
+Use investment_bucket=roth for Retirement - Roth, bridge for Retirement - Bridge, sergio for Sergio
+including his 529, or other for other investments. Ask if the bucket or direction is ambiguous.
+Investments require a positive amount and source. The institution (merchant) is optional.
+Use subcategory=null and lookup=false for investments. Leave both investment fields empty for other kinds.
+When correcting a draft, list any changed investment fields and include kind when changing its type.
 Use empty strings or null IDs for missing/unsupported information. Never invent a price or merchant.
 Keep description and comments empty unless the user provides details. Use the supplied merchant spelling from
 history when appropriate. Keep distinct merchants separate, e.g. a gas pump vs a warehouse store.
@@ -137,13 +146,22 @@ def _choice(value, choices):
     return value
 
 
+def _check_classification(draft):
+    if draft["kind"] == "investment":
+        if draft["category"]:
+            raise ValueError
+    elif draft["investment_bucket"] or draft["investment_direction"]:
+        raise ValueError
+
+
 def clean_draft(row, options):
     """Accept only editable fields and known choices from either the browser or the model."""
     if not isinstance(row, dict):
         raise ValueError
     draft = {k: _text(row, k) for k in _LENGTHS if k != "city"}
-    if draft["kind"] not in _FIELDS["kind"]["enum"]:
-        raise ValueError
+    for field in ("kind", "investment_bucket", "investment_direction"):
+        if draft[field] not in _FIELDS[field]["enum"]:
+            raise ValueError
     if draft["amount"]:
         if not re.fullmatch(r"[0-9]{1,16}(?:\.[0-9]{1,2})?", draft["amount"]):
             raise ValueError
@@ -155,6 +173,7 @@ def clean_draft(row, options):
     draft["category"] = _choice(row.get("category"), options["categories"])
     if draft["subcategory"]:
         draft["category"] = options["subcategories"][draft["subcategory"]]["category"]
+    _check_classification(draft)
     return draft
 
 
@@ -263,8 +282,15 @@ def prepare(result, *, previous, options, message, known, ask, lookup, effort, e
             updated = {"basis", "question", *item["changed"]}
             if "subcategory" in updated:
                 updated.add("category")
+            # Keep only requested edits. Switching type also clears incompatible fields.
+            if "kind" in updated and draft["kind"] != original["kind"]:
+                if draft["kind"] == "investment":
+                    updated.update(("category", "subcategory"))
+                elif original["kind"] == "investment":
+                    updated.update(("investment_bucket", "investment_direction"))
             draft = {**original, **{key: draft[key] for key in updated}}
-            if draft["merchant"] != original["merchant"]:
+            _check_classification(draft)
+            if draft["merchant"] != original["merchant"] or draft["kind"] == "investment":
                 draft["sources"] = []
         draft["row"] = number
         merchant = draft["merchant"]
@@ -279,11 +305,19 @@ def prepare(result, *, previous, options, message, known, ask, lookup, effort, e
     for draft in prepared:
         if not draft["question"]:
             needed = ["kind", "amount", "date", "source"]
-            if draft["kind"] != "transfer":
+            if draft["kind"] == "investment":
+                needed.extend(("investment_bucket", "investment_direction"))
+            elif draft["kind"] != "transfer":
                 needed.extend(("merchant", "subcategory"))
             missing = [key for key in needed if not draft[key]]
             if missing == ["subcategory"]:
                 draft["question"] = f"What did you buy at {draft['merchant']}?"
+            elif missing == ["investment_direction"]:
+                draft["question"] = "Was this a contribution or a withdrawal?"
+            elif missing == ["investment_bucket"]:
+                draft["question"] = "Which investment subcategory should I use?"
             elif missing:
-                draft["question"] = "Please confirm the " + ", ".join(missing) + " for this transaction."
+                labels = {"investment_bucket": "investment subcategory", "investment_direction": "direction"}
+                fields = ", ".join(labels.get(k, k) for k in missing)
+                draft["question"] = f"Please confirm the {fields} for this transaction."
     return prepared

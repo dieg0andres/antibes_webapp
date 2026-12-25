@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
 from ai import client
-from . import ai_findings, ai_questions, ai_trends
+from . import ai_findings, ai_investments, ai_questions, ai_trends
 from .ai_entry import object_schema
 from .views import dollars
 
@@ -52,12 +52,19 @@ TOOLS = [
               **_FILTERS, "group_by": _choices("none", "category", "subcategory", "merchant"),
               **{k: ai_questions.PROPERTIES[k] for k in ("compare_start", "compare_end")},
           }),
-    _tool("household", "Saved monthly take-home income or surplus including spending and savings rate. "
-          "Only use for a question about income, household cash flow or savings. For surplus use household "
+    _tool("household", "Saved monthly take-home income or surplus BEFORE investing and savings rate. "
+          "For surplus use household "
           "totals, both income filters null, group_by none or month. Read whole months.", {
               "report": _choices("income", "surplus"), "group_by": _choices("none", "month", "person", "bucket"),
               **{k: _FILTERS[k] for k in ("start", "end", "exclude_months")},
               **{k: ai_questions.OPTIONS[k] for k in ("income_person", "income_bucket")},
+          }),
+    _tool("investments", "Tagged investment movements, annual goals, income invested or post-investment cash. "
+          "Null direction means net. Compare dates only for investments. Use null filters for cash_flow.", {
+              "report": _choices(*ai_investments.REPORTS),
+              "group_by": _choices("none", "bucket", "month", "year"),
+              **{k: ai_questions.PROPERTIES[k] for k in (*ai_questions.DATES, "exclude_months")},
+              **{k: ai_questions.OPTIONS[k] for k in ("investment_bucket", "investment_direction")},
           }),
     _tool("recurring_cost", "Estimate recurring payment costs or hypothetical savings from verified patterns. "
           "Use open dates unless restricted. A cancellation is a 100 percent reduction. Null reduction "
@@ -148,7 +155,12 @@ For the same subcategory across categories use its exact subcategory_name and le
 Use benchmark for typical monthly spending or anomalies. Use actual_cents and average_cents to calculate
 comparisons against a mean. difference_cents measures the gap from the median only. Compare only recorded months and distinguish
 sparse history from a verified spike. A deviation does not establish a cause.
-Use household only for requested income or surplus. Never infer missing income, count a transfer as pay,
+Use investments for saved contributions, withdrawals and net investments (null direction). Use bucket
+sergio for his 529, retirement for Roth and Bridge combined. Use investment_goals for the whole calendar
+year through today, investment_rate for share of income invested and cash_flow for cash after investments.
+For the latter two use whole months through today. Never infer a missing balance or a market return.
+For a year-over-year investment comparison use investments with both periods, matching elapsed dates.
+Use household only for requested income or pre-investment surplus. Never infer missing income, count a transfer as pay,
 or mix partial and closed months. Get surplus directly from household. For averages divide by the matching
 months or group_N_months count, never by missing months. Compare matched periods of equal length.
 Use recurring_cost for estimated future savings, never historical totals.
@@ -494,6 +506,8 @@ class Investigation:
                 plan = _plan(report="budget", **args)
             elif name == "household" and args["report"] in ("income", "surplus"):
                 plan = _plan(**args)
+            elif name == "investments" and args["report"] in ai_investments.REPORTS:
+                plan = _plan(**args)
             elif name in ("benchmark", "recurring_cost"):
                 plan = _plan(report=name, **args)
             else:
@@ -547,7 +561,8 @@ class Investigation:
         for report in self.reports.values():
             plan = report["context"]
             if (plan["report"] == "summary" and report["rows"]
-                    and all(plan[k] == suggested[k] for k in ai_questions.PROPERTIES if k != "report")):
+                    and all(plan[k] == suggested[k] for k in (*ai_questions.PROPERTIES, *ai_questions.OPTIONS)
+                            if k != "report")):
                 shown = len(report["rows"])
                 count = report["facts"]["group_count"]
                 metric = ai_questions.MEASURES[plan["metric"]].lower()

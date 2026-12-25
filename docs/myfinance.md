@@ -22,6 +22,29 @@ and questions. Try “Yesterday on my Apple Card, Costco $75.25 for groceries
 and $42 at Shell for gas.” Dates default to today in Houston. Check the date,
 amount, source, type and classification of each suggestion.
 
+- For an investment, try “I contributed $500 to my Roth from checking” or
+  “I withdrew $120 from my bridge account back to checking.” Review the
+  subcategory and direction under **Edit details**. Use a positive dollar
+  amount for either direction. **Save transaction** records the movement
+  after your review. Moves between investment accounts are ordinary transfers.
+- Ask “How much have I invested this year?” or “How does that compare with
+  last year?” Astra uses saved investment transactions. It subtracts
+  withdrawals in the period when the money returned. Ask for contributions
+  or withdrawals separately to see the gross amount. For example, “How much
+  have I contributed to Sergio’s 529?” refers to the Sergio subcategory.
+  An ordinary transfer or an expense with a similar name stays out.
+- Ask “How far am I from my retirement bridge goal?” or “Which investment
+  goals have I met this year? Show the breakdown.” Retirement combines
+  Roth and Bridge unless you name one. The annual target sums the saved
+  goals. Only positive goals count toward the number reached. Investment
+  progress measures net contributions and excludes market gains and losses.
+- Ask “What percentage of net income have we invested this year?” or “After
+  expenses and investments, how much cash have we generated this year?”
+  These use the dashboard’s recorded household income and activity through
+  today, including the open month. Missing income months prevent a result.
+  Zero income still allows a cash calculation but has no investment rate.
+  Withdrawals add cash back without increasing income. Ask for **surplus**
+  for the separate matched-month calculation before investments.
 - For a long paste, use one transaction and amount per line. Put shared
   details such as “Yesterday on my Apple Card” on their own line above or
   below the list. The browser groups entries into small requests. Each group
@@ -173,6 +196,8 @@ totals with the original file. Pending activity stays out of posted totals.
   funding and uncertain debits need your confirmation. CSVs have no check
   images. Eligible deposits from December 2026 onward can be
   [tagged as income](#income-from-checking-statements) before approval.
+  Use [Record as investment](#investments-from-checking-statements) for
+  contributions and money returning from investments.
 - **Credit card** shows purchases, refunds, payments and net spending under
   **Calculated totals and file**. These totals cannot establish that the export
   reconciles to the card balance. Unclear activity stays out of the totals and
@@ -269,8 +294,9 @@ handwriting leaves the disputed fields out. The check still needs review.
   transfers stay in **Excluded**. New checking deposits from December 2026,
   including incoming transfers, can be [tagged as income](#income-from-checking-statements).
   For cash, peer payments, wires, account funding,
-  checks and unclear debits, confirm **Count this debit as spending** or
-  choose **Exclude this entry**. A category suggestion alone cannot confirm
+  checks and unclear debits, choose **Record as investment**, confirm
+  **Count this debit as spending** or choose **Exclude this entry**.
+  A category suggestion alone cannot confirm
   these choices. Confirm repeated debits separately. You can reopen your
   exclusions while the review is open. Checking statements staged under the
   earlier **Drafts only** option retain that restriction, even on re-upload.
@@ -337,6 +363,34 @@ handwriting leaves the disputed fields out. The check still needs review.
   local reads stay available for reference. Only an explicit new submission
   sends those statements to Astra.
 
+#### Investments from checking statements
+
+1. In an open checking PDF or CSV review, choose **Investments** in the
+   filter to find likely and tagged entries. Other eligible movements are
+   available under **All entries**, including internal transfers in **Excluded**.
+2. Open an entry and choose **Record as investment**. The signed bank amount
+   determines the direction. Money leaving checking counts as a contribution.
+   Money returning to checking counts as a withdrawal. The posting date
+   determines the investment year. Card repayments, fees, pending activity
+   and credit card statements have no investment option.
+3. Choose **Retirement - Roth**, **Retirement - Bridge**, **Sergio** or
+   **Other**. The institution, description and comments are optional.
+   **Tag as investment** updates the draft. **Remove investment tag** lets
+   you return to spending or deposit review before saving.
+4. Check any duplicate warnings. **Use existing** links a matching investment
+   without changing it. A different subcategory or an existing spending entry
+   requires review. Only confirm a separate transaction if both movements
+   occurred. A previous income approval can also trigger a warning.
+5. Select the ready entries. **Save** records the movements once and shows
+   net invested separately from spending and income. Open a saved investment
+   to visit the corresponding year in **Investments**.
+
+Suggestions use earlier investments with the same direction and a consistent
+institution or bank label on that checking account. Matching runs locally.
+Suggestions require confirmation and never change earlier transactions.
+The investment option also works on eligible deposits from before the income
+cutoff while a statement is open. Completed statements stay read-only.
+
 #### Income from checking statements
 
 1. Upload a checking PDF or CSV in **MyFinance AI**. In statement review,
@@ -391,11 +445,15 @@ from December 2026 while preserving existing monthly totals. No data import
 or backfill is needed. Run the offline
 tests with `python manage.py test myfinance.test_income_statement_flow
 myfinance.test_statement_income myfinance.test_income_matching myfinance.test_income`.
-The migration leaves existing ledger transactions and approvals unchanged.
+Migration `0015_statement_investment_bucket` adds a blank investment
+subcategory to existing statement rows and prevents an investment from
+also receiving an income tag. Existing ledger transactions and approvals
+stay unchanged.
 Run `python manage.py test myfinance.test_ai_client myfinance.test_statement_astra
 myfinance.test_statement_checking myfinance.test_statement_suggestions myfinance.test_statement_categories
 myfinance.test_statement_import myfinance.test_statement_csv myfinance.test_csv_statement_flow
-myfinance.test_statement_csv_checking myfinance.test_checking_csv_flow` and
+myfinance.test_statement_csv_checking myfinance.test_checking_csv_flow
+myfinance.test_statement_investments myfinance.test_ai_entry myfinance.test_assistant` and
 `python tools/check_js_tests.py --run`. The synthetic PDF builder is
 `myfinance.statement_fixtures.apple_pdf`. Its default sample closes at $169.50
 with two identical $24 purchases, a prior-month $4.50 purchase, a $70 charge,
@@ -524,6 +582,7 @@ source .venv/bin/activate
 unset SQLITE_PATH
 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_cases myfinance.test_ai_restaurants
 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_ai_merchants
+MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_ai_investments
 ```
 
 `myfinance.test_analyst_insights` adds 25 questions about drivers, offsets,
@@ -581,6 +640,20 @@ can also be bookmarked, for example `/personal_finance/#2026-10`.
   Open a transaction for its description, comments and edit link. Edit
   directly on the dashboard. **Cancel** returns to the open details and
   **Save** refreshes the totals for your selected period and filters.
+- **Investments** shows progress against the selected year's goals. In monthly
+  view it counts contributions less withdrawals from January through the
+  selected month. Annual view covers the calendar year. Both stop at today's
+  date in Houston. **Annual goals** opens that year on the Investments page.
+  Select the overall amount or a subcategory to see its contributions,
+  withdrawals and individual transactions. Open a transaction to edit it.
+- **Household cash flow** uses the selected month or year through today. It
+  subtracts net spending from recorded take-home income, then subtracts net
+  investments. A withdrawal adds cash back without increasing income.
+  Both panels cover the whole household, even when spending is filtered.
+  If a month has no income entry, review the linked month before relying on
+  a balance. The dashboard leaves income and both balances blank until each
+  month has an entry. An explicit zero counts. Cash left reflects recorded
+  flows over the period and excludes opening account balances.
 - In **Categories** or **Subcategories**, click a column header to sort and
   click again to reverse the order. **Sort by** offers the same choices.
   The table starts with the highest net spending. Missing values sort last
@@ -621,7 +694,7 @@ uses the Antibes private password and shares SQLite records with Django admin.
   menu offers both directions for every column, including on phones. The list
   starts with the newest transactions. Changing the sort returns to page one.
   Changing or clearing filters keeps the selected order.
-- Refunds sort below zero. Transfers sort by their displayed amount.
+- Refunds and investment withdrawals sort below zero. Ordinary transfers sort by their displayed amount.
   Unclassified transfers come last when sorting by category in either direction.
   Ties on merchant, category, source or amount show the newest entry first.
 - Search merchants, descriptions, comments, categories, subcategories and
@@ -630,7 +703,7 @@ uses the Antibes private password and shares SQLite records with Django admin.
   spending include all matches across pages. Refunds reduce spending and
   transfers are excluded. Search terms stay out of the URL.
 - Select **Add transaction** or open `/personal_finance/add/` directly.
-  Enter an unsigned amount and choose Expense, Refund or Transfer. The date
+  Enter an unsigned amount and choose Expense, Refund, Transfer or Investments. The date
   starts on today in Houston. Select a merchant suggestion with a tap or
   the arrow keys and Enter, or type a new name. For new entries, choose
   from the merchant’s three most frequent active category and subcategory
@@ -654,9 +727,90 @@ uses the Antibes private password and shares SQLite records with Django admin.
   sort order or page clears the selection. Choose **Delete**, review the
   entries, then confirm. If any selected transaction has changed or disappeared,
   the whole deletion stops. Reload and review the entries again.
-- Deleting a transaction changes spending totals and leaves budget amounts
+- Deleting a transaction updates its applicable totals and leaves budget amounts
   and statement review history intact. Uploading the same reviewed PDF again
   won’t restore a deleted purchase.
+
+### Investments in Transactions
+
+Choose **Investments** when adding or editing a transaction. Select **Retirement - Roth**,
+**Retirement - Bridge**, **Sergio** or **Other**. Enter a positive amount and choose
+**Contribution** for money sent to an investment or **Withdrawal** for money
+returned to checking. The institution, description and comments are optional.
+Use the checking side of the movement once. Moving money between investment
+accounts stays an ordinary transfer.
+
+- **Net invested** totals contributions less withdrawals across all matching
+  records, including other pages. A negative amount means more came back than
+  went out during the selection. This measures cash movements, not account value.
+- Choose **Investments** in the type filter to narrow by subcategory or direction.
+  Search also matches investment names and directions. Duplicate checks distinguish
+  directions and subcategories.
+- Correct an existing expense by opening it and changing its type to **Investments**.
+  Saving replaces its expense classification and preserves the record. Reclassifying
+  as an expense again requires a merchant and spending subcategory.
+- Investment movements are tagged transfers. They stay out of income, net spending,
+  and monthly expense budgets. Existing records and budget allocations stay unchanged
+  until you edit them.
+- In [checking statement review](#investments-from-checking-statements), tag
+  the movement with its investment subcategory. Choose **Use existing** for
+  an investment already recorded manually.
+
+## Annual investment goals
+
+Open **Investments** in MyFinance or under **Shortcuts** in the directory.
+The page opens to the current calendar year in Houston. Use the arrows to
+change years or open a link such as `/personal_finance/investments/?year=2027`.
+
+- Enter a separate dollar goal for **Retirement - Roth**, **Retirement - Bridge**,
+  **Sergio** and **Other**. Leave a goal blank to skip it or enter `0` for
+  an explicit zero. The annual goal is the sum of the amounts you enter.
+- Use the note icon next to a subcategory to explain its goal. **Apply note**
+  keeps the text in your draft. **Save goals** saves the amounts and notes
+  together for the selected year. To remove a goal, clear its note and amount
+  before saving. If another tab saved first, the page keeps your unsaved draft
+  visible while you review the latest goals in a new tab.
+- **Net invested** counts contributions less withdrawals by transaction date.
+  A withdrawal reduces progress in the year you receive it. Overall progress
+  includes activity in all four subcategories, even those without a goal.
+  Each row shows its own remaining amount or surplus. The count of goals met
+  only includes positive goals, so exceeding one goal cannot mark another as met.
+- Record movements in **Transactions**. Saving goals leaves earlier classifications
+  and monthly expense budgets unchanged.
+
+### Local review of investment history
+
+Use a dedicated development worktree and its own SQLite database. Load a
+verified offline ledger fixture and keep a verified baseline before reviewing
+changes. Keep both files out of Git. To open the review on that copy, start
+the development server with `MYFINANCE_HISTORY_REVIEW=True`, then choose
+**Investments → Review investment history**. The tool also requires debug
+mode, the local directory setting and a loopback request.
+
+- Review proposed Roth and 529 contributions. Open a group to check individual
+  dates, amounts, descriptions, notes and original ExpensesDB row numbers.
+  Custodial accounts, annuities, possible refunds and other uncertain matches
+  start unselected. A transfer requires a direction as well as a destination.
+  Previously tagged investments and zero amounts are skipped.
+- Check separately for withdrawals in deposits recorded as income. The tool
+  flags possible matches in saved statement deposits. It leaves income totals
+  alone because aggregate income cannot identify an individual withdrawal.
+- Review any affected category allocations by month. Clear an amount to
+  remove the allocation and its note, or enter zero to retain a zero plan.
+  An amount change preserves the note. Locked totals and archived allocations
+  stay read-only. A mixed category can keep its unrelated subcategories.
+  Archiving requires resolving the selected classification's remaining
+  transactions and any allocations that would become read-only.
+- **Preview changes** shows each transaction and the before and proposed
+  totals by year. **Edit selection** goes back without saving. Check flagged
+  same-day amounts individually. Use **Print reconciliation** to save a
+  private copy of the report. Annual goals are set on the Investments page.
+- **Apply to local copy** checks the signed preview against the current ledger
+  and applies the entire selection in one transaction. A changed ledger or an
+  expired preview requires a fresh review. The original transaction IDs and
+  import links stay intact. The offline import verifier expects the original
+  classifications, so run it before applying corrections. Changes to a local
+  copy never propagate to another database through Git.
 
 ## Monthly budgets
 
@@ -749,6 +903,11 @@ permissions. Categories, subcategories, sources, transactions and monthly budget
 use Django's model permissions. The Antibes directory password alone gives no admin access.
 Bulk deletion is disabled in Django admin. The superuser database preview omits amounts,
 merchant names, account names and free text.
+
+**Annual investment goals** is a read-only list at
+`/admin/myfinance/annualinvestmentgoal/`. Grant staff the **Can view annual
+investment goal** permission for access. **Open year** leads to the private
+Investments editor for changes. Goal notes stay private in that editor.
 
 **Monthly Income** is a read-only list at `/admin/myfinance/monthlyincome/`.
 Grant staff the **Can view monthly income** permission for access. Combine the

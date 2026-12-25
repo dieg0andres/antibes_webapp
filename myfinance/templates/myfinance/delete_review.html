@@ -3,12 +3,13 @@
   {% for item in items %}
     <li>
       <div>
-        <strong>{{ item.merchant|default:item.get_kind_display }}</strong>
+        <strong>{{ item.merchant_label }}</strong>
+        {% if item.investment_bucket %}<small>Investments / {{ item.subcategory_label }}</small>{% endif %}
         <small>{{ item.date|date:"M j, Y" }} · {{ item.source }}</small>
       </div>
-      <div class="number {{ item.kind }}">
-        <strong>{% if item.kind == "refund" %}−{% endif %}{{ item.amount }}</strong>
-        {% if item.kind != "expense" %}<small>{{ item.get_kind_display }}</small>{% endif %}
+      <div class="number {{ item.entry_type }}">
+        <strong>{% if item.reduces_total %}−{% endif %}{{ item.amount }}</strong>
+        {% if item.kind != "expense" %}<small>{{ item.type_label }}</small>{% endif %}
       </div>
     </li>
   {% endfor %}

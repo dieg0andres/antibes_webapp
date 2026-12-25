@@ -24,6 +24,7 @@ class EntryTests(TestCase):
     def item(self, **kwargs):
         return {**dict(row=1, merchant="H-E-B", amount="32.10", date="2026-12-31", kind="expense",
                        source=self.account.pk, subcategory=self.bakery.pk, description="", comments="",
+                       investment_bucket="", investment_direction="",
                        basis="History", question="", lookup=False, city="", changed=[]), **kwargs}
 
     def interpret(self, message, *results, drafts=None):
@@ -78,6 +79,56 @@ class EntryTests(TestCase):
         self.assertEqual([r["amount"] for r in drafts], ["32.10", "32.10", "100.00"])
         self.assertFalse(drafts[2]["question"])
         self.assertIsNone(drafts[2]["category"])
+
+    def test_investment_drafts_require_a_bucket_and_direction_without_a_merchant_or_lookup(self):
+        row = self.item(kind="investment", merchant="Fidelity", subcategory=None,
+                        investment_bucket="roth", investment_direction="contribution", lookup=True)
+        [draft] = self.interpret("Sent $32.10 to Fidelity Roth", {"drafts": [row]})
+        self.assertFalse(draft["question"])
+        self.assertIsNone(draft["category"])
+        self.lookup.assert_not_called()
+        instructions, _, schema = self.ask.call_args.args
+        self.assertIn("investment_direction=contribution", instructions)
+        fields = schema["properties"]["result"]["anyOf"][0]["properties"]["drafts"]["items"]["properties"]
+        self.assertIn("investment", fields["kind"]["enum"])
+        self.assertEqual(fields["investment_bucket"]["enum"], ["", "roth", "bridge", "sergio", "other"])
+        for missing, question in (("investment_bucket", "investment subcategory"),
+                                  ("investment_direction", "contribution or a withdrawal")):
+            [draft] = self.interpret("Investment", {"drafts": [{**row, "merchant": "", missing: ""}]})
+            self.assertIn(question, draft["question"])
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_editing_investment_type_changes_only_the_applicable_classification(self):
+        prior = self.item(merchant="IRA", amount="200", comments="Keep", sources=[self.citation])
+        invest = self.item(kind="investment", subcategory=None, investment_bucket="bridge",
+                           investment_direction="contribution", changed=["kind", "investment_bucket", "investment_direction"])
+        [draft] = self.interpret("That was a bridge contribution", {"drafts": [invest]}, drafts=[prior])
+        self.assertIsNone(draft["subcategory"])
+        self.assertIsNone(draft["category"])
+        self.assertEqual(draft["sources"], [])
+        change = dict(invest, investment_direction="withdrawal", changed=["investment_direction"])
+        [draft] = self.interpret("Actually a withdrawal", {"drafts": [change]}, drafts=[draft])
+        self.assertEqual((draft["investment_bucket"], draft["investment_direction"]), ("bridge", "withdrawal"))
+        self.assertEqual((draft["merchant"], draft["amount"], draft["comments"]), ("IRA", "200.00", "Keep"))
+        buy = self.item(changed=["kind", "subcategory"])
+        [draft] = self.interpret("This was food", {"drafts": [buy]}, drafts=[draft])
+        self.assertEqual((draft["category"], draft["subcategory"]), (self.food.pk, self.bakery.pk))
+        self.assertEqual((draft["investment_bucket"], draft["investment_direction"]), ("", ""))
+
+    def test_reject_invalid_or_conflicting_investment_choices_from_model_and_browser(self):
+        row = self.item(kind="investment", subcategory=None, investment_bucket="sergio", investment_direction="withdrawal")
+        for invalid in (dict(investment_bucket="cash"), dict(investment_direction="in"), dict(investment_bucket=None),
+                        dict(kind="transfer"), dict(kind="expense"), dict(subcategory=self.bakery.pk)):
+            bad = {**row, **invalid}
+            with self.subTest(invalid), self.assertRaises(ValueError):
+                self.interpret("New investment", {"drafts": [bad]})
+            ask = Mock()
+            with self.subTest(invalid), self.assertRaises(ValueError):
+                respond("Change that", {"drafts": [bad]}, ask)
+            ask.assert_not_called()
+        # A partial correction may not attach investment tags to an expense.
+        with self.assertRaises(ValueError):
+            self.interpret("Change it", {"drafts": [dict(row, changed=["investment_bucket"])]}, drafts=[self.item()])
 
     def test_followup_only_edits_selected_fields_and_keeps_valid_links(self):
         prior = self.item(subcategory=None, source=str(self.account.pk), amount="100.1", merchant="Bakery",

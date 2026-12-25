@@ -42,14 +42,17 @@ class AssistantTests(FinanceTestCase):
     def item(self, **changes):
         return {**dict(row=1, merchant="Corner shop", kind="expense", date="2025-12-03",
                        source=self.source.pk, amount="10.25", subcategory=self.other.pk, question="",
-                       basis="Your receipts", changed=[], lookup=False, city="", description="", comments=""), **changes}
+                       basis="Your receipts", changed=[], lookup=False, city="", description="", comments="",
+                       investment_bucket="", investment_direction=""), **changes}
 
     def entry(self, *rows, action="add"):
         return {"result": {"action": action, "drafts": list(rows)}}
 
     def save(self, row, **extra):
-        fields = {k: row[k] for k in ("merchant", "date", "kind", "source", "amount", "subcategory",
-                                     "category", "description", "comments")}
+        fields = {k: row[k] if row[k] is not None else "" for k in (
+            "merchant", "date", "kind", "source", "amount", "subcategory", "category", "description", "comments",
+            "investment_bucket", "investment_direction",
+        )}
         return self.client.post(self.add, {**fields, "csrfmiddlewaretoken": self.csrf, **extra}, **JSON_HEADERS)
 
     def test_disabled_and_locked_pages_never_contact_astra(self):
@@ -106,6 +109,35 @@ class AssistantTests(FinanceTestCase):
         self.other.save()
         self.assertIn("subcategory", self.save(draft).json()["errors"])
         self.assertEqual(Transaction.objects.count(), 1)
+
+    def test_investment_drafts_and_saves_distinguish_contributions_withdrawals_and_subcategories(self):
+        self.assertContains(self.page, '<option value="investment">Investments</option>')
+        self.assertContains(self.page, 'name="investment_bucket"')
+        self.assertContains(self.page, 'name="investment_direction"')
+        row = self.item(kind="investment", merchant="", subcategory=None, investment_bucket="sergio",
+                        investment_direction="contribution")
+        self.ask.return_value = self.entry(row, dict(row, row=2, investment_bucket="other"),
+                                            dict(row, row=3, investment_direction="withdrawal"), dict(row, row=4))
+        sent, other, received, duplicate = self.post("Four investments").json()["drafts"]
+        self.assertTrue(duplicate["repeat"])
+        for draft in (sent, other, received):
+            self.assertFalse(draft.get("repeat"))
+            self.assertEqual(draft["question"], "")
+        self.assertFalse(Transaction.objects.exists())
+        for invalid in [dict(amount="0"), dict(investment_bucket=""), dict(investment_direction="")]:
+            self.assertEqual(self.save(sent, **invalid).status_code, 422)
+        self.assertEqual(self.save(sent).status_code, 204)
+        saved = Transaction.objects.get()
+        self.assertEqual((saved.kind, saved.investment_bucket, saved.investment_direction),
+                         ("transfer", "sergio", "contribution"))
+        check = self.post("Four investments").json()["drafts"]
+        self.assertTrue(check[0]["duplicate"])
+        self.assertFalse(check[1]["duplicate"] or check[2]["duplicate"])
+        self.assertEqual(self.save(duplicate).status_code, 409)
+        self.assertEqual(self.save(received).status_code, 204)
+        self.assertEqual(self.save(other).status_code, 204)
+        self.assertEqual(Transaction.objects.filter(kind="transfer", subcategory=None).count(), 3)
+        self.search.assert_not_called()
 
     def test_lookup_runs_automatically_only_when_requested_and_failure_keeps_the_draft(self):
         item = self.item(merchant="Bakery", subcategory=None, lookup=True)

@@ -14,8 +14,8 @@ from ai.limits import admit
 from main.private_access import private_view
 
 from . import ai_chat
-from .forms import TransactionForm
-from .models import ImportBatch, Source, Subcategory
+from .forms import ENTRY_TYPES, TransactionForm
+from .models import ImportBatch, InvestmentBucket, InvestmentDirection, Source, Subcategory
 from .views import duplicate_token
 
 AI_SECONDS = 88
@@ -64,7 +64,8 @@ def _reply(message, prior, expected, multipart):
             continue
         item = form.instance
         draft["duplicate"] = duplicate_token(item)
-        identity = (item.date, item.amount_cents, item.kind, item.source_id, item.merchant.casefold())
+        identity = (item.date, item.amount_cents, item.kind, item.source_id, item.merchant.casefold(),
+                    item.investment_bucket, item.investment_direction)
         if identity in seen:
             draft["repeat"] = True
         seen.add(identity)
@@ -86,7 +87,10 @@ def assistant(request):
     if request.method != "POST":
         imports = (ImportBatch.objects.exclude(state__in=("complete", "discarded"))
                    .select_related("source").order_by("-updated_at"))
-        return render(request, "myfinance/assistant.html", {"open_imports": imports})
+        return render(request, "myfinance/assistant.html", {
+            "open_imports": imports, "entry_types": ENTRY_TYPES,
+            "investment_buckets": InvestmentBucket.choices, "investment_directions": InvestmentDirection.choices,
+        })
 
     message = request.POST.get("message", "").strip()
     raw = request.POST.get("context") or "{}"

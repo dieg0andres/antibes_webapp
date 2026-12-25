@@ -23,7 +23,7 @@ input[type=search]::-webkit-search-cancel-button { cursor:pointer; }
 #filters { padding: 21px 24px 0; }
 .enhanced .apply-filters { display:none; }
 .toolbar { display: flex; gap: 10px; }
-.search { flex: 1; position: relative; }
+.search { flex: 1; min-width:0; position: relative; }
 .search .icon { position: absolute; top: 12px; left: 13px; color: var(--muted); }
 #filters input[type=search] { padding-left: 42px; }
 #filters select { font-size: 14px; }
@@ -33,20 +33,22 @@ input[type=search]::-webkit-search-cancel-button { cursor:pointer; }
 .options label { min-width: 0; }
 .options label > span { display: block; font-weight: 560; font-size: 13px; margin-bottom: 6px; }
 @media (min-width: 961px) {
-  #filters.enhanced { display: grid; grid-template-columns: 1fr 150px 174px 160px auto; gap: 10px; }
+  #filters.enhanced { display:grid; grid-template-columns:minmax(0,1fr) 132px 140px 184px 132px auto; gap:10px; }
   .enhanced .toolbar, .enhanced .options { display: contents; }
-  .enhanced .toggle { grid-area: 1/5; height: 43px; }
+  .enhanced .toggle { grid-area: 1/6; height: 43px; }
   .enhanced [data-filter=month] { grid-area: 1/2; }
-  .enhanced [data-filter=category] { grid-area: 1/3; }
-  .enhanced [data-filter=source] { grid-area: 1/4; }
-  .enhanced [data-filter=subcategory] { grid-column: 1/3; }
-  .enhanced [data-filter=kind] { grid-column: 3/5; }
-  .enhanced:not(.open) :is([data-filter=subcategory], [data-filter=kind]) { display: none; }
-  .enhanced :is([data-filter=month], [data-filter=category], [data-filter=source]) span {
+  .enhanced [data-filter=kind] { grid-area: 1/3; }
+  .enhanced :is([data-filter=category], [data-filter=investment_bucket]) { grid-area: 1/4; }
+  .enhanced [data-filter=source] { grid-area: 1/5; }
+  .enhanced :is([data-filter=subcategory], [data-filter=investment_direction]) { grid-column: 3/6; }
+  .enhanced:not(.open) :is([data-filter=subcategory], [data-filter=investment_direction]) { display: none; }
+  .enhanced :is([data-filter=month], [data-filter=category], [data-filter=kind], [data-filter=investment_bucket], [data-filter=source]) span {
     position: absolute; clip-path: inset(50%);
   }
 }
 .summary { color: var(--muted); font-size: 14px; padding: 19px 25px; }
+.ledger-totals { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px 24px; }
+.ledger-totals span { white-space:nowrap; }
 .summary strong { color: var(--ink); font-weight: 620; font-variant-numeric: tabular-nums; }
 .summary > div:last-child strong { margin-left:6px; font-size:16px; }
 .summary a { margin-left:10px; color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
@@ -83,6 +85,7 @@ td.number { font-size:15px; font-weight:610; }
 .refund, .refund small { color:var(--accent); }
 .transfer, .number small { font-weight:500; }
 .transfer, .transfer small { color:var(--purple); }
+.investment, .investment small { color:var(--gold); }
 .edit { color:var(--muted); text-align:center; padding-right:18px; }
 .edit svg { height:16px; width:16px; }
 .merchant .badge { width:36px; height:36px; }
@@ -123,7 +126,6 @@ td.number { font-size:15px; font-weight:610; }
 @media(max-width: 760px) {
   .wide, thead, .classification, .source, .edit { display: none; }
   #filters { padding: 14px 13px 0; }
-  .search { min-width: 0; }
   .ledger input[type=search], select, #filters select {
     height:44px;
     font-size:16px;
@@ -146,6 +148,8 @@ td.number { font-size:15px; font-weight:610; }
   .date { grid-area: 2/2; text-align: right; font-size: 12px; color: var(--muted); }
   .number { grid-area: 1/2; }
   .number small { display: inline; font-size: 11px; margin-left: 2px; }
+  .number.investment small { display:block; margin:0; font-size:12px; }
+  .merchant:has(~ .investment) .compact { white-space:normal; overflow-wrap:anywhere; }
   .pages { padding: 12px; font-size: 13px; }
   .pages div { gap: 9px; }
 }
@@ -156,9 +160,9 @@ td.number { font-size:15px; font-weight:610; }
   .ledger-sort select { flex:1; }
 }
 @media(max-width: 515px) {
-  .options [data-filter=subcategory] { grid-column: 1/-1; }
+  .options :is([data-filter=subcategory], [data-filter=investment_bucket]) { grid-column: 1/-1; }
   .options [data-filter=source] { grid-area: 1/2; }
-  .options [data-filter=category] { grid-area: 2/1; }
+  .options :is([data-filter=category], [data-filter=investment_direction]) { grid-area: 2/1; }
   .options [data-filter=kind] { grid-area: 2/2; }
 }
 @media(max-width: 355px) {

@@ -22,7 +22,23 @@ export function batchDefaults(data) {
 
 export function transactionState(data) {
   return JSON.stringify(["kind", "amount", "date", "merchant", "category", "subcategory",
-    "source", "description", "comments"].map(name => data.get(name)));
+    "investment_bucket", "investment_direction", "source", "description", "comments"].map(name => data.get(name)));
+}
+
+export function syncEntryFields(form) {
+  const {kind, merchant, category, subcategory, investment_bucket, investment_direction} = form.elements;
+  const investing = kind.value === "investment";
+  const spending = !investing && kind.value !== "transfer";
+  form.querySelector("[data-spending-fields]").hidden = investing;
+  form.querySelector("[data-investment-fields]").hidden = !investing;
+  form.querySelector("[data-merchant-label]").textContent = investing ? "Institution (optional)" : "Merchant";
+  merchant.placeholder = investing ? "Search or enter an institution" : "Search or enter a new merchant";
+  category.disabled = investing;
+  subcategory.disabled = investing || !category.value;
+  category.required = merchant.required = spending;
+  subcategory.required = !investing && (spending || Boolean(category.value));
+  investment_bucket.disabled = investment_direction.disabled = !investing;
+  investment_bucket.required = investment_direction.required = investing;
 }
 
 export function pair(category, sub, editing) {
@@ -52,7 +68,7 @@ function autocomplete(form, sync, required) {
   const list = form.querySelector("#suggestions");
   const dirty = new Set();
   if (form.hasAttribute("data-batch")) dirty.add("source");
-  const canClassify = () => !version && !dirty.has("category") && !dirty.has("subcategory");
+  const canClassify = () => !version && !category.disabled && !dirty.has("category") && !dirty.has("subcategory");
   let suggested = false;
   let index = -1;
   let suggestions = [];
@@ -192,7 +208,7 @@ export function transactionEditor({onChange, onOpen} = {}) {
   }
 
   function attachEditor(form, batch) {
-    const {category, subcategory, source, kind, merchant, version} = form.elements;
+    const {category, subcategory, source, version} = form.elements;
     const remove = form.querySelector("[data-delete]");
     if (remove) {
       remove.hidden = false;
@@ -204,11 +220,7 @@ export function transactionEditor({onChange, onOpen} = {}) {
     }
     const sync = pair(category, subcategory, true);
     autocomplete(form, sync, required);
-    function required() {
-      const spending = kind.value !== "transfer";
-      category.required = merchant.required = spending;
-      subcategory.required = spending || Boolean(category.value);
-    }
+    function required() { syncEntryFields(form); }
     required();
     const initial = form.hasAttribute("data-bound") ? null : transactionState(new FormData(form));
     changed = () => transactionState(new FormData(form)) !== initial;

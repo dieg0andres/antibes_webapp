@@ -22,7 +22,7 @@ MAX_AGE = 400 * 24 * 60 * 60
 MONTH_PAGES = {"myfinance_budgets", "myfinance_income"}
 FINANCE_PAGES = MONTH_PAGES | {
     "myfinance", "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_ai",
-    "myfinance_import_review",
+    "myfinance_import_review", "myfinance_investments", "myfinance_investment_history",
 }
 PAGES = FINANCE_PAGES | {"index", "mytodoist", "mytodoist_dashboard", "fleet"}
 MAX_FAILURES = 6
@@ -73,6 +73,12 @@ def _review_id(request):
     return batch_id if str(batch_id) == value else None
 
 
+def _investment_year(data):
+    year = data.get("year", "")
+    if len(data.getlist("year")) == 1 and re.fullmatch(r"[1-9][0-9]{3}", year):
+        return year
+
+
 def _prompt(request, page, local, status=200):
     data = request.POST if request.method == "POST" else request.GET
     response = render(request, "main/unlock.html", {
@@ -83,6 +89,7 @@ def _prompt(request, page, local, status=200):
         "status": status,
         "task": _task_link(request),
         "month": data.get("month", "") if page in MONTH_PAGES else "",
+        "year": _investment_year(data) if page == "myfinance_investments" else None,
         "from_home": page == "myfinance_add" and data.get("from") == "home",
         "transaction_id": request.resolver_match.kwargs.get("pk") or request.POST.get("transaction_id", ""),
         "batch_id": _review_id(request) if page == "myfinance_import_review" else None,
@@ -147,6 +154,8 @@ def _access(request, view, *args, **kwargs):
             response["Location"] += "?from=home"
         if target in MONTH_PAGES and re.fullmatch(r"[1-9][0-9]{3}-(0[1-9]|1[0-2])", request.POST.get("month", "")):
             response["Location"] += "?month=" + request.POST["month"]
+        if target == "myfinance_investments" and (year := _investment_year(request.POST)):
+            response["Location"] += "?year=" + year
     elif request.get_signed_cookie(cookie, default=None, salt=salt, max_age=MAX_AGE) == "unlocked":
         response = view(request, *args, **kwargs)
         # Let the original cookie expire even when a browser keeps checking the badge.

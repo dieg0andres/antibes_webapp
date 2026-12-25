@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import assistant, budgets, dashboard, income, pwa, statement_views, views
+from . import assistant, budgets, dashboard, income, investment_history, investments, pwa, statement_views, views
 
 
 urlpatterns = [
@@ -17,6 +17,8 @@ urlpatterns = [
     path("transactions/", views.transactions, name="myfinance_transactions"),
     path("transactions/delete/", views.delete_transactions, name="myfinance_delete"),
     path("budgets/", budgets.budgets, name="myfinance_budgets"),
+    path("investments/", investments.investments, name="myfinance_investments"),
+    path("investments/history/", investment_history.review, name="myfinance_investment_history"),
     path("net-income/", income.net_income, name="myfinance_income"),
     path("add/", views.editor, name="myfinance_add"),
     path("transactions/<int:pk>/edit/", views.editor, name="myfinance_edit"),

@@ -174,7 +174,7 @@ class DirectoryTests(SimpleTestCase):
         response = self.client.get("/")
         self.assertEqual(
             [link["name"] for link in response.context["pages"]["MyFinance"]],
-            ["myfinance_transactions", "myfinance_add", "myfinance_budgets", "myfinance_income"],
+            ["myfinance_transactions", "myfinance_add", "myfinance_budgets", "myfinance_investments", "myfinance_income"],
         )
         self.assertContains(response, "<span>MyFinance</span>")
         self.assertContains(response, f'href="{reverse("myfinance_add")}?from=home"', count=1)
@@ -263,6 +263,15 @@ class DirectoryTests(SimpleTestCase):
                     self.assertEqual(resolve(urlsplit(row["url"]).path).view_name, row["name"])
                 else:
                     self.assertNotContains(response, f'href="{escape(row["path"])}"')
+
+    def test_investment_history_link_requires_local_review_mode(self):
+        url = reverse("myfinance_investment_history")
+        with self.settings(MYFINANCE_HISTORY_REVIEW=False):
+            self.assertNotContains(self.client.get("/"), f'href="{url}"')
+        with self.settings(MYFINANCE_HISTORY_REVIEW=True):
+            response = self.client.get("/")
+            self.assertContains(response, f'href="{url}"', count=1)
+            self.assertContains(response, "Local copy only")
 
     def test_private_app_routes_have_directory_labels_and_usage_notes(self):
         groups = self.client.get("/").context["groups"]

@@ -41,6 +41,7 @@ environ.Env.read_env(os.path.join(BASE_DIR, '.env'))
 OPENAI_KEY_FILE = BASE_DIR / env("OPENAI_KEY_FILE", default="secret_store/openai.key")
 MYFINANCE_IMPORT_DIR = BASE_DIR / "data_store" / "finance_imports"
 MYFINANCE_AI_ENABLED = env.bool("MYFINANCE_AI_ENABLED", default=False)
+MYFINANCE_HISTORY_REVIEW = env.bool("MYFINANCE_HISTORY_REVIEW", default=False)
 MYTODOIST_AI_ENABLED = env.bool("MYTODOIST_AI_ENABLED", default=False)
 
 # The display server can keep the private album on a separately mounted disk.

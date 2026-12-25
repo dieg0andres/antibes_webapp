@@ -4,7 +4,10 @@ from decimal import Decimal
 from django import forms
 from django.db.models import Q
 
-from .models import Category, Source, Subcategory, Transaction
+from .models import Category, InvestmentBucket, InvestmentDirection, Source, Subcategory, Transaction
+
+
+ENTRY_TYPES = [*Transaction.Kind.choices, ("investment", "Investments")]
 
 
 class FinanceForm(forms.ModelForm):
@@ -44,12 +47,36 @@ class SubcategorySelect(forms.Select):
         return option
 
 
-class TransactionForm(AmountForm):
+class TransactionEntryForm(AmountForm):
+    """Present tagged transfers as a distinct choice in both transaction editors."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "kind" in self.fields:
+            self.fields["kind"].choices = ENTRY_TYPES
+            if self.instance.investment_bucket:
+                self.initial["kind"] = self.instance.entry_type
+
+    def clean(self):
+        data = super().clean()
+        if data.get("kind") == "investment":
+            data["kind"] = Transaction.Kind.TRANSFER
+            data["subcategory"] = None
+            for field in ("investment_bucket", "investment_direction"):
+                if field in data and not data[field]:
+                    self.add_error(field, "Choose an option.")
+        else:
+            data["investment_bucket"] = data["investment_direction"] = ""
+        return data
+
+
+class TransactionForm(TransactionEntryForm):
     category = forms.ModelChoiceField(Category.objects.none(), required=False, empty_label="Choose category")
 
     class Meta:
         model = Transaction
-        fields = ["kind", "amount", "date", "merchant", "category", "subcategory", "source", "description", "comments"]
+        fields = ["kind", "amount", "date", "merchant", "category", "subcategory",
+                  "investment_bucket", "investment_direction", "source", "description", "comments"]
         widgets = {
             "kind": forms.RadioSelect,
             "date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
@@ -70,9 +97,13 @@ class TransactionForm(AmountForm):
         self.fields["category"].queryset = Category.objects.filter(Q(active=True) | Q(pk=self.initial["category"]))
         self.fields["source"].empty_label = "Choose source"
         self.fields["subcategory"].empty_label = "Choose subcategory"
+        self.fields["investment_bucket"].choices = [("", "Choose investment"), *InvestmentBucket.choices]
+        self.fields["investment_direction"].choices = [("", "Choose direction"), *InvestmentDirection.choices]
 
     def clean(self):
         data = super().clean()
+        if self["kind"].value() == "investment":
+            return data
         category, sub = data.get("category"), data.get("subcategory")
         if sub and sub.category != category:
             self.add_error("category", "Select the category that matches this subcategory.")
@@ -83,13 +114,17 @@ class TransactionForm(AmountForm):
 
 class Filters(forms.Form):
     q = forms.CharField(required=False, max_length=200, label="Search",
-                        widget=forms.TextInput(attrs={"type": "search", "placeholder": "Search merchants, notes…"}))
+                        widget=forms.TextInput(attrs={"type": "search", "placeholder": "Search transactions…"}))
     month = forms.ChoiceField(required=False)
     category = forms.ModelChoiceField(Category.objects.all(), required=False, empty_label="All categories")
     subcategory = forms.ModelChoiceField(Subcategory.objects.select_related("category"), required=False,
                                          widget=SubcategorySelect, empty_label="All subcategories")
     source = forms.ModelChoiceField(Source.objects.all(), required=False, empty_label="All sources")
-    kind = forms.ChoiceField(required=False, label="Type", choices=[("", "All types"), *Transaction.Kind.choices])
+    kind = forms.ChoiceField(required=False, label="Type", choices=[("", "All types"), *ENTRY_TYPES])
+    investment_bucket = forms.ChoiceField(required=False, label="Investment",
+                                          choices=[("", "All investments"), *InvestmentBucket.choices])
+    investment_direction = forms.ChoiceField(required=False, label="Direction",
+                                             choices=[("", "Both"), *InvestmentDirection.choices])
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -112,17 +147,24 @@ class Filters(forms.Form):
             return rows.none()
         filters = self.cleaned_data
         if query := filters["q"]:
+            term = query.casefold()
+            buckets = [key for key, label in InvestmentBucket.choices
+                       if term in f"investments / {label}".casefold()]
+            directions = [key for key, label in InvestmentDirection.choices if term in label.casefold()]
             rows = rows.filter(
                 Q(merchant__icontains=query) | Q(description__icontains=query) | Q(comments__icontains=query)
                 | Q(subcategory__name__icontains=query) | Q(subcategory__category__name__icontains=query)
                 | Q(source__name__icontains=query)
+                | Q(investment_bucket__in=buckets) | Q(investment_direction__in=directions)
             )
         if month := filters["month"]:
             year, number = month.split("-")
             rows = rows.filter(date__year=year, date__month=number)
         if category := filters["category"]:
             rows = rows.filter(subcategory__category=category)
-        for field in ("source", "kind", "subcategory"):
+        if filters["kind"]:
+            rows = rows.of_type(filters["kind"])
+        for field in ("source", "subcategory", "investment_bucket", "investment_direction"):
             if filters[field]:
                 rows = rows.filter(**{field: filters[field]})
         return rows

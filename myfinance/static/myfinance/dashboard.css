@@ -112,6 +112,59 @@ svg [role=button] { cursor:pointer; }
 .mix-row strong { grid-column:2/-1; font-weight:570; font-size:13px; }
 .mix-row:hover .truncate, .group:hover, .value:hover, .sort:hover, footer a:hover { color:var(--accent); }
 .credit-note { position:absolute; bottom:-15px; left:0; font-size:11px; }
+.household > section { padding:18px clamp(15px,1.65vw,23px); overflow-wrap:anywhere; }
+.household .section-head { flex-wrap:wrap; }
+.household .link { min-height:38px; }
+.goal-summary, .goal-row, .cash-line {
+  width:100%; display:grid; align-items:center; gap:10px; font-weight:550;
+}
+.goal-summary {
+  grid-template-columns:repeat(3,minmax(0,1fr)) auto;
+  padding:15px 0; font-size:clamp(16px,1.5vw,21px); letter-spacing:-.4px;
+}
+.goal-summary strong, .goal-value small { display:block; }
+.goal-summary small { letter-spacing:0; font-weight:500; display:block; }
+.goal-summary span:first-child, .goal-summary span:nth-child(4) { color:var(--accent); }
+.goal-summary span:nth-child(4), .goal-percent, .goal-value, .cash-line strong { text-align:right; }
+.household .track { display:block; width:100%; }
+.goal-summary .track { grid-column:1/-1; height:7px; }
+.goal-row {
+  grid-template-columns:auto minmax(140px,1.1fr) minmax(50px,1fr) 54px minmax(95px,.8fr) auto;
+  min-height:52px; padding-block:6px; font-size:13px; border-top:1px solid var(--line);
+}
+.goal-row:last-child { padding-bottom:0; }
+.goal-row > .icon, .cash-line .icon, .income-gap .icon { color:var(--muted); width:14px; height:14px; }
+.goal-percent { color:var(--secondary); }
+.goal-value { font-size:14px; }
+.goal-row:hover .goal-name, .cash-line:is(a,button):hover, .income-gap { color:var(--accent); }
+.goal-summary:hover, .goal-row:hover, .cash-line:is(a,button):hover { background:var(--highlight); }
+.cash-panel, #cash-flow { display:flex; flex-direction:column; }
+#cash-flow { flex:1; margin-top:10px; }
+.cash-line {
+  grid-template-columns:1fr minmax(0,max-content); flex:1; min-height:44px;
+  color:var(--secondary); font-weight:480;
+}
+.cash-line .icon { margin-left:4px; }
+.cash-line strong { font-weight:590; color:var(--ink); }
+.cash-line.balance { color:var(--ink); font-weight:600; border-top:1px solid var(--rim); }
+.cash-line.balance:last-of-type {
+  background:var(--tint); border:0; border-radius:12px; padding:10px 14px; margin-top:7px; min-height:60px;
+}
+.cash-line.balance:last-of-type strong { font-size:clamp(18px,1.52vw,23px); color:var(--accent); letter-spacing:-.6px; }
+.cash-line.balance strong.negative { color:var(--error); }
+.income-gap, .coverage-note { font-size:12px; margin-top:10px; }
+@media(max-width:600px) {
+  .goal-summary { grid-template-columns:1fr 1fr; font-size:17px; }
+  .goal-summary span:nth-child(2) { text-align:right; }
+  .goal-row { grid-template-columns:auto minmax(0,1fr) minmax(0,auto) auto; gap:3px 8px; padding-block:10px; }
+  .goal-row .badge { grid-row:1/3; }
+  .goal-row .track { grid-row:2; grid-column:2; }
+  .goal-percent { grid-row:2; grid-column:3; font-size:12px; }
+  .goal-value { grid-row:1; grid-column:3; font-size:13px; }
+  .goal-value small { font-size:11px; }
+  .goal-row > .icon { grid-area:1/4/3/5; }
+  .cash-line { font-size:13px; }
+}
 .analysis { overflow:hidden; }
 .tabs { gap:28px; padding-inline:23px; border-bottom:1px solid var(--line); }
 .tabs button { position:relative; height:59px; white-space:nowrap; font-size:14px; font-weight:550; color:var(--muted); }
@@ -191,7 +244,7 @@ small { font-weight:440; }
   border:0; border-left:1px solid var(--rim); box-shadow:-22px 0 65px #04091362; padding:0;
   height:100dvh; max-height:100dvh; width:min(100%,470px); max-width:100%; margin:0 0 0 auto; overflow:hidden; }
 .drawer-bar { padding:10px 19px; border-bottom:1px solid var(--line); }
-#close { margin-left:auto; }
+#close-drawer { margin-left:auto; }
 #details { height:calc(100% - 58px); overflow:auto; padding:24px 27px 42px; outline:none; overflow-wrap:anywhere; }
 #details h2 { font-size:22px; }
 .eyebrow { color:var(--muted); margin-bottom:8px; }

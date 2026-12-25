@@ -7,6 +7,7 @@ from hashlib import sha256
 
 from .income_matching import payer_key
 from .models import INCOME_BREAKDOWN_START, INCOME_BUCKETS, INCOME_PEOPLE, ImportRow, MonthlyIncome
+from .statement_investments import direction
 from .views import dollars
 
 
@@ -40,13 +41,14 @@ class DepositReview:
     """One snapshot per review, rebuilt inside the existing atomic approval."""
 
     def __init__(self, batch, rows):
-        deposits = [r for r in rows if r.income is not None]
+        self.prior = Counter()
+        deposits = [r for r in rows if r.income is not None or
+                    (r.investment_bucket and direction(r.evidence) == "withdrawal")]
         if not deposits:
             return
         self.cells = {(r.month, r.person, r.bucket): r for r in
                       MonthlyIncome.objects.filter(month__gte=INCOME_BREAKDOWN_START)}
         self.occurrences = Counter(_occurrence(r.evidence) for r in deposits)
-        self.prior = Counter()
         self.history = defaultdict(set)
         approved = ImportRow.objects.filter(batch__source_id=batch.source_id, decision="saved", income__isnull=False)
         for evidence, tag in approved.values_list("evidence", "income"):
@@ -55,11 +57,11 @@ class DepositReview:
             if key:
                 self.history[key].add((tag["person"], tag["bucket"]))
 
-    def details(self, row):
+    def details(self, row, *, withdrawals=(), possible_investment=False):
         entry, tag = row.evidence, row.income.copy()
         suggested = False
         reason = "Choose who received this income, or exclude the deposit."
-        if not row.manual and not row.decision:
+        if not row.manual and not row.decision and not possible_investment:
             matches = self.history.get(payer_key(entry["description"]))
             if matches:
                 people, buckets = map(set, zip(*matches))
@@ -83,6 +85,8 @@ class DepositReview:
         identity = _occurrence(entry)
         warnings = []
         if not row.decision and tag["person"] and tag["bucket"]:
+            if withdrawals:
+                warnings.append("A possible investment withdrawal is already in the ledger. Check before adding income.")
             if self.prior[identity]:
                 warnings.append("A deposit with this bank date and amount was already saved on this account.")
             elif self.occurrences[identity] > 1:
@@ -97,9 +101,11 @@ class DepositReview:
         # parallel import or a manual edit can change these without changing batch.revision.
         snapshot = (row.pk, identity, key, current, cell.pk if cell else None,
                     self.prior[identity], warnings)
+        if withdrawals:
+            snapshot += (withdrawals,)
         check = sha256(repr(snapshot).encode()).hexdigest()[:32]
         confirmed = row.confirmation == check
-        ready = tag["person"] and tag["bucket"] and (not warnings or confirmed)
+        ready = tag["person"] and tag["bucket"] and (not warnings or confirmed) and not possible_investment
         return {
             "income": {**tag, "suggested": suggested, "current_cents": current,
                        "warning": "" if confirmed else " ".join(warnings)},

@@ -442,3 +442,91 @@ test("unresolved, historical, saved and excluded deposits stay out of approval",
     assert.throws(() => approval({...batch, ...change}, [transfer], picked));
   }
 });
+
+const contribution = {id:21, kind:"expense", activity:"funding", status:"ready", check:"out",
+  posting_date:"2027-01-01", date:"2026-12-31", cents:30000, bank_cents:-30000, merchant:"Plan",
+  investment_bucket:"bridge", investment_direction:"contribution", confirmed:false, matches:[]};
+const withdrawal = {...contribution, id:22, kind:"deposit", activity:"deposit", check:"in",
+  cents:-5000, bank_cents:5000, investment_bucket:"roth", investment_direction:"withdrawal"};
+const checking = {...batch, account_type:"checking"};
+const checkingCSV = {...checking, format:"csv", checking_csv:true, verification:"csv_verified"};
+
+test("checking PDF and CSV approvals keep investment movements separate from expenses and deposits", () => {
+  const entries = [rows[0], rows[2], transfer, contribution, withdrawal];
+  const ids = new Set(entries.map(row => row.id));
+  for (const statement of [checking, checkingCSV]) {
+    const mixed = selection(statement, entries, ids);
+    assert.equal(mixed.suggest, false);
+    assert.equal(mixed.net, 150n);
+    assert.equal(mixed.income, 123456n);
+    assert.equal(mixed.invested, 25000n);
+    assert.equal(mixed.investment_count, 2);
+    assert.equal(effect(mixed), "Net spending $1.50 · Net income $1,234.56 · Net invested $250.00");
+    const action = approval(statement, entries, ids);
+    assert.deepEqual(action.income_checks, {10:"snapshot"});
+    assert.deepEqual(action.investment_checks, {21:"out", 22:"in"});
+    assert.deepEqual(approval(statement, [withdrawal], ids).investment_checks, {22:"in"});
+    assert.equal(approval(statement, [transfer], ids).investment_checks, undefined);
+    assert.equal(selection(statement, [contribution], ids).suggest, false);
+    assert.equal(effect(selection(statement, [withdrawal], ids)), "Net invested −$50.00");
+    assert.equal(effect({count:2, investment_count:2, invested:0}), "Net invested $0.00");
+  }
+  assert.equal(pageEntries([{...withdrawal, page:1}], 1)[0].amount, "$50.00");
+  assert.equal(entryEvidence({...contribution, csv_record:3, csv_cents:-30000}).label,
+    "In the CSV · Account funding · −$300.00");
+});
+
+test("tagging a draft carries its notes but never sends a client-side direction, date or amount", () => {
+  const row = {...contribution, status:"review", repeat:true, draft_description:"", draft_comments:"Old"};
+  const controls = {merchant:{value:"Plan "}, investment_bucket:{value:"bridge"},
+    description:{value:"Brokerage"}, comments:{value:"New"}, separate:{required:true, checked:false}};
+  const changes = draftChanges(row, controls);
+  assert.equal(changes.onlyNotes, true);
+  assert.deepEqual(changes.notes, {id:21, check:"out", draft_description:"Brokerage", draft_comments:"New"});
+  assert.deepEqual(changes.edit, {...changes.notes, merchant:"Plan", investment_bucket:"bridge", confirm:false});
+  controls.separate.checked = true;
+  assert.equal(draftChanges(row, controls).edit.confirm, true);
+  assert.equal(draftChanges(row, controls).onlyNotes, false);
+  controls.investment_bucket.value = "sergio";
+  assert.equal(draftChanges(row, controls).edit.confirm, false);
+  assert.equal(draftChanges(row, controls).onlyNotes, false);
+  const untagged = {...row, investment_bucket:"", investment_suggestion:"sergio"};
+  assert.equal(draftChanges(untagged, controls).edit.confirm, false);
+});
+
+test("the Investments filter shows suggestions, account funding and tagged entries in statement order", () => {
+  const names = new Map([["roth", "Retirement - Roth"], ["bridge", "Retirement - Bridge"], ["sergio", "Sergio"]]);
+  const funding = {...contribution, id:23, investment_bucket:"", possible_investment:true, status:"review"};
+  const suggestion = {...funding, id:24, kind:"transfer", activity:"transfer", investment_suggestion:"sergio", balance_only:true};
+  const possible = {...transfer, id:25, possible_investment:true, investment_direction:"withdrawal"};
+  const explicit = {...funding, id:26, status:"ready", manual:true, possible_investment:false};
+  const entries = [rows[0], contribution, transfer, funding, suggestion, withdrawal, possible, explicit];
+  const find = query => filterRows(entries, "investments", query, names).map(row => row.id);
+  assert.deepEqual(find(""), [21,23,24,22,25]);
+  assert.deepEqual(find("RETIREMENT"), [21,22]);
+  assert.deepEqual(find("Sergio"), [24]);
+  assert.deepEqual(find("Suggested investment"), [24]);
+  assert.deepEqual(find("withdrawal"), [22,25]);
+  assert.deepEqual(find("2026-12-31"), [21,23,24,22]);
+  assert.deepEqual(filterRows(entries, "deposits", ""), [transfer, possible]);
+  assert.throws(() => approval(checking, [possible], new Set([25])));
+  assert.throws(() => approval(checking, [suggestion], new Set([24])));
+  assert.deepEqual(approval(checking, [explicit], new Set([26])).ids, [26]);
+});
+
+test("investment approval waits for duplicate checks, the current snapshot and statement verification", () => {
+  const selected = new Set([21]);
+  for (const change of [{status:"matched"}, {status:"excluded"}, {status:"pending"}, {status:"saved"},
+    {status:"review"}, {uncertain:true}, {check:""}, {investment_direction:""}, {income:transfer.income},
+    {repeat:true}, {matches:[{id:7, can_link:false}]}]) {
+    const row = {...contribution, ...change};
+    assert.equal(categoryPrompt(row, new Map()), null);
+    assert.throws(() => approval(checking, [row], selected));
+  }
+  const confirmed = {...contribution, confirmed:true, repeat:true, matches:[{id:7}]};
+  assert.deepEqual(approval(checking, [confirmed], selected).investment_checks, {21:"out"});
+  for (const statement of [{...checking, state:"complete"}, {...checking, review_only:true},
+    {...checking, verification:"discrepancy"}, {...checkingCSV, checking_csv:false}]) {
+    assert.throws(() => approval(statement, [confirmed], selected));
+  }
+});

@@ -8,13 +8,13 @@
   {% include "myfinance/pwa_head.html" %}
   <script src="{% static 'myfinance/appearance.js' %}?v=2"></script>
   <title>{% block title %}Transactions{% endblock %} · MyFinance</title>
-  <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=6">
+  <link rel="stylesheet" href="{% static 'myfinance/theme.css' %}?v=7">
   {% block styles %}
-    <link rel="stylesheet" href="{% static 'myfinance/transaction_editor.css' %}?v=1">
-    <link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}?v=7">
+    <link rel="stylesheet" href="{% static 'myfinance/transaction_editor.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'myfinance/transactions.css' %}?v=8">
   {% endblock %}
   <link rel="stylesheet" href="{% static 'main/css/home_link.css' %}?v=1">
-  {% block assets %}<script type="module" src="{% static 'myfinance/transactions.js' %}?v=7"></script>{% endblock %}
+  {% block assets %}<script type="module" src="{% static 'myfinance/transactions.js' %}?v=8"></script>{% endblock %}
 </head>
 <body>
   {% include "myfinance/icons.html" %}
@@ -26,6 +26,7 @@
       <a href="{% url 'myfinance' %}{% if request.resolver_match.url_name == 'myfinance_budgets' %}#{{ month|date:'Y-m' }}{% endif %}"{% if request.resolver_match.url_name == 'myfinance' %} aria-current="page"{% endif %}>Dashboard</a>
       <a href="{% url 'myfinance_transactions' %}"{% if request.resolver_match.url_name == 'myfinance_transactions' or request.resolver_match.url_name == 'myfinance_edit' or request.resolver_match.url_name == 'myfinance_add' %} aria-current="page"{% endif %}>Transactions</a>
       <a href="{% url 'myfinance_budgets' %}"{% if request.resolver_match.url_name == 'myfinance_budgets' %} aria-current="page"{% endif %}>Budgets</a>
+      <a href="{% url 'myfinance_investments' %}"{% if request.resolver_match.url_name == 'myfinance_investments' or request.resolver_match.url_name == 'myfinance_investment_history' %} aria-current="page"{% endif %}>Investments</a>
       <a href="{% url 'myfinance_income' %}"{% if request.resolver_match.url_name == 'myfinance_income' %} aria-current="page"{% endif %}>Net Income</a>
       {% if ai_enabled %}
         <a class="ai-link" href="{% url 'myfinance_ai' %}" aria-label="MyFinance AI"{% if request.resolver_match.url_name == 'myfinance_ai' or request.resolver_match.url_name == 'myfinance_import_review' %} aria-current="page"{% endif %}>

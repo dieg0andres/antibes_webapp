@@ -6,7 +6,7 @@ from django.core import signing
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import OperationalError, transaction
-from django.db.models import BigIntegerField, Case, F, Func, Value, When
+from django.db.models import BigIntegerField, Case, CharField, F, Func, Value, When
 from django.db.models.functions import Coalesce, NullIf
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -30,6 +30,7 @@ SYMBOLS = {
     "education": "book", "health & wellness": "health", "shopping": "bag", "gift": "gift",
     "household": "home", "housing": "home", "utilities": "bolt", "tech & subscriptions": "screen",
     "entertainment": "music", "retirement savings": "savings", "personal care": "heart", "charity": "heart",
+    "investments": "savings",
 }
 
 
@@ -108,13 +109,17 @@ def order_transactions(rows, option):
     if option.column == "date":
         return rows.order_by("date", "pk") if ascending else rows.order_by("-date", "-pk")
     if option.column == "amount":
-        # Order by the displayed amount. Refunds show a minus sign, transfers do not.
+        # Refunds and withdrawals both reduce their respective net totals.
         key = Case(When(kind=Transaction.Kind.REFUND, then=-F("amount_cents")),
+                   When(investment_direction="withdrawal", then=-F("amount_cents")),
                    default=F("amount_cents"), output_field=BigIntegerField())
     else:
+        fallback = Case(When(investment_bucket="", then=Value(Transaction.Kind.TRANSFER.label)),
+                        default=Value("Investments"), output_field=CharField())
         label = {
-            "merchant": Coalesce(NullIf("merchant", Value("")), Value(Transaction.Kind.TRANSFER.label)),
-            "category": F("subcategory__category__name"),
+            "merchant": Coalesce(NullIf("merchant", Value("")), fallback),
+            "category": Case(When(investment_bucket="", then=F("subcategory__category__name")),
+                             default=Value("Investments"), output_field=CharField()),
             "source": F("source__name"),
         }[option.column]
         key = Func(label, function="myfinance_label_key")
@@ -141,12 +146,15 @@ def transactions(request):
     page = Paginator(rows, PAGE_SIZE).get_page(request.POST.get("page", 1))
     for item in page:
         item.amount = dollars(item.amount_cents)
-        item.symbol = SYMBOLS.get(item.category.name.casefold(), "card") if item.category else "card"
+        item.symbol = SYMBOLS.get(item.category_label.casefold(), "card")
+    invested = rows.net_invested_cents()
     fragment = request.headers.get("X-MyFinance") == "fragment"
     template = "results" if fragment else "transactions"
     return render(request, f"myfinance/{template}.html", {
         "headers": transaction_headers(sort), "sort_options": SORT_OPTIONS, "sort_column": order.column,
         "filters": filters, "sort": sort, "page": page, "net": dollars(rows.spending_cents()),
+        "invested": dollars(invested) if invested is not None else None,
+        "investments_only": filters["kind"].value() == "investment",
         "selection": selection_token(page) if page else "",
         "count": f"{page.paginator.count:,}", "filtered": any(field.value() for field in filters), "fragment": fragment,
     })
@@ -203,7 +211,8 @@ def delete_transactions(request):
 
 def duplicate_token(item):
     fields = dict(date=item.date, amount_cents=item.amount_cents, source_id=item.source_id,
-                  kind=item.kind, merchant__iexact=item.merchant)
+                  kind=item.kind, merchant__iexact=item.merchant, investment_bucket=item.investment_bucket,
+                  investment_direction=item.investment_direction)
     if Transaction.objects.filter(**fields).exclude(pk=item.pk).exists():
         return salted_hmac("myfinance.repeat", repr(fields)).hexdigest()
     return ""
@@ -229,7 +238,9 @@ def editor(request, pk=None):
     duplicate = ""
     stale = bool(pk and form.is_bound and request.POST.get("version") != version)
     if form.is_bound and not stale and form.is_valid():
-        if not pk or set(form.changed_data) & {"amount", "date", "source", "merchant", "kind"}:
+        if not pk or set(form.changed_data) & {
+            "amount", "date", "source", "merchant", "kind", "investment_bucket", "investment_direction",
+        }:
             duplicate = duplicate_token(item)
         if not duplicate or request.POST.get("confirm") == duplicate:
             try:
@@ -250,7 +261,7 @@ def editor(request, pk=None):
                     messages.success(request, "Transaction updated." if pk else "Transaction saved.")
                     if not pk and "another" in request.POST:
                         request.session["myfinance.batch"] = {
-                            "date": item.date.isoformat(), "source": item.source_id, "kind": item.kind,
+                            "date": item.date.isoformat(), "source": item.source_id, "kind": item.entry_type,
                         }
                         return redirect(form_action)
                     return redirect(return_page)

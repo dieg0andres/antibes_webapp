@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import Count, Max, Min, Q, Sum
 from django.db.models.functions import TruncMonth, TruncYear
 
-from . import ai_budgets, ai_merchants, ai_trends
+from . import ai_budgets, ai_investments, ai_merchants, ai_trends
 from .ai_findings import MEASURES, group_total, when as _when
 from .ai_scope import merchant_match
 from .models import INCOME_BUCKETS, INCOME_PEOPLE, Category, Source, Subcategory, Transaction
@@ -32,7 +32,7 @@ ORDER = {
     "smallest": ("amount_cents", "-date", "-pk"),
 }
 INVESTIGATIONS = {"investigate": "analytical", "synthesize": "synthesis"}
-EXTENDED = ("benchmark", "income", "surplus", "recurring_cost")
+EXTENDED = ("benchmark", "income", "surplus", "recurring_cost", *ai_investments.REPORTS)
 CHOICES = {
     "report": ("summary", "merchants", "compare", "budget", *EXTENDED, *INVESTIGATIONS,
                "coverage", "clarify", "unsupported"),
@@ -52,6 +52,8 @@ PROPERTIES = {
 }
 # These fields never reach the activity query. Older tabs predate these options.
 OPTIONS = {
+    "investment_bucket": {"type": ["string", "null"], "enum": [*ai_investments.BUCKETS, None]},
+    "investment_direction": {"type": ["string", "null"], "enum": ["contribution", "withdrawal", None]},
     "income_person": {"type": ["string", "null"], "enum": [*INCOME_PEOPLE, None]},
     "income_bucket": {"type": ["string", "null"], "enum": [*INCOME_BUCKETS, "total", None]},
     "reduction_percent": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
@@ -117,7 +119,8 @@ Set dates for the requested periods. Trends show up to 50 calendar periods in ch
 of limit. For top or bottom months/years use order=largest or smallest and limit for the list length.
 For the highest or lowest month/year alone use answer, rank=1 and order=largest or smallest.
 metric=spending (default) nets expenses less refunds excluding transfers. expense means gross purchases only,
-refund means money returned, transfer means movements, all includes transfers in lists and counts only.
+refund means money returned, transfer means ordinary transfers excluding investments, all includes
+transfers and investment movements in lists and counts only.
 Use merchant for a literal substring of the merchant name, notes for description/comment substring only,
 min_cents / max_cents for inclusive unsigned amount filters. Only use supplied IDs. Include archived choices
 for historical reporting. When a label matches a subcategory across categories, use subcategory_name
@@ -138,7 +141,25 @@ For an explicit current month end today. Use metric=spending and group_by=none. 
 the remaining months' subtotal as well as the original full period total. Use the whole period for the
 initial budget plan and let the analyst calculate the remaining amount. Carry previous report filters forward
 only for related follow-ups. Never restore a cleared exclusion or repeat a one-time exception.
-Additional direct reports use metric=spending, rank=null and fields=[]:
+Additional direct reports use metric=spending, rank=null and fields=[] except for investment lists:
+- investments reads tagged cash movements only. "How much have I invested this year?" means NET,
+  investment_direction=null. "Contributed to Sergio's 529" means gross contribution. Use withdrawal
+  for money taken out. Use investment_bucket=roth, bridge, sergio (including the 529), other or
+  retirement (Roth and Bridge together), null for all. Never use spending labels for these purposes.
+  For comparison use investments with both pairs of dates (YTD versus SAME elapsed dates last year
+  unless otherwise specified), not spending compare. For a split use breakdown and group_by=bucket
+  or month or year. For specific movements use list or total_and_list, including category for direction.
+- investment_goals reads one calendar year's targets and net progress, including how far from
+  a goal or which goals were met. Use Jan 1 through today by default, Jan to Dec for a past year,
+  investment_direction=null. Use breakdown by bucket for all goals. Preserve the bucket for follow-ups.
+- investment_rate answers how much or what percentage of take-home income was invested, optionally
+  for a bucket. Default to net. cash_flow means household cash left or generated AFTER expenses AND
+  net investments, including dashboard cash flow. Use null investment filters for cash_flow.
+  Both use recorded household income over whole months, including this month through today. Default
+  to this year. Use these direct reports even for percentages and arithmetic, group_by=none.
+  Use surplus instead for savings rate or surplus BEFORE investing. No investment report measures
+  market returns, holdings, balances or tax eligibility. Only use investment filters on these reports.
+  For these reports use answer_type=answer unless a list or breakdown was requested.
 - benchmark reports one completed month against historical levels. Its gap is always from the median.
   Use investigate instead for arithmetic on a benchmark, including gaps from an average or ratios.
   Set start/end for the target and compare_start/end
@@ -160,13 +181,14 @@ Use investigate for focused calculations across reports or income periods. For a
 set of insights use synthesize even if it includes a scenario. Keep the broad scope on the plan.
 Choose the depth of the answer independently of whether a table is requested:
 - Direct: use the specific reports above for straightforward facts, rankings, lists and simple comparisons.
-- Analytical: use report=investigate for "why", drivers, what-ifs, arithmetic, averages, percentages (including
+- Analytical: except for direct goal progress, investment rates and cash flow, use report=investigate
+  for "why", drivers, what-ifs, arithmetic, averages, percentages (including
   budget used so far) or a focused investigation. "Why did March rise and what if travel stayed flat?" is ONE
   investigation, even though it asks related questions. Supply comparison dates and relevant filters.
 - Synthesis: use report=synthesize for a broader assessment, e.g. "How are we doing this year?", "What stands
   out?" or "Review the quarter across spending, trends and budgets." The analyst can combine several reads.
   Keep answer_type=answer unless the user requested a specific presentation. Respect their time period.
-Both investigations can use all the reports above. Never infer account balances, assets or investments.
+Both investigations can use all the reports above. Never infer balances, assets or unrecorded investments.
 Use a clarification instead of a plan for ambiguity and unknown labels. Use unsupported only for
 unrelated, unsafe or impossible requests such as saving, balances or guaranteed forecasts.
 Never substitute a different question."""
@@ -200,11 +222,16 @@ def validate(plan):
         if plan[key] not in options:
             raise ValueError("Invalid report choice")
     report = plan["report"]
-    if report in EXTENDED and (kind not in ("answer", "breakdown") or fields
+    movement_list = report == "investments" and kind in ("list", "total_and_list")
+    if report in EXTENDED and ((not movement_list and (kind not in ("answer", "breakdown") or fields))
                                or (rank is not None and report != "benchmark")):
         raise ValueError("Invalid analytical report presentation")
-    if plan["group_by"] not in GROUPS and report != "income":
+    if plan["group_by"] not in GROUPS and report != "income" and not (
+            plan["group_by"] == "bucket" and report in ("investments", "investment_goals")):
         raise ValueError("Expected an income breakdown")
+    for key in ("investment_bucket", "investment_direction"):
+        if plan[key] not in OPTIONS[key]["enum"] or (plan[key] is not None and report not in ai_investments.REPORTS):
+            raise ValueError("Unexpected investment filter")
     for key in ("income_person", "income_bucket"):
         if plan[key] not in OPTIONS[key]["enum"] or (plan[key] is not None and report != "income"):
             raise ValueError("Unexpected income filter")
@@ -249,9 +276,11 @@ def validate(plan):
     if plan["report"] == "compare":
         if not all(plan[k] for k in DATES):
             raise ValueError("Comparison requires two periods")
-    elif plan["report"] == "benchmark":
+    elif plan["report"] in ("benchmark", "investments"):
         if bool(plan["compare_start"]) != bool(plan["compare_end"]):
-            raise ValueError("Incomplete benchmark reference period")
+            raise ValueError("Incomplete reference period")
+        if report == "investments" and plan["compare_start"] and not all(plan[k] for k in DATES):
+            raise ValueError("Investment comparisons require two periods")
     elif plan["report"] not in INVESTIGATIONS and (plan["compare_start"] or plan["compare_end"]):
         raise ValueError("Unexpected baseline")
 
@@ -266,7 +295,7 @@ def _scope(plan, scope):
     if plan["metric"] == "spending":
         rows = rows.exclude(kind=Transaction.Kind.TRANSFER)
     elif plan["metric"] != "all":
-        rows = rows.filter(kind=plan["metric"])
+        rows = rows.of_type(plan["metric"])
     if plan["exclude_months"]:
         months = sorted(set(plan["exclude_months"]))
         rows = rows.alias(month_start=TruncMonth("date")).exclude(month_start__in=[m + "-01" for m in months])
@@ -383,9 +412,10 @@ def _details(rows, plan, facts):
                    .order_by(*ORDER[plan["order"]])[:plan["limit"]])
     facts["detail_amounts"] = [-r.amount_cents if r.kind == "refund" else r.amount_cents for r in records]
     return [{
-        "id": row.pk, "date": row.date.isoformat(), "merchant": row.merchant or "Transfer",
+        "id": row.pk, "date": row.date.isoformat(), "merchant": row.merchant_label,
         "amount": dollars(-row.amount_cents if row.kind == "refund" else row.amount_cents),
-        "category": "Transfer" if row.kind == "transfer" else str(row.subcategory),
+        "category": (f"Investments / {row.subcategory_label} · {row.type_label}" if row.investment_bucket
+                     else "Transfer" if row.kind == "transfer" else str(row.subcategory)),
         "source": row.source.name,
     } for row in records]
 
@@ -418,6 +448,9 @@ def _single(rows, plan):
     amount = dollars(row.amount_cents)
     merchant = row.merchant or "a transfer"
     category = str(row.subcategory) if row.subcategory else "Transfer"
+    if row.investment_bucket:
+        category = f"Investments / {row.subcategory_label}"
+        merchant = row.merchant or f"an investment {row.type_label.lower()}"
     if len(fields) == 1:
         return {
             "merchant": f"That was {merchant}.",
@@ -429,6 +462,8 @@ def _single(rows, plan):
     if set(fields) == {"merchant", "date", "amount"} and row.merchant and row.kind == "expense":
         return f"That was {row.merchant} on {day}, for {amount}."
     label = {"expense": "purchase", "refund": "refund", "transfer": "transfer"}[row.kind]
+    if row.investment_bucket:
+        label = f"investment {row.type_label.lower()}"
     position = {"largest": "largest", "smallest": "smallest", "latest": "most recent", "oldest": "earliest"}[order]
     if rank > 1:
         position = _ordinal(rank) + (" " if order == "latest" else "-") + position
@@ -562,6 +597,9 @@ def _budget(plan, today, scope):
 
 @transaction.atomic
 def _report(plan, today, scope, details):
+    if plan["report"] in ai_investments.REPORTS:
+        rows, selection = _scope({**plan, "metric": "investment"}, scope)
+        return ai_investments.report(plan, today, rows, selection, scope, _details)
     if plan["report"] == "benchmark":
         from . import ai_benchmarks
         return ai_benchmarks.report(plan, today, scope=scope)

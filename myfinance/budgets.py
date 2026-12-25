@@ -19,11 +19,11 @@ from django.views.decorators.http import require_http_methods
 from main.private_access import private_view
 
 from .models import Category, MonthlyBudget, Transaction
-from .monthly import MonthlyAmountField, MonthlyForm, amount, requested_month, shift
+from .monthly import MonthlyAmountField, PeriodForm, amount, requested_month, shift
 from .views import SYMBOLS, dollars
 
 
-class BudgetForm(MonthlyForm):
+class BudgetForm(PeriodForm):
     def __init__(self, categories, saved, data=None, *, allow_new_basis):
         super().__init__(data)
         self.active = {}

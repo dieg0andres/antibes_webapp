@@ -12,11 +12,26 @@ const checks = {reconciled:"Reconciled", csv_verified:"CSV verified", rows_only:
 const amount = cents => money(cents == null ? null : BigInt(cents));
 const people = {maureen:"Maureen", diego:"Diego"};
 const buckets = {w2:"W-2", rsu:"RSU", dividends:"Dividends", other:"Other"};
+const directions = {contribution:"Contribution", withdrawal:"Withdrawal"};
+const canTag = row => row.investment_direction && !row.investment_bucket &&
+  ["ready", "review", "excluded"].includes(row.status);
+const investmentRow = row => row.investment_bucket || row.possible_investment;
+function institution(row) {
+  // The spending label may have stripped a meaningful suffix such as "529".
+  if (row.possible_investment && row.payee && row.payee.length <= 255) return row.payee;
+  return !row.investment_bucket && row.investment_direction && row.merchant === activities[row.kind] ?
+    "" : row.merchant;
+}
+const entryDay = row => row.income || row.investment_bucket ? row.posting_date : row.date;
 const editable = row => ["ready", "review"].includes(row.status) &&
-  (Boolean(row.income) || ["expense", "refund"].includes(row.kind));
-const needsCategory = row => !row.income && editable(row) && row.uncertain === true;
+  (Boolean(row.income || row.investment_bucket) || ["expense", "refund"].includes(row.kind));
+const needsCategory = row => !row.income && !row.investment_bucket && editable(row) && row.uncertain === true;
 function statusOf(row) {
   const {income} = row;
+  if (row.status === "ready" && row.possible_investment) return "review";
+  if (row.investment_bucket && row.status === "ready" && (income || !row.check ||
+      !directions[row.investment_direction] || row.uncertain ||
+      (!row.confirmed && (row.matches?.length || row.repeat)))) return "review";
   if (income && row.status === "ready" && (income.warning || !income.person || !income.bucket)) return "review";
   return needsCategory(row) ? "review" : row.status;
 }
@@ -91,12 +106,20 @@ function incomeLabel({person, bucket, month, suggested}) {
   return [source, people[person], buckets[bucket], label(month)].filter(Boolean).join(" · ");
 }
 
-export function filterRows(rows, status, query) {
+function investmentLabel(row, investments) {
+  const id = row.investment_bucket || row.investment_suggestion;
+  const name = row.investment_bucket ? "Investment" : id ? "Suggested investment" : "Possible investment";
+  return [name, investments.get(id) || id, directions[row.investment_direction]].filter(Boolean).join(" · ");
+}
+
+export function filterRows(rows, status, query, investments = new Map()) {
   const text = query.trim().toLowerCase();
   // Retain statement order within each group, including repeated purchases.
-  return rows.filter(row => (status === "all" || status === statusOf(row) || (status === "deposits" && row.income)) &&
+  return rows.filter(row => (status === "all" || status === statusOf(row) || (status === "deposits" && row.income) ||
+    (status === "investments" && investmentRow(row))) &&
     (!text || [row.merchant, row.holder, row.description, row.draft_description, row.draft_comments,
       row.income?.month, row.income && incomeLabel(row.income),
+      investmentRow(row) ? investmentLabel(row, investments) : "",
       row.check_image?.payee, row.check_image?.memo, row.date, row.posting_date, activities[row.activity], "#" + row.id, amount(row.cents)]
       .some(value => value?.toLowerCase().includes(text))))
     .sort((a, b) => Number(needsCategory(b)) - Number(needsCategory(a)));
@@ -115,8 +138,9 @@ function categoryHint(prompt) {
   return el("span", "category-hint", el("strong", "", prompt.label), prompt.reason);
 }
 
-function entryHint(row, status, categories) {
+function entryHint(row, status, categories, investments) {
   if (status === "pending") return row.reason;
+  if (investmentRow(row)) return investmentLabel(row, investments);
   if (row.income) return status === "excluded" ? "Deposit excluded" : incomeLabel(row.income);
   if (row.balance_only) return activities[row.kind] || row.kind;
   if (status !== "review") return categories.get(row.subcategory);
@@ -172,15 +196,18 @@ export function selection(batch, visible, selected) {
     batch.verification === "reconciled" ||
     (batch.verification === "rows_only" && rows.length === 1) || manuallyChecked(batch);
   const deposits = rows.filter(row => row.income);
-  const net = rows.reduce((total, row) => row.income ? total : total + BigInt(row.cents), 0n);
-  const income = deposits.reduce((total, row) => total + BigInt(row.cents), 0n);
-  return {rows, count:rows.length, net, income, income_count:deposits.length, ready, save:!batch.review_only && ready && verified,
-    suggest:!deposits.length && rows.length > 0 && rows.length <= 12};
+  const investments = rows.filter(row => row.investment_bucket);
+  const spending = rows.filter(row => !row.income && !row.investment_bucket);
+  const sum = items => items.reduce((total, row) => total + BigInt(row.cents), 0n);
+  return {rows, count:rows.length, net:sum(spending), income:sum(deposits), income_count:deposits.length,
+    invested:sum(investments), investment_count:investments.length, ready, save:!batch.review_only && ready && verified,
+    suggest:spending.length === rows.length && rows.length > 0 && rows.length <= 12};
 }
 
-export function effect({net, income, income_count = 0, count}) {
-  return [count > income_count && "Net spending " + amount(net),
-    income_count > 0 && "Net income " + amount(income)].filter(Boolean).join(" · ");
+export function effect({net, income, income_count = 0, invested, investment_count = 0, count}) {
+  return [count > income_count + investment_count && "Net spending " + amount(net),
+    income_count > 0 && "Net income " + amount(income),
+    investment_count > 0 && "Net invested " + amount(invested)].filter(Boolean).join(" · ");
 }
 
 export function approval(batch, visible, selected) {
@@ -189,6 +216,9 @@ export function approval(batch, visible, selected) {
   const request = {action:"save", revision:batch.revision, ids:result.rows.map(row => row.id), request_id:crypto.randomUUID()};
   if (result.income_count) {
     request.income_checks = Object.fromEntries(result.rows.filter(row => row.income).map(row => [row.id, row.check]));
+  }
+  if (result.investment_count) {
+    request.investment_checks = Object.fromEntries(result.rows.filter(row => row.investment_bucket).map(row => [row.id, row.check]));
   }
   if (manuallyChecked(batch)) request.manual_pages = [...batch.page_review.pages];
   return request;
@@ -201,13 +231,18 @@ export function incomeChanges({id, check, income}, {person, bucket, month}) {
   return {id, check, person:person.value, bucket:bucket.value, month:month.value, confirm};
 }
 
-export function draftChanges(row, {merchant, category, separate, description, comments, include}) {
+export function draftChanges(row, {merchant, category, investment_bucket, separate, description, comments, include}) {
   const notes = {id:row.id, check:row.check, draft_description:description.value, draft_comments:comments.value};
-  const edit = {...notes, merchant:merchant.value.trim(), subcategory:Number(category.value) || null,
-    confirm:separate.required && separate.checked};
-  if (include?.required) edit.include = include.checked;
+  const edit = {...notes, merchant:merchant.value.trim(), confirm:separate.required && separate.checked};
+  if (investment_bucket) {
+    edit.investment_bucket = investment_bucket.value;
+    if (investment_bucket.value !== row.investment_bucket) edit.confirm = false;
+  } else edit.subcategory = Number(category.value) || null;
+  if (!investment_bucket && include?.required) edit.include = include.checked;
   const notesChanged = notes.draft_description !== row.draft_description || notes.draft_comments !== row.draft_comments;
-  const onlyNotes = notesChanged && !edit.include && edit.merchant === row.merchant && edit.subcategory === row.subcategory &&
+  const sameCategory = investment_bucket ? Boolean(row.investment_bucket && edit.investment_bucket === row.investment_bucket) :
+    edit.subcategory === row.subcategory;
+  const onlyNotes = notesChanged && !edit.include && edit.merchant === row.merchant && sameCategory &&
     edit.confirm === row.confirmed;
   return {notes, edit, onlyNotes};
 }
@@ -221,7 +256,7 @@ function init() {
   const processing = $("processing");
   const retryType = $("retry-account-type");
   const sourceForm = $("assign-source"), sourceSelect = $("statement-source"), confirmSource = $("confirm-source");
-  let batch, categories, visible, pollTimer, busy = false;
+  let batch, categories, investments, visible, pollTimer, busy = false;
 
   function show(title, ...children) {
     $("detail-title").textContent = title;
@@ -291,6 +326,10 @@ function init() {
       if (action === "income") {
         const updated = data.rows.find(row => row.id === fields.id);
         if (updated?.income?.warning) return detail(updated);
+      }
+      if (action === "investment") {
+        const updated = data.rows.find(row => row.id === fields.id);
+        if (updated && statusOf(updated) === "review") return detail(updated);
       }
       $("feedback").textContent = success;
       if (saved) $("feedback").scrollIntoView({block:"center"});
@@ -387,7 +426,107 @@ function init() {
       change("income", incomeChanges(row, form.elements), "Income tagged. Select the entry under Ready and press Save.");
     };
     included.onclick = () => change("exclude", {id, check:row.check}, "Already included. Net Income unchanged.");
-    content.append(form);
+    return form;
+  }
+
+  function transactionForm(row, investing, prompt) {
+    const form = $("edit-fields").content.firstElementChild.cloneNode(true);
+    const {merchant, category, separate, description, comments, include} = form.elements;
+    const submit = form.querySelector("button[type=submit]");
+    if (investing) {
+      const flow = row.investment_direction === "contribution" ? "Out of checking" : "Into checking";
+      form.prepend(el("h3", "investment-flow", directions[row.investment_direction] + " · " + flow),
+        el("p", "meta", "Save updates net invested for " + day(row.posting_date) + ". Spending and income stay unchanged."));
+      merchant.required = false;
+      merchant.previousElementSibling.textContent = "Institution (optional)";
+      category.previousElementSibling.textContent = "Investment subcategory";
+      category.name = "investment_bucket";
+      options(category, [["", "Choose a subcategory"], ...investments], row.investment_bucket || row.investment_suggestion || "");
+      merchant.value = institution(row) || "";
+      submit.textContent = row.investment_bucket ? "Update draft" : "Tag as investment";
+    } else {
+      merchant.value = row.merchant;
+      options(category, [["", "Choose a classification"], ...categories], categories.has(row.subcategory) ? row.subcategory : "");
+      if (prompt) submit.textContent = "Confirm category";
+    }
+    if (include) {
+      include.required = !investing && Boolean(row.caution);
+      include.parentElement.hidden = !include.required;
+    }
+    description.value = row.draft_description || "";
+    comments.value = row.draft_comments || "";
+    form.querySelector(".draft-notes").open = Boolean(description.value || comments.value);
+    const notesOnly = form.querySelector(".notes-only");
+    separate.checked = row.confirmed;
+    function refresh() {
+      // Duplicate confirmation is tied to the current classification. A different
+      // investment bucket needs a fresh check before we can offer confirmation.
+      separate.required = Boolean((!investing || (row.investment_bucket && category.value === row.investment_bucket))
+        && (row.repeat || row.matches.length));
+      separate.parentElement.hidden = !separate.required;
+      if (!separate.required) separate.checked = false;
+      if (investing && row.investment_bucket) {
+        for (const button of content.querySelectorAll(".match .btn")) button.disabled = category.value !== row.investment_bucket;
+      }
+      notesOnly.hidden = statusOf(row) !== "review" || !draftChanges(row, form.elements).onlyNotes;
+    }
+    form.oninput = refresh;
+    refresh();
+    const updateNotes = () => change("notes", draftChanges(row, form.elements).notes, "Draft notes updated.");
+    notesOnly.onclick = updateNotes;
+    form.onsubmit = event => {
+      event.preventDefault();
+      const changes = draftChanges(row, form.elements);
+      if (statusOf(row) === "ready" && changes.onlyNotes) updateNotes();
+      else if (investing) change("investment", changes.edit, "Investment tagged. Select the entry under Ready and press Save.");
+      else change("edit", changes.edit, "Draft updated.");
+    };
+    return form;
+  }
+
+  function investmentChoice(row, panel) {
+    if (investmentRow(row)) {
+      content.append(el("p", "category-hint", el("strong", "", investmentLabel(row, investments)),
+        row.investment_suggestion ? "Based on earlier investments on this account." : ""));
+    }
+    const choice = button(row.possible_investment ? "btn primary" : "btn invest-choice", () => {
+      const form = transactionForm(row, true);
+      const current = panel.querySelector("form");
+      if (current?.elements.merchant) {
+        for (const name of ["merchant", "description", "comments"]) {
+          if (name !== "merchant" || current.elements[name].value !== row.merchant) {
+            form.elements[name].value = current.elements[name].value;
+          }
+        }
+        form.querySelector(".draft-notes").open = current.querySelector(".draft-notes").open;
+      }
+      const cancel = button("skip", () => {
+        form.remove();
+        cancel.remove();
+        choice.hidden = panel.hidden = false;
+        choice.focus();
+      }, "Cancel investment");
+      choice.hidden = panel.hidden = true;
+      content.append(form, cancel);
+      form.elements.investment_bucket.focus();
+    }, icon("target"), "Record as investment");
+    content.append(choice);
+  }
+
+  function matchOptions(row, panel) {
+    if (!row.matches.length) return;
+    panel.append(el("h3", "matches-title", "Possible matches"));
+    if (row.matches.some(match => match.can_link !== false)) {
+      panel.append(el("p", "meta", "Use existing keeps the original transaction’s description and comments."));
+    }
+    for (const match of row.matches) {
+      const details = [match.classification, day(match.date), "#" + match.id].filter(Boolean).join(" · ");
+      panel.append(el("div", "match",
+        el("div", "", match.merchant || "Transaction", el("p", "meta", details)), el("strong", "price", amount(match.cents)),
+        match.can_link === false ? el("p", "reason", "Check the existing classification before adding a separate transaction.") :
+          button("btn", () => change("match", {id:row.id, check:row.check, transaction_id:match.id},
+            "Linked to the existing transaction."), "Use existing")));
+    }
   }
 
   function detail(row) {
@@ -395,102 +534,88 @@ function init() {
     const evidence = entryEvidence(row);
     const status = statusOf(row);
     const prompt = categoryPrompt(row, categories);
+    const tagged = Boolean(row.investment_bucket);
+    const posted = row.income || tagged;
     show("Entry #" + id,
-      el("div", "detail-head", el("h3", "", row.merchant || row.description), el("strong", "price", amount(row.cents))),
-      el("p", "meta", [row.income ? "Posted " + day(row.posting_date) : day(row.date), row.holder, evidence.location]
+      el("div", "detail-head", el("h3", "", institution(row) || row.description), el("strong", "price", amount(row.cents))),
+      el("p", "meta", [(posted ? "Posted " : "") + day(entryDay(row)), row.holder, evidence.location]
         .filter(Boolean).join(" · ")),
       el("p", "evidence", el("span", "meta", evidence.label), row.description));
-    // The editable destination may change. Only show the original posting date above the form.
-    if (!row.income || !editable(row)) {
-      content.append(el("p", "meta", [statuses[status], row.income ? entryHint(row, status, categories) : kind,
-        !prompt && categories.get(row.subcategory),
-        !prompt && categorySources[row.category_source],
-        transaction_id ? "Transaction #" + transaction_id : ""].filter(Boolean).join(" · ")));
-    }
     if (row.check_image) {
       const {page, payee, memo} = row.check_image;
       const fields = [payee && "Payable to " + payee, memo && "Memo “" + memo + "”"];
       content.append(el("p", "evidence", el("span", "meta", "Check image · Page " + page),
         fields.filter(Boolean).join(" · ")));
     }
-    if (row.posting_date && !row.income) {
+    if (row.posting_date && !posted) {
       content.append(el("p", "meta", row.purchase_date ? "Posted " + day(row.posting_date) :
         row.csv_record ? "The CSV lists only a posting date." : "The posting date is used because no purchase date was printed."));
     }
-    if (row.repeat && !row.income && !row.confirmed && status === "review") {
-      content.append(el("p", "reason", "Another entry has the same date and amount. Check both before saving."));
+    const panel = el("div", "draft-panel");
+    if (canReview(batch) && !batch.review_only && canTag(row)) investmentChoice(row, panel);
+    content.append(panel);
+    const likely = row.possible_investment && editable(row) && canReview(batch);
+    if (!likely && (!row.income || !editable(row))) {
+      panel.append(el("p", "meta", [statuses[status], posted ? entryHint(row, status, categories, investments) : kind,
+        !posted && !prompt && categories.get(row.subcategory),
+        !posted && !prompt && categorySources[row.category_source],
+        transaction_id ? "Transaction #" + transaction_id : ""].filter(Boolean).join(" · ")));
     }
-    if (prompt) {
-      content.append(categoryHint(prompt));
-      if (row.caution && row.reason) content.append(el("p", "meta", row.reason));
-    } else if (row.reason && !row.income?.warning && (!row.income || row.income.suggested)) {
-      content.append(el("p", "reason", row.reason));
+    if (row.repeat && !row.income && !row.confirmed && status === "review" && !(tagged && row.reason)) {
+      panel.append(el("p", "reason", "Another entry has the same date and amount. Check both before saving."));
+    }
+    if (prompt && !likely) {
+      panel.append(categoryHint(prompt));
+      if (row.caution && row.reason) panel.append(el("p", "meta", row.reason));
+    } else if (!likely && row.reason && !row.income?.warning && (!row.income || row.income.suggested)) {
+      panel.append(el("p", "reason", row.reason));
     }
     if (status === "saved" && row.income) {
-      content.append(link(root.dataset.incomeUrl + "?month=" + row.income.month, "btn income-link",
+      panel.append(link(root.dataset.incomeUrl + "?month=" + row.income.month, "btn entry-link",
         "View " + label(row.income.month) + " in Net Income"));
       return;
     }
     if (status === "saved") {
       for (const [label, text] of [["Description", row.draft_description], ["Comments", row.draft_comments]]) {
-        if (text) content.append(el("p", "saved-note", el("strong", "", label), text));
+        if (text) panel.append(el("p", "saved-note", el("strong", "", label), text));
       }
+      if (tagged) {
+        const year = row.posting_date.slice(0, 4);
+        panel.append(link(root.dataset.investmentsUrl + "?year=" + year, "btn entry-link",
+          "View " + year + " in Investments"));
+      }
+      return;
     }
-    if (!canReview(batch) || row.balance_only || kind === "payment" || status === "saved") return;
+    if (!canReview(batch) || kind === "payment") return;
+    const skip = button("skip", () => change("exclude", {id}, "Entry excluded."), "Exclude this entry");
+    if (row.balance_only) {
+      if (row.investment_direction && status === "review") panel.append(skip);
+      return;
+    }
     if (status === "excluded" && batch.checking_csv && row.income) {
       const keep = button("skip", () => dialog.close(), "Keep excluded");
-      incomeForm(row, keep);
-      content.append(keep);
+      panel.append(incomeForm(row, keep), keep);
       return;
     }
     if (status === "matched" || status === "excluded") {
-      content.append(button("btn", () => change("reopen", {id}, "Entry reopened."), "Reopen draft"));
+      panel.append(button("btn", () => change("reopen", {id}, "Entry reopened."), "Reopen draft"));
       return;
     }
-    const skip = button("skip", () => change("exclude", {id}, "Entry excluded."), "Exclude this entry");
-    if (row.income) {
-      incomeForm(row, skip);
-    } else if (editable(row)) {
-      if (row.matches.length) content.append(el("h3", "matches-title", "Possible matches"),
-        el("p", "meta", "Use existing keeps the original transaction’s description and comments."));
-      for (const match of row.matches) {
-        content.append(el("div", "match",
-          el("div", "", match.merchant, el("p", "meta", day(match.date) + " · #" + match.id)),
-          el("strong", "price", amount(match.cents)),
-          button("btn", () => change("match", {id, check, transaction_id:match.id},
-            "Linked to the existing transaction."), "Use existing")));
-      }
-      const form = $("edit-fields").content.firstElementChild.cloneNode(true);
-      const {merchant, category, separate, description, comments, include} = form.elements;
-      if (include) {
-        include.required = Boolean(row.caution);
-        include.parentElement.hidden = !include.required;
-      }
-      merchant.value = row.merchant;
-      description.value = row.draft_description || "";
-      comments.value = row.draft_comments || "";
-      const notes = form.querySelector(".draft-notes");
-      notes.open = Boolean(description.value || comments.value);
-      const notesOnly = form.querySelector(".notes-only");
-      form.oninput = () => {
-        notesOnly.hidden = status !== "review" || !draftChanges(row, form.elements).onlyNotes;
-      };
-      const updateNotes = () => change("notes", draftChanges(row, form.elements).notes, "Draft notes updated.");
-      notesOnly.onclick = updateNotes;
-      options(category, [["", "Choose a classification"], ...categories], categories.has(row.subcategory) ? row.subcategory : "");
-      if (prompt) form.querySelector("button[type=submit]").textContent = "Confirm category";
-      separate.required = Boolean(row.repeat || row.matches.length);
-      separate.parentElement.hidden = !separate.required;
-      separate.checked = row.confirmed;
-      form.onsubmit = event => {
-        event.preventDefault();
-        const changes = draftChanges(row, form.elements);
-        if (status === "ready" && changes.onlyNotes) updateNotes();
-        else change("edit", changes.edit, "Draft updated.");
-      };
-      content.append(form);
+    let editor = panel;
+    if (likely) {
+      const alternative = row.income ? "Record as income" : kind === "refund" ? "Record as refund" : "Record as spending";
+      editor = el("details", "alternative", el("summary", "", alternative));
+      panel.append(editor);
     }
-    content.append(skip);
+    if (row.income) {
+      editor.append(incomeForm(row, skip));
+    } else if (editable(row)) {
+      matchOptions(row, panel);
+      editor.append(transactionForm(row, tagged, prompt));
+      if (tagged) panel.append(button("btn undo-investment", () => change("uninvest", {id, check},
+        "Investment tag removed. Review the original entry."), "Remove investment tag"));
+    }
+    panel.append(skip);
   }
 
   function suggest(rows) {
@@ -543,13 +668,13 @@ function init() {
       batch.verification === "rows_only" ? "Select one at a time" : "Saving paused";
     $("save").textContent = "Save " + count;
     $("save").disabled = !save;
-    $("suggest").hidden = result.income_count > 0;
+    $("suggest").hidden = result.income_count > 0 || result.investment_count > 0;
     $("suggest").disabled = !canSuggest;
   }
 
   function list() {
     selected.clear();
-    visible = filterRows(batch.rows, filter.value, search.value);
+    visible = filterRows(batch.rows, filter.value, search.value, investments);
     entries.replaceChildren();
     for (const row of visible) {
       const line = el("div", "entry");
@@ -566,18 +691,18 @@ function init() {
       }
       const status = statusOf(row);
       const prompt = categoryPrompt(row, categories);
-      const hint = canReview(batch) && batch.checking_csv && status === "excluded" && row.income ?
-        "Deposit · Can count as income" : entryHint(row, status, categories);
+      const hint = canReview(batch) && batch.checking_csv && status === "excluded" && row.income && !investmentRow(row) ?
+        "Deposit · Can count as income" : entryHint(row, status, categories, investments);
       const open = button("open-entry", () => detail(row),
         el("div", "entry-info",
-          el("span", "meta", "#" + row.id + " · " + day(row.income ? row.posting_date : row.date) +
+          el("span", "meta", "#" + row.id + " · " + day(entryDay(row)) +
             ((editable(row) || status === "saved") && (row.draft_description || row.draft_comments) ? " · Notes" : "")),
-          el("h3", "", row.merchant || row.description),
+          el("h3", "", institution(row) || row.description),
           el("span", "subtitle", hint || row.holder || row.kind)),
         el("div", "entry-value", el("strong", "price", amount(row.cents)),
           el("small", status, statuses[status])),
         icon("chevron"));
-      if (prompt) open.append(categoryHint(prompt));
+      if (prompt && !investmentRow(row)) open.append(categoryHint(prompt));
       line.append(open);
       entries.append(line);
     }
@@ -637,6 +762,7 @@ function init() {
     body.hidden = Boolean(job);
     if (job) return showJob(data, job);
     categories = new Map(data.categories.map(item => [item.id, item.name]));
+    investments = new Map((data.investment_buckets || []).map(item => [item.id, item.name]));
     $("source").textContent = data.source;
     optionalText("detected-account", detectedAccount(data));
     $("period").textContent = period(data);
@@ -665,7 +791,7 @@ function init() {
       optionalText("totals-title", checkingCSV ? "Account activity and file" : "Calculated totals and file");
       optionalText("totals-hint", checkingCSV ?
         "Credits and debits include all posted activity, even excluded transfers and card payments. " +
-        "Your selection shows spending and income separately." :
+        "Your selection shows spending, income and investments separately." :
         "Includes posted purchases, refunds and payments, even excluded entries. " +
         "Totals omit pending and unclear activity.");
     } else if (data.verification === "discrepancy") pageChecks(data);
@@ -685,6 +811,12 @@ function init() {
     // Keep incoming transfers easy to find even after they move from review to ready.
     const deposits = data.rows.filter(row => row.income).length;
     if (deposits) counts.splice(-1, 0, ["deposits", "Deposits · " + deposits, deposits]);
+    const investing = data.rows.filter(investmentRow).length;
+    if (investing) counts.splice(-1, 0, ["investments", "Investments · " + investing, investing]);
+    const eligible = data.rows.filter(canTag);
+    optionalText("investment-hint", canReview(data) && !data.review_only && eligible.length ?
+      "Open an entry to record an investment." + (eligible.some(row => row.status === "excluded") ?
+        " Check Excluded for transfers." : "") : "");
     const current = counts.find(([status]) => status === filter.value) ||
       (data.state === "open" ? counts[0] : counts.at(-1));
     options(filter, counts, current?.[0]);

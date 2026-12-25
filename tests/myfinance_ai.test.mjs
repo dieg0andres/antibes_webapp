@@ -34,8 +34,21 @@ test("a draft can only send editable fields, never CSRF, duplicate approval or r
     kind:"refund", merchant:"The Shop", comments:"Test", id:"5", confirm:"token", csrfmiddlewaretoken:"secret"});
   assert.deepEqual(draftData(data), {
     source:"1", category:"3", subcategory:"4", amount:"10.21", kind:"refund", merchant:"The Shop",
-    comments:"Test", description:"", date:"",
+    comments:"Test", description:"", date:"", investment_bucket:"", investment_direction:"",
   });
+});
+
+test("investment drafts preserve direction and subcategory, with separate repeat warnings", () => {
+  const contribution = draftData(new URLSearchParams({date:"2026-12-20", kind:"investment",
+    source:"2", amount:"15.20", investment_bucket:"sergio", investment_direction:"contribution"}));
+  const withdrawal = {...contribution, investment_direction:"withdrawal"};
+  assert.equal(contribution.investment_bucket, "sergio");
+  assert.equal(draftLabel(contribution), "$15.20");
+  assert.equal(draftLabel(withdrawal), "−$15.20");
+  assert.equal(repeatKey(contribution), repeatKey({...contribution, amount:"15.2"}));
+  assert.notEqual(repeatKey(contribution), repeatKey(withdrawal));
+  assert.notEqual(repeatKey(contribution), repeatKey({...contribution, investment_bucket:"other"}));
+  assert.equal(repeatKey({...contribution, investment_direction:""}), null);
 });
 
 test("the draft summary shows the exact amount including refunds and zero cents", () => {

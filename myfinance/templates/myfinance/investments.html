@@ -1,0 +1,105 @@
+{% extends "myfinance/base.html" %}
+{% load static %}
+{% block title %}{{ year }} investments{% endblock %}
+{% block styles %}
+  <link rel="stylesheet" href="{% static 'myfinance/plan_notes.css' %}?v=1">
+  <link rel="stylesheet" href="{% static 'myfinance/investments.css' %}?v=1">
+{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/investments.js' %}?v=1"></script>{% endblock %}
+{% block content %}
+  {% if conflict %}
+    <div class="heading"><h1>{{ year }} investment goals</h1></div>
+    <p role="alert">Nothing was saved. Review the latest goals before trying again.</p>
+    <div class="heading"><a class="btn primary" href="?year={{ year }}" target="_blank" rel="noopener">Review latest goals in a new tab</a></div>
+    <section class="glass rejected">
+      <h2>Your unsaved draft</h2>
+      {% for label, amount, note in draft %}
+        <h3>{{ label }} · {{ amount|default:"—" }}</h3>
+        {% if note %}<p>{{ note }}</p>{% endif %}
+      {% endfor %}
+    </section>
+  {% else %}
+    {% include "myfinance/investment_icons.html" %}
+    <div class="heading">
+      <div>
+        <h1>Investments</h1>
+        {% if history_enabled %}<a class="link" href="{% url 'myfinance_investment_history' %}">Review investment history</a>{% endif %}
+      </div>
+      <nav class="year" aria-label="Investment year">
+        {% if year != current %}<a class="today" href="?year={{ current }}">This year</a>{% endif %}
+        {% if previous %}<a class="icon-btn" href="?year={{ previous }}" aria-label="Previous year, {{ previous }}"><svg class="icon back"><use href="#chevron"/></svg></a>{% endif %}
+        <strong>{{ year }}</strong>
+        {% if following %}<a class="icon-btn" href="?year={{ following }}" aria-label="Next year, {{ following }}"><svg class="icon"><use href="#chevron"/></svg></a>{% endif %}
+      </nav>
+    </div>
+    <section class="investment-summary glass" aria-label="{{ year }} investment totals" aria-live="polite">
+      <div class="net">
+        <span>Net invested</span>
+        <strong>{{ summary.net }}</strong>
+        <small>{{ contributed }} contributed · {{ withdrawn }} withdrawn</small>
+      </div>
+      <div>
+        <span>Annual goal</span>
+        <strong id="annual-goal">{{ summary.goal }}</strong>
+      </div>
+      <div>
+        <span id="gap-label">{% if summary.over %}Above goal{% else %}Remaining{% endif %}</span>
+        <strong data-gap>{{ summary.gap }}</strong>
+      </div>
+      <div class="progress">
+        <span>Overall progress</span>
+        <strong data-percent>{{ summary.percent }}</strong>
+        <progress max="1000" value="{{ summary.fill }}" aria-label="Overall progress" aria-valuetext="{{ summary.percent }}"></progress>
+      </div>
+    </section>
+    <form method="post" id="investments" class="glass" autocomplete="off" aria-labelledby="goals-title"{% if form.errors %} data-rejected{% endif %}>
+      {% csrf_token %}
+      <input type="hidden" name="year" value="{{ year }}">
+      <input type="hidden" name="version" value="{{ version }}">
+      <div class="goals-head">
+        <h2 id="goals-title">Annual goals</h2>
+        <span id="goal-count">{% if count %}{{ met }} of {{ count }} goal{{ count|pluralize }} met{% elif summary.goal == "—" %}No goals set{% else %}No positive goals set{% endif %}</span>
+      </div>
+      <div role="table" aria-label="Investment goals and activity in USD">
+        <div class="columns" role="row">
+          <span role="columnheader">Subcategory</span><span role="columnheader">Annual goal</span>
+          <span role="columnheader">Contributed</span><span role="columnheader">Withdrawn</span>
+          <span role="columnheader">Net invested</span><span role="columnheader">Remaining</span>
+          <span role="columnheader">Progress</span>
+        </div>
+        {% for line in lines %}
+          <div class="allocation" role="row" data-name="{{ line.name }}" data-net="{{ line.net_cents }}">
+            <div class="category" role="rowheader">
+              <span class="badge {{ line.key }}"><svg class="icon" aria-hidden="true"><use href="#goal-{{ line.key }}"/></svg></span>
+              <label for="{{ line.field.id_for_label }}">{{ line.name }}</label>
+            </div>
+            <div role="cell" class="target">
+              <label for="{{ line.field.id_for_label }}">Annual goal</label>
+              <div class="money"><span aria-hidden="true">$</span>{{ line.field }}</div>
+            </div>
+            <div role="cell" class="contributed"><small>Contributed</small>{{ line.contributed }}</div>
+            <div role="cell" class="withdrawn"><small>Withdrawn</small>{{ line.withdrawn }}</div>
+            <div role="cell" class="net"><small>Net invested</small>{{ line.net }}</div>
+            <div role="cell" class="gap">
+              <small>Remaining</small><span data-gap>{{ line.gap }}</span><span data-over{% if not line.over %} hidden{% endif %}> over</span>
+            </div>
+            <div role="cell" class="progress">
+              <span data-percent>{{ line.percent }}</span>
+              <progress max="1000" value="{{ line.fill }}" aria-label="{{ line.name }} progress" aria-valuetext="{{ line.percent }}"></progress>
+            </div>
+            <details class="basis-source">
+              <summary>Goal note for {{ line.name }}</summary>
+              {{ line.note }}
+            </details>
+            {{ line.field.errors }}
+          </div>
+        {% endfor %}
+      </div>
+      <div class="save-row">
+        <p id="guidance" role="status">{% if form.errors %}Nothing was saved. Check the highlighted goals.{% else %}Leave a goal blank to skip or clear it. Enter 0 for a zero goal.{% endif %}</p>
+        <button type="submit" class="btn primary">Save goals</button>
+      </div>
+    </form>
+    {% include "myfinance/plan_notes.html" with annual=True %}
+  {% endif %}
+{% endblock %}

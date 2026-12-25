@@ -1,5 +1,5 @@
 import {attachSelection} from "./transaction_selection.js?v=1";
-import {pair, request, transactionEditor} from "./transaction_editor.js?v=1";
+import {pair, request, transactionEditor} from "./transaction_editor.js?v=2";
 
 function init() {
   const filters = document.querySelector("#filters");
@@ -58,6 +58,20 @@ function init() {
   const count = filters.querySelector("#active-count");
   const selects = [...filters.querySelectorAll("select")];
   const sync = pair(filters.elements["filter-category"], filters.elements["filter-subcategory"], false);
+  const type = filters.elements["filter-kind"];
+  function showClassification() {
+    const investing = type.value === "investment";
+    if (investing) filters.elements["filter-category"].value = "";
+    sync();
+    for (const field of ["category", "subcategory", "investment_bucket", "investment_direction"]) {
+      const select = filters.elements["filter-" + field];
+      select.disabled = field.startsWith("investment_") !== investing;
+      select.closest("label").hidden = select.disabled;
+      if (select.disabled) select.value = "";
+    }
+  }
+  type.addEventListener("change", showClassification);
+  showClassification();
   let searchTimer;
   filters.classList.add("enhanced");
   toggle.hidden = false;
@@ -103,7 +117,7 @@ function init() {
       clearTimeout(searchTimer);
       for (const select of selects) select.value = "";
       search.value = "";
-      sync();
+      showClassification();
       count.textContent = "";
       refresh();
     }

@@ -9,12 +9,14 @@ from uuid import UUID
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
-from . import statement_csv
+from . import statement_csv, statement_investments
 from .forms import TransactionForm
-from .models import INCOME_BREAKDOWN_START, ImportBatch, ImportReceipt, ImportRow, Source, Subcategory, Transaction
+from .models import (
+    INCOME_BREAKDOWN_START, ImportBatch, ImportReceipt, ImportRow, InvestmentBucket, Source, Subcategory, Transaction,
+)
 from .statement_accounts import LEGACY_CHECKING, READERS, compatible_source, existing, source_valid
 from .statement_astra import READER
 from .statement_categories import DISCLOSURE
@@ -85,6 +87,8 @@ def prepare_rows(batch, document):
             category_source="history" if draft.get("subcategory") else "",
             reason=reason,
         ))
+    if document["account_type"] == "checking":
+        statement_investments.flag_candidates(rows, batch.source_id, document["start"])
     return rows
 
 
@@ -97,12 +101,16 @@ def _nearby(batch, rows):
     candidates = defaultdict(list)
     days = [day for row in rows for day in _dates(row.evidence)]
     if days:
+        kinds = Q(kind__in=SPENDING)
+        if batch.summary.get("account_type") == "checking":
+            kinds |= ~Q(investment_bucket="")
         items = Transaction.objects.filter(
-            source_id=batch.source_id, date__range=(min(days) - WINDOW, max(days) + WINDOW),
-            kind__in=SPENDING,
-        ).only("pk", "date", "kind", "amount_cents", "merchant", "updated_at", "expensesdb_row")
+            kinds, source_id=batch.source_id, date__range=(min(days) - WINDOW, max(days) + WINDOW),
+        ).only("pk", "date", "kind", "amount_cents", "merchant", "updated_at", "expensesdb_row",
+               "investment_bucket", "investment_direction")
         for item in items:
-            signed = -item.amount_cents if item.kind == "refund" else item.amount_cents
+            negative = item.kind == "refund" or item.investment_direction == "withdrawal"
+            signed = -item.amount_cents if negative else item.amount_cents
             candidates[signed].append(item)
     return candidates
 
@@ -139,8 +147,16 @@ class Review:
                              and batch.verification == "csv_verified")
         if self.checking_csv and batch.state == "open":
             for row in self.rows.values():
-                if row.decision == "excluded" and row.income is None:
+                if row.decision == "excluded" and row.income is None and not row.investment_bucket:
                     row.income = initial_income(batch.summary, row.evidence)
+        self.checking = (batch.summary.get("account_type") == "checking" and not self.review_only
+                         and (not batch.is_csv or self.checking_csv))
+        self.hints = (statement_investments.suggestions(self.rows.values(), batch.source_id, batch.start)
+                      if self.checking and batch.state == "open" else {})
+        self.bank_occurrences = Counter(
+            (r.evidence["posting_date"], r.evidence["cents"]) for r in self.rows.values()
+            if self.checking and statement_investments.direction(r.evidence)
+        )
         self.deposits = DepositReview(batch, self.rows.values())
         self.page_review = page_review(batch, self.rows.values())
         self.linked = {row.transaction_id for row in self.rows.values() if row.transaction_id}
@@ -150,30 +166,66 @@ class Review:
             if row.evidence["kind"] in SPENDING
         )
 
+    def matches(self, row, cents):
+        matches = []
+        for item in self.nearby[cents]:
+            if item.pk in self.linked or not _related(row, item):
+                continue
+            match = {"id": item.pk, "date": item.date.isoformat(), "merchant": item.merchant,
+                     "cents": cents, "updated": item.updated_at.isoformat()}
+            if item.investment_bucket or row.investment_bucket:
+                match["classification"] = (item.get_investment_bucket_display() if item.investment_bucket
+                                           else item.get_kind_display())
+                match["can_link"] = item.investment_bucket == row.investment_bucket
+            matches.append(match)
+        return matches
+
     def details(self, row):
         evidence = row.evidence
-        cents = spending_amount(evidence)
+        direction = statement_investments.direction(evidence) if self.checking else ""
+        tagged = bool(row.investment_bucket)
+        hint = self.hints.get(row.number, "")
+        possible = bool(
+            direction and not tagged and not row.manual and row.decision not in ("matched", "saved")
+            and (hint or evidence.get("activity") == "funding" or statement_investments.investment_label(evidence))
+        )
+        cents = -evidence["cents"] if tagged else spending_amount(evidence)
         repeat = self.occurrences[evidence["date"], cents] > 1
         matches = []
         reason = row.reason
-        if evidence["kind"] == "payment":
+        prior = 0
+        if tagged:
+            identity = evidence["posting_date"], evidence["cents"]
+            prior = self.deposits.prior[identity]
+            repeat = self.bank_occurrences[identity] > 1 or bool(prior)
+            reason = ("A deposit with this date and amount was saved as income. Check before recording a withdrawal."
+                      if prior else "")
+            if not row.decision:
+                matches = self.matches(row, cents)
+        elif evidence["kind"] == "payment":
             if any(t.expensesdb_row and t.date.isoformat() == evidence["date"] for t in self.nearby[abs(cents)]):
                 reason = "Possible historical payment recorded as spending. Check the ledger before making changes."
         elif not row.decision and evidence["kind"] in SPENDING:
-            for item in self.nearby[cents]:
-                if item.pk not in self.linked and _related(row, item):
-                    matches.append({"id": item.pk, "date": item.date.isoformat(), "merchant": item.merchant,
-                                    "cents": cents, "updated": item.updated_at.isoformat()})
-        check = sha256(repr((row.number, repeat, matches)).encode()).hexdigest()
+            matches = self.matches(row, cents)
+        snapshot = (row.number, repeat, matches)
+        if tagged:
+            snapshot += (row.pk, direction, row.investment_bucket, identity, prior)
+        check = sha256(repr(snapshot).encode()).hexdigest()
+        if tagged:
+            check = check[:32]  # Leave room for all 1,000 approval checks in a single request.
         confirmed = bool(row.confirmation and row.confirmation == check)
         category = row.proposed_subcategory if row.proposed_subcategory in self.subs else None
         caution = evidence.get("caution") if not row.manual else None
         uncertain = bool(not row.decision and evidence["kind"] in SPENDING
-                         and (caution or row.category_review or category is None or not row.merchant))
+                         and (possible or caution or row.category_review or category is None or not row.merchant))
         ready = (not uncertain and evidence["kind"] in SPENDING and (confirmed or not (matches or repeat)))
-        if row.proposed_subcategory is not None and category is None:
+        if tagged:
+            category, caution = None, None
+            uncertain = not direction or row.investment_bucket not in InvestmentBucket.values
+            ready = not uncertain and (confirmed or not (matches or repeat))
+        elif row.proposed_subcategory is not None and category is None:
             reason = "This classification is no longer active. Choose a category."
-        if (self.batch.is_csv and evidence["kind"] == "deposit" and row.decision == "excluded"
+        if (not tagged and self.batch.is_csv and evidence["kind"] == "deposit" and row.decision == "excluded"
                 and date.fromisoformat(evidence["posting_date"]) < INCOME_BREAKDOWN_START):
             reason = f"Income tagging starts with deposits posted in {INCOME_BREAKDOWN_START:%B %Y}."
         if evidence.get("pending"):
@@ -181,10 +233,16 @@ class Review:
         if row.income is None and row.decision in ("saved", "matched") and not row.transaction_id:
             reason = "The linked transaction was deleted after review. Check your ledger."
         saved = row.transaction if row.decision == "saved" else None
-        deposit = self.deposits.details(row) if row.income is not None else {}
+        deposit = {}
+        if row.income is not None:
+            withdrawals = [(t.pk, t.investment_bucket, t.updated_at) for t in self.nearby[-evidence["cents"]]
+                           if t.investment_bucket and _related(row, t)]
+            deposit = self.deposits.details(row, withdrawals=withdrawals, possible_investment=possible)
+        investment = {"investment_direction": direction, "investment_bucket": row.investment_bucket,
+                      "investment_suggestion": hint, "possible_investment": possible} if direction else {}
         return {
             **evidence, "merchant": row.merchant, "reason": reason, "manual": row.manual,
-            "caution": caution, "balance_only": evidence["kind"] in BALANCE_ONLY,
+            "caution": caution, "balance_only": not tagged and evidence["kind"] in BALANCE_ONLY,
             "draft_description": saved.description if saved else row.draft_description,
             "draft_comments": saved.comments if saved else row.draft_comments,
             "bank_cents": evidence["cents"], "cents": cents,
@@ -192,7 +250,7 @@ class Review:
             "status": row.decision or ("pending" if evidence.get("pending") else "ready" if ready else "review"),
             "matches": matches,
             "transaction_id": row.transaction_id, "repeat": repeat, "confirmed": confirmed, "check": check,
-            **deposit,
+            **deposit, **investment,
         }
 
     def payload(self):
@@ -210,8 +268,10 @@ class Review:
             fallback = "Statement CSV" if b.is_csv else "Statement PDF"
             return {**metadata, "revision": b.revision, "state": b.state, "source": b.source.name if b.source else fallback,
                     "error": b.summary.get("error", ""), "expires_at": b.expires_at}
+        if self.checking:
+            metadata["investment_buckets"] = [{"id": key, "name": label} for key, label in InvestmentBucket.choices]
         return {
-            **b.summary, "astra": b.reader in READERS, "revision": b.revision, "state": b.state,
+            **b.summary, **metadata, "astra": b.reader in READERS, "revision": b.revision, "state": b.state,
             "review_only": self.review_only, "page_review": self.page_review,
             "start": b.start, "end": b.end,
             "expires_at": b.expires_at, "source": b.source.name, "verification": b.verification,
@@ -228,12 +288,50 @@ class Review:
             raise ReviewError("Choose an open entry.")
         return row
 
+    def change_investment(self, data, number):
+        row = self.rows.get(number) if type(number) is int else None
+        if (not self.checking or not row or row.decision not in ("", "excluded")
+                or not statement_investments.direction(row.evidence)):
+            raise ReviewError("Choose a posted checking movement.")
+        detail = self.details(row)
+        if data.get("check") != detail["check"]:
+            raise ReviewError("This movement changed. Check it again before continuing.")
+        if data["action"] == "uninvest":
+            if not row.investment_bucket or row.decision:
+                raise ReviewError("Choose an investment draft.")
+            row.investment_bucket, row.confirmation = "", ""
+            row.income = initial_income(self.batch.summary, row.evidence)
+            if row.income is not None:
+                row.manual = False
+            elif row.evidence["kind"] in BALANCE_ONLY and not row.category_review:
+                row.decision = "excluded"
+        else:
+            bucket = data.get("investment_bucket")
+            if bucket not in InvestmentBucket.values:
+                raise ReviewError("Choose an investment subcategory.")
+            merchant = data.get("merchant", row.merchant)
+            if not isinstance(merchant, str) or len(merchant.strip()) > 255 or not merchant.strip().isprintable():
+                raise ReviewError("Enter an institution name up to 255 characters.")
+            # Only a second, explicit decision on the displayed matches can
+            # confirm a separate occurrence. Never carry it across a tag change.
+            row.confirmation = ""
+            if data.get("confirm") is True:
+                if bucket != row.investment_bucket or not (detail["repeat"] or detail["matches"]):
+                    raise ReviewError("Check possible matches for this investment first.")
+                row.confirmation = detail["check"]
+            _edit_notes(row, data)
+            row.investment_bucket, row.merchant = bucket, merchant.strip()
+            row.income, row.decision = None, ""
+        row.save()
+
     def change(self, data):
         action, number = data["action"], data.get("id")
+        if action in ("investment", "uninvest"):
+            return self.change_investment(data, number)
         if action == "reopen":
             row = self.rows.get(number) if type(number) is int else None
             if (not row or row.decision not in ("excluded", "matched")
-                    or (row.evidence["kind"] in BALANCE_ONLY and row.income is None)):
+                    or (row.evidence["kind"] in BALANCE_ONLY and row.income is None and not row.investment_bucket)):
                 raise ReviewError("This decision cannot be reopened.")
             row.decision, row.transaction, row.linked_id, row.confirmation = "", None, None, ""
         else:
@@ -259,7 +357,9 @@ class Review:
                 else:
                     row.confirmation = ""
                 row.income, row.manual, row.decision = tag, True, ""
-            elif row.evidence["kind"] not in SPENDING:
+            elif row.investment_bucket and action not in ("match", "notes"):
+                raise ReviewError("Remove the investment tag before changing the classification.")
+            elif not row.investment_bucket and row.evidence["kind"] not in SPENDING:
                 raise ReviewError("Leave this entry for review or exclude it.")
             elif data.get("check") != detail["check"]:
                 raise ReviewError("The possible matches changed. Reload and check this entry again.")
@@ -268,7 +368,8 @@ class Review:
                 _edit_notes(row, data)
             elif action == "match":
                 key = data.get("transaction_id")
-                if type(key) is not int or not any(item["id"] == key for item in detail["matches"]):
+                if type(key) is not int or not any(item["id"] == key and item.get("can_link", True)
+                                                   for item in detail["matches"]):
                     raise ReviewError("Choose an available matching transaction.")
                 row.decision, row.transaction_id, row.linked_id = "matched", key, key
             elif action == "edit":
@@ -294,6 +395,8 @@ class Review:
         rows = [self.open_row(n) for n in numbers]
         if any(row.income is not None for row in rows):
             raise ReviewError("Choose the person and income type directly on the deposit.")
+        if any(row.investment_bucket or row.evidence["kind"] not in SPENDING for row in rows):
+            raise ReviewError("Choose the investment subcategory directly on the movement.")
         suggestions = propose([self.details(row) for row in rows], data.get("message", ""))
         value = [self.batch.pk.hex, self.batch.revision, suggestions]
         return {"proposals": suggestions, "token": signing.dumps(value, salt=SIGNING_SALT)}
@@ -309,6 +412,8 @@ class Review:
             raise ReviewError(STALE)
         for suggestion in suggestions:
             row = self.open_row(suggestion["id"])
+            if row.investment_bucket:
+                raise ReviewError("Remove the investment tag before choosing a spending category.")
             if suggestion["subcategory"] not in self.subs:
                 raise ReviewError("A classification was retired. Review the entries again.")
             row.proposed_subcategory = suggestion["subcategory"]
@@ -336,7 +441,7 @@ class Review:
     def pages_checked(self):
         return bool(self.page_review and self.page_review["confirmed"] == self.page_review["pages"])
 
-    def approve(self, numbers, request_id, manual_pages, income_checks):
+    def approve(self, numbers, request_id, manual_pages, income_checks, investment_checks):
         batch = self.batch
         if self.review_only:
             raise ReviewError("This statement was opened for draft review only. Ledger saves are disabled.")
@@ -353,6 +458,7 @@ class Review:
         elif batch.verification not in ("reconciled", "rows_only") or manual_pages is not None:
             raise ReviewError("Resolve the statement discrepancy before saving.")
         net, created, deposits = 0, [], []
+        invested = investment_count = 0
         for number in numbers:
             row = self.open_row(number)
             detail = self.details(row)
@@ -365,13 +471,23 @@ class Review:
                     raise ReviewError(f"Income changed. Reload and check entry {number} before saving.")
                 deposits.append((row, tag))
                 continue
-            sub = self.subs[row.proposed_subcategory]
-            form = TransactionForm({
+            fields = {
                 "date": detail["date"], "amount": Decimal(abs(detail["cents"])).scaleb(-2),
                 "merchant": row.merchant, "kind": detail["kind"], "source": batch.source_id,
-                "category": sub.category_id, "subcategory": sub.pk,
                 "description": row.draft_description, "comments": row.draft_comments,
-            })
+            }
+            if row.investment_bucket:
+                if investment_checks.get(str(number)) != detail["check"]:
+                    raise ReviewError(f"Investment matches changed. Check entry {number} before saving.")
+                fields.update(kind="investment", date=detail["posting_date"], investment_bucket=row.investment_bucket,
+                              investment_direction=detail["investment_direction"])
+                invested += detail["cents"]
+                investment_count += 1
+            else:
+                sub = self.subs[row.proposed_subcategory]
+                fields.update(category=sub.category_id, subcategory=sub.pk)
+                net += detail["cents"]
+            form = TransactionForm(fields)
             if not form.is_valid():
                 raise ReviewError(f"Check entry {number} and make sure the account and category are active.")
             item = form.save()
@@ -380,8 +496,9 @@ class Review:
             row.draft_description = row.draft_comments = ""
             row.save(update_fields=["decision", "transaction", "linked_id", "draft_description", "draft_comments"])
             created.append(item.pk)
-            net += detail["cents"]
         result = {"count": len(numbers), "net": net, "transactions": created}
+        if investment_count:
+            result.update(investment_count=investment_count, invested=invested)
         if deposits:
             result.update(income_count=len(deposits), income=self.deposits.apply(deposits))
         if self.pages_checked:
@@ -414,6 +531,9 @@ def _assign(batch_id, current, source_id):
         raise ReviewError("Choose an account that matches the CSV type.")
     batch.source = source
     batch.summary["source_name"] = source.name
+    if batch.summary.get("account_type") == "checking":
+        flagged = statement_investments.flag_candidates(batch.rows.all(), source.pk, batch.start)
+        ImportRow.objects.bulk_update(flagged, ["decision", "category_review", "reason"])
     now = timezone.now()
     if batch.verification in ("reconciled", "csv_verified") and not batch.rows.filter(decision="").exists():
         batch.state, batch.note, batch.expires_at = "complete", "", None
@@ -473,6 +593,9 @@ def update(batch_id, data):
     if action == "save":
         numbers = selection(data)
         income_checks = data.get("income_checks", {})
+        investment_checks = data.get("investment_checks", {})
+        if not isinstance(investment_checks, dict):
+            raise ReviewError("Check the selected investment entries again.")
         if not isinstance(income_checks, dict):
             raise ReviewError("Check the selected income entries again.")
         manual_pages = data.get("manual_pages")
@@ -508,12 +631,12 @@ def update(batch_id, data):
             raise ReviewError("Check the statement account before continuing.")
         review = Review(batch)
         if action == "save":
-            receipt = review.approve(numbers, request_id, manual_pages, income_checks)
+            receipt = review.approve(numbers, request_id, manual_pages, income_checks, investment_checks)
         elif action == "confirm_page":
             review.confirm_page(data.get("page"), data.get("checked"), data.get("controls_checked"))
         elif action == "apply":
             review.apply(data.get("token"))
-        elif action in ("match", "exclude", "edit", "notes", "reopen", "income"):
+        elif action in ("match", "exclude", "edit", "notes", "reopen", "income", "investment", "uninvest"):
             review.change(data)
         else:
             raise ReviewError("Unknown review action.")
