@@ -56,7 +56,7 @@ class InvestmentPlanTests(FinanceTestCase):
         page = self.client.get(listing)
         self.assertContains(page, "Retirement - Bridge")
         self.assertContains(page, "$7,285.61")
-        self.assertContains(page, reverse("myfinance_budgets") + "?month=2027-03")
+        self.assertContains(page, reverse("myfinance_budgets") + "?month=2027-03#investment-plan")
         self.client.force_login(User.objects.create_superuser("owner"))
         for url in [admin_url(MonthlyInvestmentPlan, "add"), detail, admin_url(MonthlyInvestmentPlan, "delete", row.pk)]:
             self.assertEqual(self.client.post(url, {"post": "yes"}).status_code, 403)

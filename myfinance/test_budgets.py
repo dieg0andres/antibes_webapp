@@ -375,6 +375,25 @@ class BudgetTests(FinanceTestCase):
         self.assertEqual(page.context["allocated_year"], "—")
         self.assertFalse(MonthlyInvestmentPlan.objects.exists())
 
+    def test_changing_the_plan_only_changes_scheduled_amounts_across_reports(self):
+        AnnualInvestmentGoal.objects.create(year=2026, bucket="bridge", amount_cents=240000)
+        movement = dict(date=date(2026, 6, 15), kind="transfer", subcategory=None, investment_bucket="bridge")
+        self.purchase(**movement, investment_direction="contribution", amount_cents=70000)
+        self.purchase(**movement, investment_direction="withdrawal", amount_cents=15000)
+        budgets = self.draft("2026-06", "450")
+        self.assertEqual(self.client.post(self.url, dict(budgets, investment_bridge="600")).status_code, 302)
+        before = self.client.get(reverse("myfinance_data")).json()
+        self.assertEqual(before.pop("investment_plans"), [{"month": "2026-06", "bucket": "bridge", "cents": "60000"}])
+        corrected = self.draft("2026-06", "450")
+        self.assertEqual(self.client.post(self.url, dict(corrected, investment_bridge="750.25")).status_code, 302)
+        after = self.client.get(reverse("myfinance_data")).json()
+        self.assertEqual(after.pop("investment_plans"), [{"month": "2026-06", "bucket": "bridge", "cents": "75025"}])
+        for key in ("budgets", "income", "transactions", "investments", "investment_goals"):
+            self.assertEqual(before[key], after[key])
+        summary = self.client.get(reverse("myfinance_investments"), {"year": 2026}).context["summary"]
+        self.assertEqual((summary["scheduled"], summary["to_schedule"]), ("$750.25", "$1,649.75"))
+        self.assertEqual((summary["net"], summary["gap"]), ("$550.00", "$1,850.00"))
+
     def test_schedule_and_expenses_share_validation_version_and_rollback(self):
         old = self.draft("2027-01", "75")
         plan = MonthlyInvestmentPlan.objects.create(month=date(2027, 1, 1), bucket="roth", amount_cents=1700)

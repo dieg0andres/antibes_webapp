@@ -42,8 +42,8 @@ function metrics() {
   const spend = button("glass metric", showRows, ...tile("Net spending",money(net),"var(--accent)","trend",prior));
   const locked = historical || data.budgets.some(b => b.month === period && b.category === null);
   const planNote = year ? planned + " of 12 months budgeted" : locked ? "Historical total only" :
-    budget === null ? "Set monthly budget" : category ? "Category budget" : scope.budgets.length + " category allocations";
-  const planBody = tile(year ? "Annual budget" : "Monthly budget",money(budget),"var(--budget-color)","target",
+    budget === null ? "Set expense budget" : category ? "Category budget" : scope.budgets.length + " category allocations";
+  const planBody = tile("Expense budget",money(budget),"var(--budget-color)","target",
     el("span","",planNote,icon("chevron")));
   const target = year ? data.months.find(m => m.startsWith(period) && !data.budgets.some(b => b.month === m && b.category === null)) : period;
   const plan = year && planned ? button("glass metric", () => details.allocations(scope.budgets,scopeTitle()),...planBody) :

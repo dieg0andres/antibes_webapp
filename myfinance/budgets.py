@@ -14,6 +14,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
 from main.private_access import private_view
@@ -220,6 +221,7 @@ def overview(month, categories, rows, saved, investments, form):
 
 @require_http_methods(["GET", "HEAD", "POST"])
 @private_view
+@sensitive_post_parameters()
 def budgets(request):
     as_of = timezone.localdate()
     today = as_of.replace(day=1)

@@ -172,7 +172,7 @@ class MonthlyInvestmentPlanAdmin(InvestmentPlanAdmin):
 
     @admin.display(description="Budgets")
     def open_month(self, obj):
-        url = reverse("myfinance_budgets", query={"month": obj.month.strftime("%Y-%m")})
+        url = reverse("myfinance_budgets", query={"month": obj.month.strftime("%Y-%m")}, fragment="investment-plan")
         return format_html('<a href="{}">Open month</a>', url)
 
 

@@ -149,6 +149,7 @@ function editor(form, reorder) {
     selected.querySelector("span").textContent = dollars(monthly);
     count.textContent = otherCount + Number(planned ?? summary.saved);
     const dirty = changed();
+    document.querySelector(".totals .unsaved").hidden = !dirty;
     draft.classList.toggle("draft", dirty);
     draft.textContent = invalid ? "Check the highlighted amounts." : dirty ? "Unsaved changes" : hint;
     if (dirty) document.querySelector("#notice").hidden = true;

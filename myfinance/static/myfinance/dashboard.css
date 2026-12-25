@@ -173,7 +173,8 @@ button.plan-item:hover { background:var(--highlight); }
     padding-inline:8px; font-size:13px; border:0; border-bottom:1px solid var(--line); text-align:right;
   }
   .plan-item:last-child, .plan-labels { border:0; }
-  .plan-item > :first-child { text-align:left; }
+  .plan-item > :first-child { display:flex; align-items:center; text-align:left; }
+  .plan-item .icon { flex-shrink:0; }
   .plan-labels { min-height:0; }
 }
 @media(max-width:600px) {

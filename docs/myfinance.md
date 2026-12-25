@@ -640,6 +640,12 @@ can also be bookmarked, for example `/personal_finance/#2026-10`.
   Open a transaction for its description, comments and edit link. Edit
   directly on the dashboard. **Cancel** returns to the open details and
   **Save** refreshes the totals for your selected period and filters.
+- **Expense budget** and **Remaining** cover spending only. **Investment plan**
+  compares scheduled contributions and net invested in the selected month
+  or year. Annual view includes all scheduled months, even those still ahead.
+  Net invested runs through today and stays blank for future periods.
+  Select an amount with activity to review the transactions. Choose **Budgets**
+  to change the schedule.
 - **Investments** shows progress against the selected year's goals. In monthly
   view it counts contributions less withdrawals from January through the
   selected month. Annual view covers the calendar year. Both stop at today's
@@ -649,7 +655,8 @@ can also be bookmarked, for example `/personal_finance/#2026-10`.
 - **Household cash flow** uses the selected month or year through today. It
   subtracts net spending from recorded take-home income, then subtracts net
   investments. A withdrawal adds cash back without increasing income.
-  Both panels cover the whole household, even when spending is filtered.
+  Cash flow and both investment panels cover the whole household, even
+  when spending is filtered. Scheduling contributions leaves cash flow unchanged.
   If a month has no income entry, review the linked month before relying on
   a balance. The dashboard leaves income and both balances blank until each
   month has an entry. An explicit zero counts. Cash left reflects recorded
@@ -773,13 +780,20 @@ change years or open a link such as `/personal_finance/investments/?year=2027`.
   together for the selected year. To remove a goal, clear its note and amount
   before saving. If another tab saved first, the page keeps your unsaved draft
   visible while you review the latest goals in a new tab.
+- **Scheduled** adds up the monthly plans across the calendar year. Choose
+  **Plan in Budgets** to schedule a contribution. **Left to schedule** adds
+  up the shortfalls for individual goals. Scheduling extra for one goal
+  cannot cover a gap in another. A subcategory without a goal can still
+  have a monthly plan.
 - **Net invested** counts contributions less withdrawals by transaction date.
+  Expand the amount to see both figures. **Left to invest** compares the
+  goal with net invested. Scheduled amounts never advance progress.
   A withdrawal reduces progress in the year you receive it. Overall progress
   includes activity in all four subcategories, even those without a goal.
   Each row shows its own remaining amount or surplus. The count of goals met
   only includes positive goals, so exceeding one goal cannot mark another as met.
 - Record movements in **Transactions**. Saving goals leaves earlier classifications
-  and monthly expense budgets unchanged.
+  and both monthly plans unchanged.
 
 ### One-time investment history review
 
@@ -888,9 +902,16 @@ unlocking the directory.
   month across the ledger. The average skips those months and counts zero
   for an unused category in a recorded month. A partial current month
   is labeled **to date**. The editor lists the months included in the average.
-- Enter dollar amounts for active categories. The monthly and calendar-year
-  totals update as you type. The annual total includes each planned month
-  once, including historical totals. A dash means there is no budget.
+- Enter dollar amounts for active expense categories. In **Investments**,
+  enter the contributions you want to make that month for **Retirement - Roth**,
+  **Retirement - Bridge**, **Sergio** and **Other**. You can schedule a single
+  lump sum or vary amounts from month to month. The annual goal never fills
+  monthly amounts automatically. Use the link next to **Investments** to
+  check the year's goals.
+- **Total allocated** adds expenses and planned contributions. The monthly
+  and calendar-year totals update as you type. The calendar shows the
+  combined allocation for each month. A month with either plan counts once.
+  A dash means there is no budget.
 - For the current or a future month, use the note icon beside a category to
   explain how you calculated its budget. **Apply note** keeps the text in
   the draft. **Save budget** saves all amounts and notes together. Highlighted
@@ -902,7 +923,8 @@ unlocking the directory.
 - Leave an amount blank to skip a category. Clearing a saved amount removes
   that allocation on save. Enter `0` for a deliberate zero budget.
 - When a category plan exists for the previous month or the same month last
-  year, **Copy from…** fills blank fields for matching active categories.
+  year, **Copy expenses…** fills blank fields for matching active categories.
+  It leaves investment plans alone so a one-time contribution stays in its month.
   Review the amounts and choose **Save budget** to save just the selected
   month. The entire form saves together. Reload if another tab changed it.
 - Archived allocations stay in the totals and are read-only. Locked historical
@@ -962,6 +984,11 @@ merchant names, account names and free text.
 `/admin/myfinance/annualinvestmentgoal/`. Grant staff the **Can view annual
 investment goal** permission for access. **Open year** leads to the private
 Investments editor for changes. Goal notes stay private in that editor.
+
+**Monthly investment plans** is a read-only list at
+`/admin/myfinance/monthlyinvestmentplan/`. Staff need the **Can view monthly
+investment plan** permission. **Open month** links to the investment section
+of the private budget editor.
 
 **Monthly Income** is a read-only list at `/admin/myfinance/monthlyincome/`.
 Grant staff the **Can view monthly income** permission for access. Combine the
@@ -1029,8 +1056,10 @@ them. A mismatch stops the import. There is no synchronization with Sheets.
 
 ## Budget rules
 
-The database stores a month as its first calendar day. The monthly total is
-the sum of the categories. The annual total sums the months in that year.
+The database stores a month as its first calendar day. The monthly expense
+budget is the sum of the expense categories. The annual expense budget sums
+those months. `MonthlyInvestmentPlan` stores one optional amount per month
+and investment subcategory. Only the allocation totals in Budgets combine them.
 `MonthlyBudget.total_cents(year, month)` and `MonthlyBudget.total_cents(year)`
 return `None` when no budget exists, distinct from an explicit zero.
 
@@ -1038,7 +1067,8 @@ The import creates one historical total of **$35,000** for each distinct
 past month represented in the imported transactions. These rows use
 `HISTORICAL_MONTH_CENTS` with a null category.
 Those totals are read-only in both the editor and admin. A month cannot mix an assumed total with
-category allocations. A missing budget never defaults to $35,000 as time passes.
+category allocations or scheduled investments. A missing budget never defaults
+to $35,000 as time passes.
 Neither `Budget_26` nor `Budget_27` is an input.
 
 The importer uses normal model saves. Django bulk writes skip the

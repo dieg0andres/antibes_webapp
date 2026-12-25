@@ -31,7 +31,7 @@
       {% if locked %}
         <span class="locked"><svg class="icon"><use href="#lock"/></svg>Historical budget</span>
       {% else %}
-        <button class="btn primary" form="budget" type="submit">Save budget</button>
+        <button class="btn primary" form="budget" type="submit">Save budget<span class="unsaved" title="Unsaved changes" aria-hidden="true" hidden> •</span></button>
       {% endif %}
     </section>
     <section class="allocations glass{% if locked %} readonly{% endif %}" aria-labelledby="breakdown">
