@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from . import ai_analysis, ai_chat, ai_questions
 from .assistant import _reply
-from .models import Category, MonthlyIncome, Subcategory, Transaction
+from .models import Category, MonthlyBudget, MonthlyIncome, Subcategory, Transaction
 from .test_ai_client import tool_reply
 from .test_ai_findings import call, response
 from .test_ai_questions import plan, report_reply
@@ -106,6 +106,62 @@ class PhaseTwoTests(FinanceTestCase):
         self.assertIn("error", compare("annual"))
         self.assertIn("error", compare("projected"))
         self.assertEqual(compare("monthly")["refs"]["calc1"], "33.33×")
+
+    def test_multiples_use_comparable_activity_and_budget_periods(self):
+        inquiry = ai_analysis.Investigation(TODAY.isoformat())
+        quarter = dict(start="2025-04-01", end="2025-06-30")
+        for month in (4, 5, 6):
+            MonthlyBudget.objects.create(month=date(2025, month, 1), category=self.food, amount_cents=10000)
+        inquiry.execute("activity", dict(plan(**quarter, group_by="month"), details=False))
+        inquiry.execute("activity", dict(plan(**JULY), details=False))
+        inquiry.execute("activity", dict(plan(**quarter, merchant="Pantry", exclude_months=["2025-05"]), details=False))
+        inquiry.execute("monthly_budget", arguments("monthly_budget", **quarter))
+        inquiry.execute("activity", dict(plan(start="2025-07-02", end=JULY["end"]), details=False))
+        inquiry.execute("activity", dict(plan(report="compare", **JULY, compare_start=quarter["start"],
+                                             compare_end=quarter["end"]), details=False))
+
+        def calc(operation, *refs, parameter=None):
+            return inquiry.execute("calculate", dict(operation=operation, refs=refs, parameter=parameter))
+
+        july = "r2.total_cents"
+        for ref in ("r1.total_cents", "r3.total_cents", "r4.budget_cents", "r5.total_cents", "r6.previous_cents"):
+            with self.subTest(ref=ref):
+                self.assertIn("error", calc("multiple", july, ref))
+        self.assertIn("error", calc("multiple", "r1.total_cents", "r3.total_cents"))
+        self.assertIn("refs", calc("multiple", "r1.total_cents", "r4.budget_cents"))
+        self.assertIn("refs", calc("multiple", july, "r4.2025-04_budget_cents"))
+        self.assertIn("refs", calc("multiple", july, "r1.group_1_cents"))
+        cut = calc("percent_of", "r1.total_cents", parameter=25)
+        self.assertIn("error", calc("multiple", july, next(iter(cut["refs"]))))
+        average = calc("per_unit", "r1.total_cents", parameter=3)
+        multiple = calc("multiple", july, next(iter(average["refs"])))
+        self.assertEqual(list(multiple["refs"].values()), ["1.89×"])
+
+    def test_direct_results_hide_only_method_details(self):
+        for changes, detail, visible in [
+            (dict(report="benchmark", **JULY), "median distance", "$100.00 above"),
+            (dict(report="recurring_cost", merchant="Stream Box", reduction_percent=25),
+             "prorated", "renewal dates"),
+        ]:
+            with self.subTest(changes=changes):
+                query = plan(**changes)
+                report = ai_questions.execute(query, {}, TODAY.isoformat())
+                answer = ai_questions.present(report, query)
+                self.assertNotIn(detail, answer["text"])
+                self.assertIn(detail, answer["review"]["method"])
+                self.assertIn(visible, answer["text"])
+
+    def test_average_comparison_uses_mean_and_not_median(self):
+        inquiry = ai_analysis.Investigation(TODAY.isoformat())
+        self.purchase(date=date(2025, 2, 2), amount_cents=6000)
+        inquiry.execute("benchmark", arguments("benchmark", **JULY))
+        refs = ["r1.actual_cents", "r1.average_cents"]
+        for operation, expected in (("multiple", "1.74×"), ("difference", "$90.00")):
+            result = inquiry.execute("calculate", dict(operation=operation, parameter=None, refs=refs))
+            self.assertEqual(list(result["refs"].values()), [expected])
+        answer = inquiry.finish({"primary": 1, "answer": "Spending was {{calc1}} the mean, up {{calc2}}."})
+        self.assertEqual(answer["text"], "Spending was 1.74× the mean, up $90.00.")
+        self.assertIn("median distance", answer["review"]["method"])
 
     def test_combined_review_rechecks_the_ledger_and_keeps_only_cited_assumptions(self):
         household = arguments("household", report="surplus", **JULY)

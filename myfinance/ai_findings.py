@@ -79,6 +79,9 @@ def comparison(plan, facts, selection):
         direction = "higher" if new > old else "lower"
         return (f"{subject} {_past(plan)} {dollars(new)} {after}, {dollars(abs(new - old))} {direction} "
                 f"than the {dollars(old)} {before}")
+    if before.startswith("from ") or after.startswith("from "):
+        return (f"{subject} {_change(new - old)} from {dollars(old)} ({before.removeprefix('from ')}) "
+                f"to {dollars(new)} ({after.removeprefix('from ')})")
     return f"{subject} {_change(new - old)} from {dollars(old)} {before} to {dollars(new)} {after}"
 
 
@@ -110,7 +113,7 @@ def filtered_total(plan, selection, name, value):
         return None
     subject = _subject(plan, selection)
     if name == "change_cents":
-        before = _period(plan, True).removeprefix("in ")
+        before = _period(plan, True).removeprefix("in ").removeprefix("from ")
         return f"{subject} {_change(value)} {_period(plan)} compared with {before}"
     return f"{subject} totaled {dollars(value)} {_period(plan, name == 'previous_cents')}"
 
@@ -143,7 +146,7 @@ def group_total(plan, group, selection):
             value = (group["previous"] if prior else group["current"])["net_cents"]
             return (f"{subject} totaled {dollars(value)} {_period(plan, prior)}, "
                     f"with no matches {_period(plan, not prior)}")
-        before = _period(plan, True).removeprefix("in ")
+        before = _period(plan, True).removeprefix("in ").removeprefix("from ")
         return f"{subject} {_change(amount)} {_period(plan)} compared with {before}"
     return f"{subject} totaled {dollars(amount)} {_period(plan)}"
 

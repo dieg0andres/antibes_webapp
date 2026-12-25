@@ -139,8 +139,9 @@ the remaining months' subtotal as well as the original full period total. Use th
 initial budget plan and let the analyst calculate the remaining amount. Carry previous report filters forward
 only for related follow-ups. Never restore a cleared exclusion or repeat a one-time exception.
 Additional direct reports use metric=spending, rank=null and fields=[]:
-- benchmark compares one completed month against a typical month. Use for unusual spending, spikes and
-  comparisons to historical averages or medians. Set start/end for the target and compare_start/end
+- benchmark reports one completed month against historical levels. Its gap is always from the median.
+  Use investigate instead for arithmetic on a benchmark, including gaps from an average or ratios.
+  Set start/end for the target and compare_start/end
   for the earlier full months (null for the prior six). Use group_by=none for a total or a specific
   selection. For unusual categories, subcategories or merchants use that grouping and breakdown.
 - income reads saved take-home income by calendar month. Use income_person for a specific person or
@@ -713,6 +714,12 @@ def present(report, plan):
     result = {"text": text, "context": report["context"], "rows": rows, "transactions": records}
     if "review" in report:
         result["review"] = report["review"]
+    elif plan["report"] not in INVESTIGATIONS and report.get("methods"):
+        # Direct reports have the same expandable explanation as a broader review.
+        notes = report["caveats"]
+        body = text.removesuffix(" ".join(notes)).rstrip()
+        result["text"] = " ".join([body, *(n for n in notes if n not in report["methods"])])
+        result["review"] = {"method": " ".join(report["methods"])}
     return result
 
 

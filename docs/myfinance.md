@@ -59,8 +59,9 @@ amount, source, type and classification of each suggestion.
   separate changes in purchase frequency, purchase size and refunds, and
   identify changes that offset each other. Check the explanation against the
   records. Spending patterns alone cannot establish why you made a purchase.
-  For a broad review, ask for the most important insights. Look for a short
-  takeaway and numbered findings. Expand **How this was calculated** for
+  Ask for a single takeaway or a review with several numbered findings.
+  The analyst can compare the monthly average for a quarter with one month
+  of spending. A multiple requires comparable periods. Expand **How this was calculated** for
   benchmark rules and recurring charge assumptions. Data gaps stay visible.
 - Ask “Which categories were unusual last month compared with the previous
   six months?” or “Was my grocery spending typical?” A benchmark compares
