@@ -38,6 +38,7 @@ PREVIEW = {
     "myfinance_importreceipt": "revision created_at",
     "myfinance_monthlybudget": "id category_id month",
     "myfinance_monthlyincome": "id month",
+    "myfinance_annualinvestmentgoal": "id year",
     "mytodoist_label": "id name color favorite revision",
     "mytodoist_project": "id name icon color favorite revision",
     "mytodoist_savedfilter": "id name color favorite project_id inbox label_id priority date keyword revision",

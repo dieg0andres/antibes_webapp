@@ -1,0 +1,122 @@
+.heading, .year, .category, .goals-head, .save-row { display:flex; align-items:center; }
+.heading { flex-wrap:wrap; }
+.year { gap:6px; margin-left:auto; }
+.year strong { font-size:17px; text-align:center; min-width:62px; }
+.year a { height:40px; }
+.year .icon-btn { width:40px; background:var(--input); border:1px solid var(--rim); }
+.year .icon-btn:hover { background:var(--tint); color:var(--accent); }
+.year .today { display:flex; align-items:center; color:var(--accent); font-weight:550; margin-right:10px; }
+.investment-summary, #investments { --pad:clamp(16px,2vw,28px); overflow-wrap:anywhere; }
+.investment-summary {
+  display:grid;
+  grid-template-columns:1.45fr 1fr 1fr 1.1fr;
+  padding:24px var(--pad);
+  background:var(--summary);
+  margin-bottom:20px;
+  color:var(--muted);
+  font-weight:550;
+}
+.investment-summary > div { min-width:0; padding-right:var(--pad); }
+.investment-summary > div + div { padding-left:var(--pad); border-left:1px solid var(--line); }
+.investment-summary > div:last-child { padding-right:0; }
+.investment-summary strong {
+  display:block;
+  margin:6px 0;
+  font-size:clamp(24px,2.3vw,34px);
+  font-weight:650;
+  letter-spacing:-.9px;
+  line-height:1.25;
+  color:var(--ink);
+}
+.investment-summary .net strong, .allocation .net { color:var(--accent); }
+.investment-summary small { display:block; font-size:13px; font-weight:450; }
+progress { appearance:none; border:0; display:block; height:7px; width:100%; background:var(--track); border-radius:8px; overflow:hidden; }
+progress::-webkit-progress-bar { background:transparent; }
+progress::-webkit-progress-value { background:var(--accent); border-radius:8px; }
+progress::-moz-progress-bar { background:var(--accent); border-radius:8px; }
+.investment-summary progress { margin-top:12px; }
+#investments { overflow:hidden; margin-bottom:44px; }
+.goals-head, .save-row { justify-content:space-between; gap:12px; padding:18px var(--pad); }
+#goal-count, #guidance { color:var(--muted); font-size:13px; }
+.columns, .allocation {
+  display:grid;
+  grid-template-columns:minmax(232px,1.85fr) minmax(125px,1.2fr) repeat(4,minmax(0,1fr)) minmax(85px,.9fr);
+  align-items:center;
+  column-gap:clamp(12px,1.65vw,26px);
+  padding:14px var(--pad);
+  text-align:right;
+  font-weight:520;
+}
+.columns { font-size:13px; padding-block:12px; background:var(--table-head); color:var(--muted); }
+.columns span:first-child { text-align:left; }
+.allocation, .save-row { border-top:1px solid var(--line); }
+.allocation:hover, .allocation:focus-within { background:var(--highlight); }
+.category { gap:10px; text-align:left; font-weight:590; }
+.category label { cursor:pointer; }
+.badge.roth { --tone:var(--accent); }
+.badge.bridge { --tone:var(--purple); }
+.badge.sergio { --tone:var(--gold); }
+.badge.other { --tone:#73b9ff; }
+.target label, .allocation small { display:none; }
+.money input { padding:0 10px 0 25px; text-align:right; font-weight:560; font-size:15px; height:42px; }
+.money span { left:10px; font-weight:450; }
+.allocation .net { font-weight:640; }
+.allocation .progress { font-size:13px; font-weight:590; }
+.allocation progress { height:5px; margin-top:5px; }
+.allocation .errorlist { grid-column:1/-1; text-align:left; }
+.rejected { padding:24px; overflow-wrap:anywhere; }
+.rejected h3 { margin-top:16px; }
+.rejected p { white-space:pre-wrap; color:var(--secondary); }
+.save-row button { padding-inline:22px; }
+.save-row button:disabled { opacity:.55; }
+#guidance.draft { color:var(--accent); }
+#guidance.error { color:var(--error); }
+@media(max-width:1030px) {
+  .investment-summary { grid-template-columns:1.25fr 1fr 1fr 1fr; }
+  .columns, .allocation { grid-template-columns:minmax(190px,1fr) 120px repeat(4,minmax(0,1fr)) 75px; gap:10px; font-size:13px; }
+  .columns { font-size:12px; }
+  .category .badge { display:none; }
+  .category { gap:3px; }
+}
+@media(max-width:895px) {
+  .columns { display:none; }
+  #investments [role=table] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .allocation {
+    grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 20px; padding:16px var(--pad) 20px;
+    font-size:15px; text-align:left;
+  }
+  .allocation:nth-child(even) { border-left:1px solid var(--line); }
+  .category { grid-column:1/-1; gap:10px; font-size:16px; }
+  .category .badge { display:inline-flex; }
+  .basis-button { width:42px; height:42px; }
+  .target label, .allocation small { display:block; color:var(--muted); font-size:12px; font-weight:500; margin-bottom:3px; }
+  .money input { font-size:16px; height:44px; }
+  .allocation .progress { grid-area:2/2; text-align:right; font-size:15px; }
+  .allocation progress { margin-top:10px; height:7px; }
+  .withdrawn, .gap { text-align:right; }
+  .gap:has([data-over]:not([hidden])) small { visibility:hidden; }
+  .investment-summary { font-size:13px; padding-block:18px; }
+  .investment-summary strong { font-size:22px; }
+}
+@media(max-width:720px) {
+  .investment-summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-bottom:14px; }
+  .investment-summary > div, .investment-summary > div + div { padding:0; border:none; }
+  .investment-summary .net { grid-column:1/-1; }
+  .investment-summary strong { margin:4px 0 0; }
+  .investment-summary .net strong { font-size:29px; margin-bottom:4px; }
+  .investment-summary .progress { grid-column:1/-1; display:grid; grid-template-columns:1fr auto; align-items:center; }
+  .progress strong { font-size:15px; letter-spacing:0; margin:0; }
+  .investment-summary progress { grid-column:1/-1; margin-top:7px; }
+  #investments [role=table] { display:block; }
+  .allocation:nth-child(even) { border-left:none; }
+  .goals-head { padding-block:15px; }
+  .save-row { flex-wrap:wrap; }
+  .save-row button { width:100%; }
+  .year .icon-btn { width:42px; height:42px; }
+  .year strong { min-width:45px; }
+}
+@media(max-width:420px) {
+  .heading:has(.today) .year { justify-content:flex-end; width:100%; }
+  .year .today { margin-right:auto; }
+  .investment-summary, #investments { --pad:14px; }
+}

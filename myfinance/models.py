@@ -128,6 +128,25 @@ class InvestmentDirection(models.TextChoices):
     WITHDRAWAL = "withdrawal", "Withdrawal"
 
 
+class AnnualInvestmentGoal(MoneyRecord):
+    """One optional investment target per calendar year and purpose."""
+
+    year = models.PositiveSmallIntegerField()
+    bucket = models.CharField("subcategory", max_length=12, choices=InvestmentBucket)
+    note = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-year", "bucket"]
+        constraints = [
+            models.UniqueConstraint(fields=["year", "bucket"], name="investment_goal_year_bucket"),
+            models.CheckConstraint(condition=Q(year__range=(1000, 9999)), name="investment_goal_year"),
+            models.CheckConstraint(condition=Q(bucket__in=InvestmentBucket.values), name="investment_goal_bucket"),
+        ]
+
+    def __str__(self):
+        return f"{self.year} · {self.get_bucket_display()}"
+
+
 class TransactionQuerySet(models.QuerySet):
     def of_type(self, entry_type):
         if entry_type == "investment":

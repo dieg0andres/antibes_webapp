@@ -1,6 +1,5 @@
 """Private take-home income, separate from spending and budgets."""
 
-import re
 from collections import defaultdict
 
 from django.contrib import messages
@@ -17,21 +16,11 @@ from django.views.decorators.http import require_http_methods
 from main.private_access import private_view
 
 from .models import INCOME_BREAKDOWN_START, INCOME_BUCKETS, INCOME_PEOPLE, MonthlyIncome
-from .monthly import MonthlyAmountField, MonthlyForm, amount, requested_month, shift
+from .monthly import CurrencyField, PeriodForm, amount, requested_month, shift
 from .views import dollars
 
 
-class IncomeAmountField(MonthlyAmountField):
-    def to_python(self, value):
-        # Accept pasted US currency, but never turn a misplaced comma into a larger amount.
-        text = super().to_python(value)
-        number = text.removeprefix("$").strip()
-        if not number or ("," in number and not re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{0,2})?", number)):
-            return text
-        return number.replace(",", "")
-
-
-class IncomeForm(MonthlyForm):
+class IncomeForm(PeriodForm):
     def __init__(self, saved, data=None):
         super().__init__(data)
         self.cells = {}
@@ -44,7 +33,7 @@ class IncomeForm(MonthlyForm):
                 key = (person, bucket)
                 field = self.cells[key] = f"{person}_{bucket}"
                 initial = amount(saved[key].amount_cents) if key in saved else ""
-                self.fields[field] = IncomeAmountField(f"{name} {label} in USD", initial)
+                self.fields[field] = CurrencyField(f"{name} {label} in USD", initial)
                 if bucket == "total" and key not in saved:
                     self.fields[field].widget.attrs["readonly"] = True
 

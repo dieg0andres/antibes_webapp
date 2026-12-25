@@ -682,6 +682,28 @@ accounts stays an ordinary transfer.
 - Statement review has no investment option yet. Exclude a manually recorded movement
   from the statement review to avoid counting it again as spending or income.
 
+## Annual investment goals
+
+Open **Investments** in MyFinance or under **Shortcuts** in the directory.
+The page opens to the current calendar year in Houston. Use the arrows to
+change years or open a link such as `/personal_finance/investments/?year=2027`.
+
+- Enter a separate dollar goal for **Retirement - Roth**, **Retirement - Bridge**,
+  **Sergio** and **Other**. Leave a goal blank to skip it or enter `0` for
+  an explicit zero. The annual goal is the sum of the amounts you enter.
+- Use the note icon next to a subcategory to explain its goal. **Apply note**
+  keeps the text in your draft. **Save goals** saves the amounts and notes
+  together for the selected year. To remove a goal, clear its note and amount
+  before saving. If another tab saved first, the page keeps your unsaved draft
+  visible while you review the latest goals in a new tab.
+- **Net invested** counts contributions less withdrawals by transaction date.
+  A withdrawal reduces progress in the year you receive it. Overall progress
+  includes activity in all four subcategories, even those without a goal.
+  Each row shows its own remaining amount or surplus. The count of goals met
+  only includes positive goals, so exceeding one goal cannot mark another as met.
+- Record movements in **Transactions**. Saving goals leaves earlier classifications
+  and monthly expense budgets unchanged.
+
 ## Monthly budgets
 
 Open **Budgets** in MyFinance, choose **Shortcuts → Monthly budgets** in the directory
@@ -773,6 +795,11 @@ permissions. Categories, subcategories, sources, transactions and monthly budget
 use Django's model permissions. The Antibes directory password alone gives no admin access.
 Bulk deletion is disabled in Django admin. The superuser database preview omits amounts,
 merchant names, account names and free text.
+
+**Annual investment goals** is a read-only list at
+`/admin/myfinance/annualinvestmentgoal/`. Grant staff the **Can view annual
+investment goal** permission for access. **Open year** leads to the private
+Investments editor for changes. Goal notes stay private in that editor.
 
 **Monthly Income** is a read-only list at `/admin/myfinance/monthlyincome/`.
 Grant staff the **Can view monthly income** permission for access. Combine the

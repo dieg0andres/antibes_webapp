@@ -12,7 +12,7 @@ from unfold.contrib.filters.admin import DropdownFilter
 from unfold.widgets import UnfoldAdminDecimalFieldWidget, UnfoldAdminTextInputWidget
 
 from .forms import ENTRY_TYPES, AmountForm, FinanceForm, TransactionEntryForm
-from .models import Category, MonthlyBudget, MonthlyIncome, Source, Subcategory, Transaction
+from .models import AnnualInvestmentGoal, Category, MonthlyBudget, MonthlyIncome, Source, Subcategory, Transaction
 
 
 class AdminAmountForm(AmountForm):
@@ -146,6 +146,28 @@ class MonthlyBudgetAdmin(AmountAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return (obj is None or obj.category_id is not None) and super().has_delete_permission(request, obj)
+
+
+@admin.register(AnnualInvestmentGoal)
+class AnnualInvestmentGoalAdmin(AmountAdmin):
+    # Keep private notes in the shared, version-checked annual editor.
+    list_display = ("year", "bucket", "amount", "open_year")
+    fields = readonly_fields = list_display
+    list_filter = ("year", "bucket")
+
+    @admin.display(description="Investments")
+    def open_year(self, obj):
+        url = reverse("myfinance_investments", query={"year": obj.year})
+        return format_html('<a href="{}">Open year</a>', url)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 class IncomeFilter(DropdownFilter):
