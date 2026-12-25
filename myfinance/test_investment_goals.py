@@ -8,7 +8,7 @@ from django.test import Client, override_settings
 from django.urls import reverse
 
 from .investments import progress
-from .models import AnnualInvestmentGoal, InvestmentBucket, MonthlyBudget, MonthlyIncome, Transaction
+from .models import AnnualInvestmentGoal, InvestmentBucket, MonthlyBudget, MonthlyIncome, MonthlyInvestmentPlan, Transaction
 from .tests import FinanceTestCase, admin_url
 
 
@@ -116,6 +116,42 @@ class InvestmentGoalTests(FinanceTestCase):
         self.assertEqual(progress(380000, 205929)["percent"], "54.2%")
         self.assertEqual(progress(100000, 99999)["percent"], "99.9%")
         self.assertEqual(progress(100000, -1)["percent"], "0%")
+
+    @patch("myfinance.investments.timezone.localdate", return_value=date(2027, 4, 10))
+    def test_all_twelve_months_scheduled_independently_from_net_activity_and_goal_saves(self, today):
+        self.movement(date(2027, 2, 1), "roth", 5500)
+        self.movement(date(2027, 3, 1), "roth", -500)
+        draft = self.draft(roth="100", bridge="200", other="0")
+        for month, bucket, amount in [
+            (date(2026, 12, 1), "roth", 5000), (date(2028, 1, 1), "roth", 8000),
+            (date(2027, 1, 1), "roth", 2500), (date(2027, 12, 1), "roth", 12505),
+            (date(2027, 4, 1), "bridge", 0), (date(2027, 8, 1), "sergio", 1000),
+        ]:
+            MonthlyInvestmentPlan.objects.create(month=month, bucket=bucket, amount_cents=amount)
+        before = list(MonthlyInvestmentPlan.objects.values())
+        page = self.client.post(self.url, draft, follow=True)
+        self.assertEqual(list(MonthlyInvestmentPlan.objects.values()), before)
+        summary = page.context["summary"]
+        self.assertEqual((summary["scheduled"], summary["to_schedule"]), ("$160.05", "$200.00"))
+        self.assertEqual((summary["goal"], summary["net"], summary["percent"]), ("$300.00", "$50.00", "16.7%"))
+        roth, bridge, sergio, other = page.context["lines"]
+        self.assertEqual((roth["scheduled"], roth["to_schedule"], roth["over_scheduled"]), ("$150.05", "$50.05", True))
+        self.assertEqual((bridge["scheduled"], bridge["to_schedule"]), ("$0.00", "$200.00"))
+        self.assertEqual((sergio["scheduled"], sergio["to_schedule"]), ("$10.00", "—"))
+        self.assertEqual((other["scheduled"], other["to_schedule"]), ("—", "$0.00"))
+        self.assertContains(page, 'data-scheduled="15005"')
+        budgets = reverse("myfinance_budgets")
+        self.assertContains(page, f'href="{budgets}?month=2027-04#investment-plan"')
+        self.assertContains(self.page(2028), f'href="{budgets}?month=2028-01#investment-plan"')
+        self.assertEqual(self.page(2028).context["summary"]["to_schedule"], "—")
+
+    def test_unscheduled_year_and_explicit_zero_plan_are_distinct(self):
+        context = self.save(bridge="100")
+        self.assertEqual(context["summary"]["scheduled"], "—")
+        self.assertEqual(context["summary"]["to_schedule"], "$100.00")
+        MonthlyInvestmentPlan.objects.create(month=date(2027, 2, 1), bucket="bridge", amount_cents=0)
+        self.assertEqual(self.page().context["summary"]["scheduled"], "$0.00")
+        self.assertEqual(self.save(bridge="0")["summary"]["to_schedule"], "$0.00")
 
     def test_malformed_year_invalid_amount_or_orphan_note_blocks_entire_save(self):
         for year in ("", "0207", "2027-01", "２０２７", ["2027", "2028"]):
