@@ -188,6 +188,20 @@ test("Filters & Labels lists labels A–Z regardless of case and keeps the saved
     assert.deepEqual(labels.map(item => item.name), ["Calls", "Work", "admin"]);
 });
 
+test("Task label pickers and selected names use A–Z order without changing the workspace", () => {
+    const labels = [label, {...label, id: 3, name: "Work"}, {...label, id: 4, name: "admin"}];
+    for (const phone of [true, false]) {
+        for (const id of [undefined, plan.id]) {
+            const task = {...plan, id, labels: [3, 4]};
+            const html = editorMarkup(task, "save", {...data, labels}, {}, today, phone);
+            const boxes = [...html.matchAll(/value="(\d+)" name="labels" (checked)?>/g)];
+            assert.deepEqual(boxes.map(m => [m[1], Boolean(m[2])]), [["4", true], ["2", false], ["3", true]]);
+            assert.ok(html.includes('id="selected-labels">admin, Work</span>'));
+        }
+    }
+    assert.deepEqual(labels.map(item => item.id), [2, 3, 4]);
+});
+
 test("Search combines projects, labels, priority and descriptions", () => {
     const find = query => searchTasks(tasks, query, [work], [label]).map(t => t.id);
     assert.deepEqual(find("#studIo @calls p2 sample"), [5]);

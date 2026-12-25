@@ -26,7 +26,7 @@ export function suggestedFields(draft, defaults, data, tokens = []) {
     function match(name, choices, kind) {
         const found = matchingName(name, choices);
         if (found) return found;
-        notes.push(`Astra couldn’t match the ${kind} “${name}”. Check your selection.`);
+        notes.push(`Couldn’t match the ${kind} “${name}”. Check your selection.`);
     }
     if (draft.project) {
         const project = match(draft.project, [inboxProject, ...data.projects], "project");
@@ -47,6 +47,7 @@ export function suggestedFields(draft, defaults, data, tokens = []) {
 export function bindAstra(form, url, csrf, apply) {
     const button = form.querySelector(".astra button");
     const caption = button.querySelector("span");
+    const fillLabel = caption.textContent;
     const status = form.querySelector("#astra-status");
     const hint = status.textContent;
     const submit = form.querySelector("button[type=submit]");
@@ -54,7 +55,7 @@ export function bindAstra(form, url, csrf, apply) {
     let busy = false, undo, review = "";
 
     function display(text, warning = false) {
-        caption.textContent = busy ? "Filling…" : undo ? "Undo fill" : "Fill with Astra";
+        caption.textContent = busy ? "Filling…" : undo ? "Undo fill" : fillLabel;
         button.disabled = busy || !input.value.trim();
         if (status.textContent !== text) status.textContent = text;
         status.classList.toggle("review", warning);
@@ -95,20 +96,20 @@ export function bindAstra(form, url, csrf, apply) {
                 mode: "same-origin", redirect: "error", signal: AbortSignal.timeout(30000),
             });
             if (response.status === 403) {
-                note = "Unlock Antibes again before using Astra.";
+                note = "Unlock Antibes again before using AI.";
                 return;
             }
             const result = await response.json();
             if (!form.isConnected || !form.closest("dialog").open) return;
-            if (!response.ok) note = result.error || "Astra is unavailable. Try again.";
-            else if (changed()) note = "The task changed. Tap Fill with Astra to try again.";
+            if (!response.ok) note = result.error || "AI is unavailable. Try again.";
+            else if (changed()) note = `The task changed. Tap ${fillLabel} to try again.`;
             else {
                 const applied = apply(result);
                 undo = applied.undo;
                 review = note = applied.review;
             }
         } catch {
-            note = "Couldn’t reach Astra. Try again or add the task manually.";
+            note = "Couldn’t reach the AI service. Try again or add the task manually.";
         } finally {
             busy = submit.disabled = false;
             display(note || "Draft ready to review", Boolean(note));

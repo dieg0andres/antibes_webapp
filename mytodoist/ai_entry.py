@@ -106,7 +106,7 @@ def draft(request):
     try:
         result = client.ask(INSTRUCTIONS, data, SCHEMA, effort="low", max_output_tokens=1500)
         return JsonResponse(_validate(result))
-    except client.AIError as exc:
-        return JsonResponse({"error": str(exc)}, status=503)
+    except client.AIError:
+        return JsonResponse({"error": "AI is unavailable. Try again or add the task manually."}, status=503)
     except ValueError:
-        return JsonResponse({"error": "Astra couldn’t identify one clear task. Try rephrasing it."}, status=422)
+        return JsonResponse({"error": "Couldn’t identify one clear task. Try rephrasing it."}, status=422)

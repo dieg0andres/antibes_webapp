@@ -19,7 +19,8 @@ in another tab, review the latest version before saving again. Checking
   Select a day to start there. **Today** resets the date strip.
 - **Inbox** holds tasks without a project. Deleting a project moves its
   tasks to Inbox. Deleting a label keeps its tasks.
-- **Filters & Labels** lists labels alphabetically, ignoring capitalization.
+- **Filters & Labels** and the task editor's **Labels** picker list labels
+  alphabetically, ignoring capitalization.
   Create a filter by combining project, label,
   priority, relative date and text. All selected conditions must match.
   Renaming a project or label preserves its saved filters. Update dependent
@@ -128,25 +129,25 @@ other words set the date, time, project, label and priority.
   Changing a field manually replaces the corresponding shortcut.
   Descriptions are never parsed.
 
-### Fill with Astra
+### Fill with AI
 
 In **Add task**, use keyboard dictation or type one sentence in **Task name**.
 For example, “Call Ana tomorrow at nine in the morning about the shipment.
-Put it in Work and tag it Calls.” Choose **Fill with Astra**. Review the title,
+Put it in Work and tag it Calls.” Choose **Fill with AI**. Review the title,
 description, project, labels, priority and schedule, then choose **Add task**.
 **Undo fill** restores the original wording and fields until you edit the draft.
-Normal Quick Add and editing existing tasks do not call Astra.
+Normal Quick Add and editing existing tasks do not use AI.
 
 Missing details keep the usual Quick Add defaults. For example, starting from
 Today sets today's date and starting from a project selects that project.
-Relative dates use Chicago time. When you name a project or label, Astra
+Relative dates use Chicago time. When you name a project or label, the AI
 prefers an exact name and can recognize variations such as “errand” for
 **Errands** or “summer vacation” for **Summer Trip**. Check the highlighted
 message if a match is unclear. Only existing projects and labels can be
 selected. Set reminders and repeats with the usual controls. A due time
 alone doesn't trigger a notification.
 
-Each **Fill with Astra** request sends the task name, local clock information
+Each **Fill with AI** request sends the task name, local clock information
 and all existing project and label names to OpenAI through the shared Antibes
 client. My Todoist doesn't record audio or send other tasks, pictures or the
 separate description field. If the request fails, the draft stays editable.
