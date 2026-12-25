@@ -59,6 +59,9 @@ amount, source, type and classification of each suggestion.
   separate changes in purchase frequency, purchase size and refunds, and
   identify changes that offset each other. Check the explanation against the
   records. Spending patterns alone cannot establish why you made a purchase.
+  For a broad review, ask for the most important insights. Look for a short
+  takeaway and numbered findings. Expand **How this was calculated** for
+  benchmark rules and recurring charge assumptions. Data gaps stay visible.
 - Ask “Which categories were unusual last month compared with the previous
   six months?” or “Was my grocery spending typical?” A benchmark compares
   a closed calendar month with up to 36 earlier months. The default is six.
@@ -451,7 +454,7 @@ If a broad review fails validation or runs out of steps, Django can still
 show a verified budget summary or short calendar trend for the requested
 period and filters. It labels this partial answer and discards the draft.
 The calculator supports median, minimum, maximum, range, percentage portions,
-increases, scaling and percentage-point changes. Keep comparisons on equivalent
+increases, scaling, multiples and percentage-point changes. Keep comparisons on equivalent
 periods. Ask for monthly averages when the number of recorded months differs.
 Tool results never grant permission to modify the ledger. Ordinary messages
 use medium reasoning. Lists and complex questions use high.

@@ -23,7 +23,7 @@ def _tool(name, description, fields):
             "strict": True, "parameters": object_schema(fields)}
 
 
-OPS = ("sum", "difference", "mean", "median", "minimum", "maximum", "range", "share_percent",
+OPS = ("sum", "difference", "mean", "median", "minimum", "maximum", "range", "share_percent", "multiple",
        "change_percent", "reduce_percent", "increase_percent", "percent_of", "scale", "per_unit",
        "percentage_points")
 _FILTERS = {k: ai_questions.PROPERTIES[k] for k in ("start", "end", "exclude_months", "merchant", "notes",
@@ -66,8 +66,9 @@ TOOLS = [
               **{k: ai_questions.OPTIONS[k] for k in ("reduction_percent", "scenario_months")},
           }),
     _tool("calculate", "Use numeric references from this turn. difference is first minus second, share_percent "
-          "is first as a percentage of second, change_percent takes new then old. percentage_points subtracts "
-          "two rates. range gives maximum minus minimum. For user assumptions use parameter for percent_of "
+          "is first as a percentage of second, change_percent takes new then old. multiple compares two "
+          "positive money amounts over the same horizon (first divided by second, displayed with ×). "
+          "percentage_points subtracts two rates. range gives maximum minus minimum. Use parameter for percent_of "
           "(portion), increase_percent or reduce_percent (resulting total), scale (multiplier) or per_unit "
           "(divisor). Otherwise parameter is null. scale and per_unit also accept a second count ref.", {
               "operation": {"type": "string", "enum": list(OPS)},
@@ -89,14 +90,19 @@ Explain the change concisely. Do not tack on a general review.""",
 and, when relevant, one monthly_budget report for that same period. Compare like periods.
 Aim for at most twelve tool calls including calculations. Use grouped comparisons to identify
 the largest drivers and offsets, then drill into only the most important changes.
-Start with the main conclusion. For budget reviews give comparable spending, plan and net variance.
+For budget reviews give comparable spending, plan and net variance.
 Use a calendar trend finding for the sequence of monthly or yearly amounts when available.
-Connect the findings instead of reciting reports. Distinguish a spike from a repeated pattern only
-when several periods support it. Quantify the implications and mention a specific opportunity if
-supported. Limit conclusions to the requested records and labeled scenarios. If coverage is weak, say what cannot
-be concluded. Address all parts in a few short paragraphs. Aim for under 1,500 characters.
-For recommendations use First, Second, Third in separate paragraphs. Use no literal digits outside
-references. Keep each finding in its own sentence, including in recommendations.""",
+Write one short headline with the main takeaway. Then give the requested number of insights
+(default two or three) as separate paragraphs starting 1. 2. 3. in order. Only these markers
+may use literal digits. Use one or two sentences per point. No section labels, recap or closing paragraph.
+Each finding stands alone. Use it once, without paraphrasing. For a recurring cut use the savings
+finding once for monthly and annual savings. Include the projected surplus if asked.
+Prioritize the biggest driver. When meaningful, use share_percent to quantify its share of the
+overall change using matching baselines. Put a quantified recommendation inside the relevant point:
+if a flagged increase returned to its median, compare that gap with proposed savings for one month
+using calculate multiple when both are positive. Label this as hypothetical, never guaranteed.
+Mention material gaps in plain language. Do not assume a spike repeats or a purchase was avoidable.
+Aim for a hundred words unless the user asks for more detail. The app provides methods separately.""",
 }
 
 INSTRUCTIONS = """Investigate the latest MyFinance question using only read-only functions and this turn's evidence.
@@ -163,6 +169,8 @@ def _display(value, kind):
         return f"{value:.2f}%"
     if kind == "points":
         return f"{value:.2f} percentage points"
+    if kind == "multiple":
+        return f"{value:,.2f}".rstrip("0").rstrip(".") + "×" if value else "<0.01×"
     return f"{value:,}"
 
 
@@ -172,6 +180,10 @@ def _calculate(operation, operands, parameter):
         raise ValueError
     values, kinds = zip(*operands)
     kind = kinds[0]
+    if operation == "multiple":
+        if kinds != ("money", "money") or parameter is not None or min(values) <= 0:
+            raise ValueError
+        return (Decimal(values[0]) / values[1]).quantize(Decimal(".01"), rounding=ROUND_HALF_UP), "multiple"
     if operation == "percentage_points":
         if kinds != ("percent", "percent") or parameter is not None:
             raise ValueError
@@ -363,12 +375,16 @@ class Investigation:
 
     def _period_error(self, operation, refs):
         """Keep partial months and unmatched household coverage out of like-for-like claims."""
-        if not self.periods or len(refs) != 2:
+        if len(refs) != 2:
             return None
+        if operation == "multiple":
+            spans = {self._months(ref) for ref in refs} - {None}
+            if len(spans) > 1:
+                return "Compare amounts over the same number of months."
         left, right = (self.periods.get(ref) for ref in refs)
         if operation == "per_unit" and left and right and left != right:
             return "Use the month count for this specific income group."
-        if operation in ("difference", "change_percent", "percentage_points", "share_percent") and left and right:
+        if operation in ("difference", "change_percent", "percentage_points", "share_percent", "multiple") and left and right:
             if len(left) != len(right) or (self.today[:7] in left) != (self.today[:7] in right):
                 return "Coverage differs. Compare matched closed months or calculate per-month averages first."
         if operation == "difference" and any(ref.endswith(".income_cents") for ref in refs):
@@ -376,6 +392,20 @@ class Investigation:
                    for ref in refs):
                 return "Read household surplus directly so spending and income cover the same months."
         return None
+
+    def _months(self, ref):
+        """Known durations for comparisons of household results, monthly gaps and savings."""
+        if ref in self.periods:
+            return len(self.periods[ref])
+        if ref in self.findings:
+            report, key = ref.split(".", 1)
+            plan = self.reports[int(report[1:])]["context"]
+            if plan["report"] == "benchmark":
+                return 1
+            if plan["report"] == "recurring_cost":
+                if key.startswith("projected_"):
+                    return plan["scenario_months"]
+                return 12 if key.startswith("annual_") else 1
 
     def execute(self, name, args):
         try:
@@ -600,13 +630,20 @@ class Investigation:
             text = report["text"].removesuffix(" ".join(report.get("caveats", []))).rstrip()
         if len(text) > MAX_ANSWER:
             raise ValueError
+        # Move only the calculation rules out of a review. Data gaps, exclusions
+        # and other limits on the conclusions stay in the visible answer.
+        methods = dict.fromkeys(note for result in self.reports.values()
+                                for note in result.get("methods", ())) if synthesis else {}
         # Exclusions from an intermediate subtotal don't apply to the main result.
         warnings = dict.fromkeys(note for result in self.reports.values()
                                  for note in result.get("caveats", ())
-                                 if result is report or not note.startswith("Excluded by request"))
+                                 if note not in methods and (result is report or not note.startswith("Excluded by request")))
         if warnings:
             text = text.strip() + "\n\n" + " ".join(warnings)
-        return {**report, "text": text, "calculations": self.calculations, "follow_up": follow_up}
+        result = {**report, "text": text, "calculations": self.calculations, "follow_up": follow_up}
+        if synthesis:
+            result["review"] = {"method": " ".join(methods)}
+        return result
 
 
 def analyze(data, *, deadline, initial=None, suggested=None, scope=None):

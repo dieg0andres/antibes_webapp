@@ -69,9 +69,39 @@ function answerText(tag, text) {
   return el;
 }
 
+// Only format a consecutive numbered list. Keep all other text, including caveats.
+export function reviewParts(text) {
+  const lines = text.split(/\n+/);
+  const start = lines.findIndex(line => line.startsWith("1. "));
+  if (start < 0 || !lines[start + 1]?.startsWith("2. ")) return {lead:"", items:[], rest:text};
+  const lead = lines.slice(0, start).join("\n\n");
+  const items = [];
+  let i = start;
+  while (lines[i]?.startsWith(String(items.length + 1) + ". ")) {
+    items.push(lines[i++].replace(/^\d+\. /, ""));
+  }
+  return {lead, items, rest:lines.slice(i).join("\n\n")};
+}
+
 function report(result) {
   const card = node("section", "", "answer glass");
-  card.append(answerText("p", result.text));
+  if (result.review) {
+    const {lead, items, rest} = reviewParts(result.text);
+    if (lead) card.append(answerText("h2", lead));
+    if (items.length) {
+      const list = node("ol", "");
+      for (const item of items) list.append(answerText("li", item));
+      card.append(list);
+    }
+    if (rest) card.append(answerText("p", rest));
+    if (result.review.method) {
+      const details = node("details", "");
+      details.append(node("summary", "How this was calculated"), answerText("p", result.review.method));
+      card.append(details);
+    }
+  } else {
+    card.append(answerText("p", result.text));
+  }
   if (result.rows?.length) {
     const pairs = node("dl", "");
     for (const row of result.rows) pairs.append(answerText("dt", row.label), answerText("dd", row.value));

@@ -231,8 +231,10 @@ def scenario(plan, today, scope=None):
     evidence.update(_projection(annual, cut, months, subject, stamp))
     if _filtered(plan):
         caveats.append("Only purchases matching the selected filters are included.")
-    caveats.append("These prorated estimates assume charges repeat at the latest price and frequency. "
-                   "Actual costs and savings depend on renewal dates.")
+    result["methods"] = ["These prorated estimates assume charges repeat at the latest price and frequency."]
+    caveats.extend(result["methods"])
+    caveats.append("Actual savings depend on renewal dates." if cut is not None
+                   else "Actual costs depend on renewal dates.")
     if omitted := len(groups) - len(active):
         caveats.append(f"I left out {omitted} with older or unclear patterns.")
 
@@ -279,6 +281,8 @@ def _projection(annual, cut, months, subject, stamp):
                 total - saved, "money", f"{change} would leave {remaining[-1]} in recurring costs")
     summary = f"As of {stamp}, estimated recurring costs for {subject} were {costs[0]} or {costs[1]}"
     if cut is not None:
+        evidence["savings"] = (None, "text", f"Based on prices as of {stamp}, {assumption.lower()} "
+                               f"for {subject} could save {savings[0]} or {savings[1]}")
         summary += f". {assumption} could save {savings[0]} or {savings[1]}"
         summary += f". That would leave {remaining[0]} or {remaining[1]} for these charges"
         if len(horizons) == 3:

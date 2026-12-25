@@ -66,6 +66,47 @@ class PhaseTwoTests(FinanceTestCase):
                 self.assertNotIn("Private entry", str(provider.call_args))
                 self.assertNotIn("50000", provider.call_args.kwargs["input"])
 
+    def test_review_quantifies_a_recommendation_and_keeps_limitations_visible(self):
+        hotels = Subcategory.objects.create(category=self.travel, name="Hotels")
+        self.purchase(date=date(2025, 7, 11), merchant="Inn", subcategory=hotels, amount_cents=500)
+        benchmark = arguments("benchmark", group_by="category", **JULY)
+        estimate = arguments("recurring_cost", merchant="Stream Box", reduction_percent=25)
+        compare = {"operation": "multiple", "refs": ["r1.group_1_difference_cents", "r2.monthly_savings_cents"],
+                   "parameter": None}
+        script = [
+            response(report_reply(report="synthesize", **JULY)),
+            tool_reply(call(1, "benchmark", benchmark), call(2, "recurring_cost", estimate)),
+            tool_reply(call(3, "calculate", compare)),
+            response({"primary": 1, "answer": "Review food first.\n\n1. {{r1.group_1}}.\n\n2. {{r2.savings}}.\n\n"
+                      "3. Returning to typical spending could free up {{calc1}} the monthly saving."}),
+        ]
+        with patch("ai.client._response", side_effect=script):
+            reply = _reply("Review July and compare the largest spike to a subscription cut.", {}, 0, False)
+        text = reply["text"]
+        for fact in ("$100.00 above", "$3.00 per month", "$36.00 per year", "33.33×", "renewal dates"):
+            self.assertIn(fact, text)
+        self.assertEqual(text.count("25%"), 1)
+        self.assertIn("too little history to assess Travel", text)
+        self.assertNotIn("median distance", text)
+        self.assertIn("median distance", reply["review"]["method"])
+        self.assertIn("prorated", reply["review"]["method"])
+        self.assertNotIn("Private entry", str(reply))
+        self.assertEqual(ai_chat._state(reply["history"])["history"][-1]["answer"], text)
+
+    def test_multiple_compares_the_benchmark_gap_to_monthly_savings_only(self):
+        inquiry = ai_analysis.Investigation(TODAY.isoformat())
+        inquiry.execute("benchmark", arguments("benchmark", group_by="category", **JULY))
+        inquiry.execute("recurring_cost", arguments("recurring_cost", merchant="Stream Box",
+                                                    reduction_percent=25, scenario_months=3))
+
+        def compare(period):
+            refs = ["r1.group_1_difference_cents", f"r2.{period}_savings_cents"]
+            return inquiry.execute("calculate", dict(operation="multiple", refs=refs, parameter=None))
+
+        self.assertIn("error", compare("annual"))
+        self.assertIn("error", compare("projected"))
+        self.assertEqual(compare("monthly")["refs"]["calc1"], "33.33×")
+
     def test_combined_review_rechecks_the_ledger_and_keeps_only_cited_assumptions(self):
         household = arguments("household", report="surplus", **JULY)
         estimate = arguments("recurring_cost", merchant="Stream Box", reduction_percent=100)
@@ -139,6 +180,7 @@ class PhaseTwoTests(FinanceTestCase):
 
         self.assertIn("error", calc("per_unit", group + "_cents", "r1.months"))
         self.assertIn("error", calc("change_percent", "r2.surplus_cents", "r3.surplus_cents"))
+        self.assertIn("error", calc("multiple", "r2.surplus_cents", "r3.surplus_cents"))
         self.assertIn("error", calc("difference", "r1.income_cents", "r4.total_cents"))
         self.assertIn("error", calc("percentage_points", "r2.savings_rate", "r3.savings_rate"))
         self.assertEqual(calc("per_unit", group + "_cents", group + "_months")["refs"]["calc1"], "$500.00")
@@ -151,9 +193,14 @@ class PhaseTwoTests(FinanceTestCase):
         self.assertEqual(calculate("increase_percent", amounts[:1], 10), (336, "money"))
         self.assertEqual(calculate("percent_of", amounts[:1], 10), (31, "money"))
         self.assertEqual(calculate("scale", amounts[:1] + [(3, "count")], None), (915, "money"))
+        times = calculate("multiple", [(30000, "money"), (500, "money")], None)
+        self.assertEqual(ai_analysis._display(*times), "60×")
         rates = [(Decimal("73.50"), "percent"), (Decimal("86.00"), "percent")]
         self.assertEqual(calculate("percentage_points", rates, None), (Decimal("-12.50"), "points"))
-        for op, args, parameter in (("median", amounts + rates, None), ("percentage_points", amounts[:2], None),
+        for op, args, parameter in (("multiple", amounts[:1] + [(0, "money")], None),
+                                    ("multiple", amounts[:1] + [(-1, "money")], None),
+                                    ("multiple", rates, None), ("multiple", amounts[:2], 2),
+                                    ("median", amounts + rates, None), ("percentage_points", amounts[:2], None),
                                     ("scale", amounts[:1], -1), ("percent_of", rates[:1], 50)):
             with self.assertRaises(ValueError):
                 calculate(op, args, parameter)

@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {citationUrl, draftContext, draftData, draftLabel, interpret, matchDetails, moneyParts, repeatKey} from "../myfinance/static/myfinance/assistant.js";
+import {citationUrl, draftContext, draftData, draftLabel, interpret, matchDetails, moneyParts, repeatKey, reviewParts} from "../myfinance/static/myfinance/assistant.js";
+
+test("reviews separate the lead, numbered insights and visible limits without interpreting markup", () => {
+  const lead = "Review food spending first.";
+  const items = ["Food was $120.00 above the median.", "A 25% cut at <Shop> could save $2.00.", "That gap is 60× as large."];
+  const rest = "Some records are missing.\n\nActual savings depend on renewal dates.";
+  const review = lead + "\n\n1. " + items[0] + "\n2. " + items[1] + "\n\n3. " + items[2] + "\n\n" + rest;
+  assert.deepEqual(reviewParts(review), {lead, items, rest});
+  for (const text of ["No spending to compare.", "1.50 dollars.\n2.50 dollars.", "1. One.\n3. Three."]) {
+    assert.deepEqual(reviewParts(text), {lead:"", items:[], rest:text});
+  }
+});
 
 test("amounts in answers and tables keep the sign, separators and cents together", () => {
   const text = "Total $12,345.67 · −$0.42 and +$5.25.";

@@ -155,8 +155,8 @@ Additional direct reports use metric=spending, rank=null and fields=[]:
   is the requested projection horizon, null for the default year. Use breakdown by merchant if asked.
   Past payments alone are not future savings. Never claim to cancel anything.
 Leave income_person, income_bucket, reduction_percent and scenario_months null outside their reports.
-Use investigate for multiple reports, comparisons between income periods, scenarios combining measures
-or arithmetic beyond a single report. Preserve the broad scope on the plan and use tools for details.
+Use investigate for focused calculations across reports or income periods. For a broader review or
+set of insights use synthesize even if it includes a scenario. Keep the broad scope on the plan.
 Choose the depth of the answer independently of whether a table is requested:
 - Direct: use the specific reports above for straightforward facts, rankings, lists and simple comparisons.
 - Analytical: use report=investigate for "why", drivers, what-ifs, arithmetic, averages, percentages (including
@@ -710,7 +710,10 @@ def present(report, plan):
     text = report["text"]
     if plan["report"] == "compare" and kind == "answer":
         text = report.get("ranked_answer", text)
-    return {"text": text, "context": report["context"], "rows": rows, "transactions": records}
+    result = {"text": text, "context": report["context"], "rows": rows, "transactions": records}
+    if "review" in report:
+        result["review"] = report["review"]
+    return result
 
 
 def execute(plan, context, today, *, scope=None, details=False):

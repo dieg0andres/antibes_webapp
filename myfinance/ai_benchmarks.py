@@ -121,7 +121,8 @@ def _render(item, month, baseline):
         average_cents=(item.average, "money", f"{subject} averaged {mean} across {sample}"),
         difference_cents=(item.difference, "money", f"{comparison} across {sample}"),
     )
-    summary = f"{comparison} (average {mean} across {sample})"
+    summary = (f"{comparison} and mean across {sample}" if mean == typical
+               else f"{comparison} (average {mean} across {sample})")
     value = f"{actual} · {gap} median {typical} · average {mean} · {item.count} mo."
     return f"{summary} — {item.status.lower()}", f"{value} · {item.status}", evidence
 
@@ -159,7 +160,7 @@ def report(plan, today, scope=None):
     if plan["source_id"]:
         activity = activity.filter(source_id=plan["source_id"])
     covered = set(activity.order_by().values_list("source_id", flat=True).distinct())
-    caveats = []
+    caveats, methods = [], []
     if omitted:
         caveats.append("Excluded by request · " + ", ".join(omitted) + ".")
     grouped = plan["group_by"] != "none"
@@ -201,9 +202,13 @@ def report(plan, today, scope=None):
                 if grouped:
                     evidence[f"group_{index}"] = (None, "text", sentence)
         if counts["gaps"]:
-            caveats.append("Only months with matching records count. Missing amounts are unknown.")
+            caveats.append("Comparisons use only months with matching records.")
         if counts["sparse"]:
-            caveats.append("A flag needs at least 3 matching months covering at least half the comparison period.")
+            if grouped:
+                limited = [item.label for item in shown if item.covered and item.flagged is None]
+                names = ", ".join(limited) if len(limited) == counts["sparse"] <= 3 else "some groups"
+                caveats.append(f"There was too little history to assess {names}.")
+            methods.append("A flag needs at least 3 matching months covering at least half the comparison period.")
         if counts["stale"]:
             caveats.append(f"I withheld comparisons where an account lacks records through the end of {month}.")
         if grouped:
@@ -220,12 +225,14 @@ def report(plan, today, scope=None):
                 note = f"I couldn’t verify any flags{scope_label} for {window}"
             summary = f"{note}. {summary}"
         if counts["groups"] > counts["sparse"] + counts["stale"]:
-            caveats.append("I flag differences exceeding both 25% of the absolute median and "
+            methods.append("I flag differences exceeding both 25% of the absolute median and "
                            "three times the median distance from it.")
     evidence["summary"] = (None, "text", summary)
     if grouped and shown and plan["answer_type"] == "breakdown":
         summary = note
         if len(shown) < counts["groups"]:
             summary += f". Showing {len(shown)}"
+    caveats.extend(methods)
     text = " ".join([summary + ".", *caveats])
-    return {**ai_questions._result(text, plan, pairs), "facts": {}, "caveats": caveats, "evidence": evidence}
+    return {**ai_questions._result(text, plan, pairs), "facts": {}, "caveats": caveats,
+            "methods": methods, "evidence": evidence}
