@@ -18,13 +18,13 @@ from django.views.decorators.http import require_http_methods
 
 from main.private_access import private_view
 
-from .models import Category, MonthlyBudget, Transaction
+from .models import Category, InvestmentBucket, MonthlyBudget, MonthlyInvestmentPlan, Transaction
 from .monthly import MonthlyAmountField, PeriodForm, amount, requested_month, shift
 from .views import SYMBOLS, dollars
 
 
 class BudgetForm(PeriodForm):
-    def __init__(self, categories, saved, data=None, *, allow_new_basis):
+    def __init__(self, categories, saved, scheduled, data=None, *, allow_new_basis):
         super().__init__(data)
         self.active = {}
         for category in categories:
@@ -41,6 +41,9 @@ class BudgetForm(PeriodForm):
                         required=False, empty_value=None, label=label, initial=row.basis if row else None,
                         widget=forms.Textarea(attrs={"rows": 3, "aria-label": label}),
                     )
+        for key, label in InvestmentBucket.choices:
+            row = scheduled.get(key)
+            self.fields[f"investment_{key}"] = MonthlyAmountField(label, amount(row.amount_cents) if row else "")
 
     def clean(self):
         data = super().clean()
@@ -49,7 +52,7 @@ class BudgetForm(PeriodForm):
                 self.add_error(name, "Enter an amount, including 0, or clear the budget basis.")
         return data
 
-    def save(self, month, saved):
+    def save(self, month, saved, scheduled):
         for key, name in self.active.items():
             cents = self.cleaned_data[name]
             basis = self.cleaned_data.get(f"basis_{key}")
@@ -62,12 +65,23 @@ class BudgetForm(PeriodForm):
                 allocation.amount_cents = cents
                 allocation.basis = basis
                 allocation.save()
+        for key in InvestmentBucket.values:
+            cents = self.cleaned_data[f"investment_{key}"]
+            row = scheduled.get(key)
+            if cents is None:
+                if row:
+                    row.delete()
+            elif not row or cents != row.amount_cents:
+                plan = row or MonthlyInvestmentPlan(month=month, bucket=key)
+                plan.amount_cents = cents
+                plan.save()
 
 
-def version(month, categories, saved):
+def version(month, categories, saved, scheduled):
     choices = [(c.pk, c.name, c.active) for c in categories]
     allocations = sorted((row.pk, row.category_id, row.amount_cents, row.basis) for row in saved.values())
-    return salted_hmac("myfinance.budget", repr((month, choices, allocations))).hexdigest()
+    investments = sorted((row.pk, row.bucket, row.amount_cents) for row in scheduled.values())
+    return salted_hmac("myfinance.budget", repr((month, choices, allocations, investments))).hexdigest()
 
 
 def copy_options(month, active):
@@ -131,7 +145,7 @@ def spending_history(month, as_of, lines):
     }
 
 
-def overview(month, categories, rows, saved, form):
+def overview(month, categories, rows, saved, investments, form):
     totals = defaultdict(int)
     annual = defaultdict(int)
     other = defaultdict(int)
@@ -164,7 +178,24 @@ def overview(month, categories, rows, saved, form):
             "yearly": dollars(annual[key]) if key in annual else "—",
             "other": other.get(key, ""),
         })
+    investment_totals = defaultdict(int)
+    by_bucket = defaultdict(int)
+    other_by_bucket = defaultdict(int)
+    for row in investments:
+        investment_totals[row.month] += row.amount_cents
+        by_bucket[row.bucket] += row.amount_cents
+        if row.month != month:
+            other_by_bucket[row.bucket] += row.amount_cents
+    investment_lines = [
+        {"key": key, "label": label, "field": form[f"investment_{key}"],
+         "yearly": dollars(by_bucket[key]) if key in by_bucket else "—",
+         "other": other_by_bucket.get(key, "")}
+        for key, label in InvestmentBucket.choices
+    ]
     year = sum(totals.values())
+    investment_year = sum(investment_totals.values())
+    # Count a month only once across both plans. A recorded zero still counts.
+    allocated = {d: totals.get(d, 0) + investment_totals.get(d, 0) for d in totals.keys() | investment_totals.keys()}
     dates = [month.replace(month=i) for i in range(1, 13)]
     return {
         "lines": lines, "archived": sum(archived) if archived else "",
@@ -172,9 +203,17 @@ def overview(month, categories, rows, saved, form):
         "monthly": dollars(totals[month]) if month in totals else "—",
         "yearly": dollars(year) if totals else "—",
         "other_months": year - totals.get(month, 0),
+        "other_expense_count": len(totals.keys() - {month}),
+        "investment_lines": investment_lines,
+        "investment_monthly": dollars(investment_totals[month]) if month in investment_totals else "—",
+        "investment_yearly": dollars(investment_year) if investment_totals else "—",
+        "other_investments": investment_year - investment_totals.get(month, 0),
+        "other_investment_count": len(investment_totals.keys() - {month}),
+        "allocated": dollars(allocated[month]) if month in allocated else "—",
+        "allocated_year": dollars(year + investment_year) if allocated else "—",
         "historical": dollars(annual[None]) if locked else None,
-        "locked": month in locked, "planned": month in totals, "count": len(totals),
-        "months": [{"date": d, "locked": d in locked, "total": dollars(totals[d]) if d in totals else "—"}
+        "locked": month in locked, "planned": month in allocated, "count": len(allocated),
+        "months": [{"date": d, "locked": d in locked, "total": dollars(allocated[d]) if d in allocated else "—"}
                    for d in dates],
     }
 
@@ -198,15 +237,17 @@ def budgets(request):
             categories = list(Category.objects.all())
             rows = list(MonthlyBudget.objects.filter(month__year=month.year).order_by("pk"))
             saved = {row.category_id: row for row in rows if row.month == month}
-            token = version(month, categories, saved)
-            form = BudgetForm(categories, saved, data if post else None, allow_new_basis=month >= today)
+            investments = list(MonthlyInvestmentPlan.objects.filter(month__year=month.year).order_by("pk"))
+            scheduled = {row.bucket: row for row in investments if row.month == month}
+            token = version(month, categories, saved, scheduled)
+            form = BudgetForm(categories, saved, scheduled, data if post else None, allow_new_basis=month >= today)
             if post:
-                if None in saved or not form.active:
+                if None in saved:
                     status = 403
                 elif token != data.get("version") or not form.complete():
                     status = 409
                 elif form.is_valid():
-                    form.save(month, saved)
+                    form.save(month, saved, scheduled)
                     success = True
     except (IntegrityError, ValidationError):
         status = 409
@@ -221,10 +262,10 @@ def budgets(request):
         return render(request, "myfinance/budget_conflict.html", {"month": month}, status=status)
     if success:
         planned = any(value is not None for value in form.cleaned_data.values()) or saved.keys() - form.active.keys()
-        action = "saved" if planned else "cleared" if saved else "left blank"
+        action = "saved" if planned else "cleared" if saved or scheduled else "left blank"
         messages.success(request, f"{month:%B %Y} budget {action}.")
         return redirect(f"{reverse('myfinance_budgets')}?month={month:%Y-%m}")
-    plan = overview(month, categories, rows, saved, form)
+    plan = overview(month, categories, rows, saved, investments, form)
     if plan["lines"] and not plan["locked"]:
         plan.update(spending_history(month, as_of, plan["lines"]))
     return render(request, "myfinance/budgets.html", {

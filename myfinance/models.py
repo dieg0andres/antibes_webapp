@@ -326,6 +326,8 @@ class MonthlyBudget(MoneyRecord):
         if others.filter(category__isnull=not historical).exists():
             raise ValidationError("A historical total and category budgets cannot share a month.")
         if historical:
+            if MonthlyInvestmentPlan.objects.filter(month=self.month).exists():
+                raise ValidationError("A historical total and investment plans cannot share a month.")
             if self.month >= timezone.localdate().replace(day=1):
                 raise ValidationError("Historical totals are only for past months.")
             if not Transaction.objects.filter(date__year=self.month.year, date__month=self.month.month).exists():

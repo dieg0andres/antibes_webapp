@@ -34,6 +34,13 @@ class InvestmentPlanTests(FinanceTestCase):
         with self.assertRaises(ValidationError):
             MonthlyInvestmentPlan.objects.create(month=month, bucket="roth", amount_cents=3300)
 
+    def test_historical_total_cannot_lock_a_month_with_a_schedule(self):
+        self.purchase()
+        month = date(2025, 12, 1)
+        MonthlyInvestmentPlan.objects.create(month=month, bucket="roth", amount_cents=0)
+        with self.assertRaisesMessage(ValidationError, "cannot share"):
+            MonthlyBudget.objects.create(month=month, amount_cents=3500000)
+
     def test_staff_access_is_permissioned_read_only_and_preview_is_redacted(self):
         row = MonthlyInvestmentPlan.objects.create(month=date(2027, 3, 1), bucket="bridge", amount_cents=728561)
         listing = admin_url(MonthlyInvestmentPlan, "changelist")
