@@ -127,6 +127,7 @@
 .answer dt, .answer dd, .match { border-top:1px solid var(--line); padding:9px 0; }
 .answer dt { color:var(--secondary); }
 .answer dd { margin:0; font-weight:600; text-align:right; max-width:300px; }
+.answer .goal-results dd { max-width:min(65vw, 440px); }
 .match small { display:block; margin-top:3px; }
 @media(max-width:600px) {
   .draft, .answer, #message { padding:14px; }
@@ -137,6 +138,9 @@
   .fields input:not([type=checkbox]), .fields select, .fields textarea { font-size:16px; min-height:44px; }
   .compose-row button { font-size:13px; min-width:72px; padding:0 10px; }
   .answer dd { max-width:40vw; }
+  .answer .goal-results { grid-template-columns:1fr; }
+  .answer .goal-results dt { padding-bottom:3px; }
+  .answer .goal-results dd { max-width:none; padding-top:0; text-align:left; border:0; }
 }
 @media(max-width:375px) {
   .compose-row button { font-size:12px; }

@@ -104,7 +104,7 @@ function report(result) {
     card.append(answerText("p", result.text));
   }
   if (result.rows?.length) {
-    const pairs = node("dl", "");
+    const pairs = node("dl", "", result.context?.report === "investment_goals" ? "goal-results" : "");
     for (const row of result.rows) pairs.append(answerText("dt", row.label), answerText("dd", row.value));
     card.append(pairs);
   }

@@ -73,7 +73,7 @@ class AnalystTests(FinanceTestCase):
         def scenario(instructions, data, tools, execute, schema, **kwargs):
             self.assertIn("$12.00", data["history"][0]["answer"])
             self.assertEqual({t["name"] for t in tools}, {"activity", "calculate", "monthly_budget", "coverage",
-                                                        "household", "benchmark", "recurring_cost"})
+                                                        "household", "benchmark", "recurring_cost", "investments"})
             request = dict(data["previous_filters"], exclude_months=["2025-02"])
             report = execute("activity", dict(request, details=False))
             self.assertEqual(report["refs"]["r1.total_cents"], "$20.00")

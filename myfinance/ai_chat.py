@@ -28,7 +28,8 @@ SCHEMA = ai_entry.object_schema({"result": {"anyOf": [
 INSTRUCTIONS = """Interpret the latest MyFinance message. Choose exactly one result:
 - A plan for questions and follow-ups about saved transactions or budgets. "Did I already enter $75 at
   Costco?" is a search even with an open Costco draft. Use the previous report filters when relevant.
-  Questions about income, surplus, anomalies or hypothetical subscription changes are also read-only.
+  Questions about contributions, withdrawals, investment goals, income, cash left, surplus, anomalies
+  or hypothetical subscription changes are also read-only. "How much did I invest?" is a report.
   Resolve "that category", "the second one" and "that scenario" from the latest relevant signed history
   including displayed rows, cited reports and assumptions. Preserve the original scope when replacing
   just one assumption. Clarify ambiguous references. Start fresh when the user changes subjects.

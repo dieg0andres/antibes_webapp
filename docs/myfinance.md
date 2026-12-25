@@ -27,6 +27,24 @@ amount, source, type and classification of each suggestion.
   subcategory and direction under **Edit details**. Use a positive dollar
   amount for either direction. **Save transaction** records the movement
   after your review. Moves between investment accounts are ordinary transfers.
+- Ask “How much have I invested this year?” or “How does that compare with
+  last year?” Astra uses saved investment transactions. It subtracts
+  withdrawals in the period when the money returned. Ask for contributions
+  or withdrawals separately to see the gross amount. For example, “How much
+  have I contributed to Sergio’s 529?” refers to the Sergio subcategory.
+  An ordinary transfer or an expense with a similar name stays out.
+- Ask “How far am I from my retirement bridge goal?” or “Which investment
+  goals have I met this year? Show the breakdown.” Retirement combines
+  Roth and Bridge unless you name one. The annual target sums the saved
+  goals. Only positive goals count toward the number reached. Investment
+  progress measures net contributions and excludes market gains and losses.
+- Ask “What percentage of net income have we invested this year?” or “After
+  expenses and investments, how much cash have we generated this year?”
+  These use the dashboard’s recorded household income and activity through
+  today, including the open month. Missing income months prevent a result.
+  Zero income still allows a cash calculation but has no investment rate.
+  Withdrawals add cash back without increasing income. Ask for **surplus**
+  for the separate matched-month calculation before investments.
 - For a long paste, use one transaction and amount per line. Put shared
   details such as “Yesterday on my Apple Card” on their own line above or
   below the list. The browser groups entries into small requests. Each group
@@ -564,6 +582,7 @@ source .venv/bin/activate
 unset SQLITE_PATH
 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_analyst_cases myfinance.test_ai_restaurants
 MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_ai_merchants
+MYFINANCE_EVAL_LIVE=1 python manage.py test myfinance.test_ai_investments
 ```
 
 `myfinance.test_analyst_insights` adds 25 questions about drivers, offsets,
