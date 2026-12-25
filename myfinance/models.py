@@ -116,7 +116,24 @@ class MoneyRecord(FinanceModel):
         super().clean_fields(exclude=exclude)
 
 
+class InvestmentBucket(models.TextChoices):
+    ROTH = "roth", "Retirement - Roth"
+    BRIDGE = "bridge", "Retirement - Bridge"
+    SERGIO = "sergio", "Sergio"
+    OTHER = "other", "Other"
+
+
+class InvestmentDirection(models.TextChoices):
+    CONTRIBUTION = "contribution", "Contribution"
+    WITHDRAWAL = "withdrawal", "Withdrawal"
+
+
 class TransactionQuerySet(models.QuerySet):
+    def of_type(self, entry_type):
+        if entry_type == "investment":
+            return self.exclude(investment_bucket="")
+        return self.filter(kind=entry_type, investment_bucket="")
+
     def spending_cents(self):
         return self.aggregate(total=Sum(
             models.Case(
@@ -124,6 +141,15 @@ class TransactionQuerySet(models.QuerySet):
                 models.When(kind=Transaction.Kind.REFUND, then=-F("amount_cents")),
                 default=0, output_field=models.BigIntegerField(),
             ), default=0,
+        ))["total"]
+
+    def net_invested_cents(self):
+        """None for no investment activity. A withdrawal reduces the amount invested."""
+        return self.exclude(investment_bucket="").aggregate(total=Sum(
+            models.Case(
+                models.When(investment_direction=InvestmentDirection.WITHDRAWAL, then=-F("amount_cents")),
+                default=F("amount_cents"), output_field=models.BigIntegerField(),
+            )
         ))["total"]
 
 
@@ -137,6 +163,10 @@ class Transaction(MoneyRecord):
     # Row number in the frozen ExpensesDB snapshot. Manual entries have no row.
     expensesdb_row = models.PositiveIntegerField("ExpensesDB row", unique=True, null=True, editable=False)
     kind = models.CharField(max_length=8, choices=Kind, default=Kind.EXPENSE)
+    # Investment movements are transfers. Their classification is independent of
+    # the categories used by monthly expense budgets and spending reports.
+    investment_bucket = models.CharField("investment subcategory", max_length=12, choices=InvestmentBucket, blank=True)
+    investment_direction = models.CharField(max_length=12, choices=InvestmentDirection, blank=True)
     source = models.ForeignKey(Source, on_delete=models.PROTECT, related_name="transactions")
     subcategory = models.ForeignKey(Subcategory, on_delete=models.PROTECT, related_name="transactions",
                                    blank=True, null=True)
@@ -156,11 +186,26 @@ class Transaction(MoneyRecord):
                 ),
                 name="classified_spending_or_transfer",
             ),
+            models.CheckConstraint(
+                condition=Q(investment_bucket="", investment_direction="") | Q(
+                    kind="transfer", subcategory__isnull=True, amount_cents__gt=0,
+                    investment_bucket__in=InvestmentBucket.values,
+                    investment_direction__in=InvestmentDirection.values,
+                ),
+                name="valid_investment_transfer",
+            ),
         ]
 
     def clean(self):
         self.merchant = (self.merchant or "").strip()
         self.check_choices("source", "subcategory")
+        if self.investment_bucket or self.investment_direction:
+            if self.kind != self.Kind.TRANSFER or self.subcategory_id:
+                raise ValidationError("An investment cannot also have a spending classification.")
+            if not self.investment_bucket or not self.investment_direction:
+                raise ValidationError("Choose both an investment subcategory and a direction.")
+            if self.amount_cents == 0:
+                raise ValidationError("Enter an investment amount greater than zero.")
         if self.kind in (self.Kind.EXPENSE, self.Kind.REFUND):
             errors = {}
             if not self.merchant:
@@ -174,8 +219,36 @@ class Transaction(MoneyRecord):
     def category(self):
         return self.subcategory.category if self.subcategory_id else None
 
+    @property
+    def entry_type(self):
+        return "investment" if self.investment_bucket else self.kind
+
+    @property
+    def type_label(self):
+        return self.get_investment_direction_display() if self.investment_bucket else self.get_kind_display()
+
+    @property
+    def merchant_label(self):
+        return self.merchant or ("Investments" if self.investment_bucket else self.get_kind_display())
+
+    @property
+    def reduces_total(self):
+        return self.kind == self.Kind.REFUND or self.investment_direction == InvestmentDirection.WITHDRAWAL
+
+    @property
+    def category_label(self):
+        if self.investment_bucket:
+            return "Investments"
+        return self.category.name if self.category else ""
+
+    @property
+    def subcategory_label(self):
+        if self.investment_bucket:
+            return self.get_investment_bucket_display()
+        return self.subcategory.name if self.subcategory else ""
+
     def __str__(self):
-        return f"{self.date} · {self.get_kind_display()} #{self.pk}"
+        return f"{self.date} · {self.type_label} #{self.pk}"
 
 
 class MonthlyBudget(MoneyRecord):

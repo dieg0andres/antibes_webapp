@@ -2,7 +2,7 @@ import {breakdown, group, label, member, money, prepare, ratio, series, shift, s
 import {donut, plot, svg} from "./charts.js?v=3";
 import {categoryTable} from "./category_table.js?v=3";
 import {drawer} from "./drilldown.js?v=6";
-import {transactionEditor} from "./transaction_editor.js?v=1";
+import {transactionEditor} from "./transaction_editor.js?v=2";
 import {explorer} from "./pivot.js";
 import {$, active, amount, button, day, el, empty, icon, link, options, pct, read, swatch, track} from "./dashboard_ui.js";
 

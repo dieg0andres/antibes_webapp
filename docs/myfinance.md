@@ -621,7 +621,7 @@ uses the Antibes private password and shares SQLite records with Django admin.
   menu offers both directions for every column, including on phones. The list
   starts with the newest transactions. Changing the sort returns to page one.
   Changing or clearing filters keeps the selected order.
-- Refunds sort below zero. Transfers sort by their displayed amount.
+- Refunds and investment withdrawals sort below zero. Ordinary transfers sort by their displayed amount.
   Unclassified transfers come last when sorting by category in either direction.
   Ties on merchant, category, source or amount show the newest entry first.
 - Search merchants, descriptions, comments, categories, subcategories and
@@ -630,7 +630,7 @@ uses the Antibes private password and shares SQLite records with Django admin.
   spending include all matches across pages. Refunds reduce spending and
   transfers are excluded. Search terms stay out of the URL.
 - Select **Add transaction** or open `/personal_finance/add/` directly.
-  Enter an unsigned amount and choose Expense, Refund or Transfer. The date
+  Enter an unsigned amount and choose Expense, Refund, Transfer or Investments. The date
   starts on today in Houston. Select a merchant suggestion with a tap or
   the arrow keys and Enter, or type a new name. For new entries, choose
   from the merchant’s three most frequent active category and subcategory
@@ -654,9 +654,33 @@ uses the Antibes private password and shares SQLite records with Django admin.
   sort order or page clears the selection. Choose **Delete**, review the
   entries, then confirm. If any selected transaction has changed or disappeared,
   the whole deletion stops. Reload and review the entries again.
-- Deleting a transaction changes spending totals and leaves budget amounts
+- Deleting a transaction updates its applicable totals and leaves budget amounts
   and statement review history intact. Uploading the same reviewed PDF again
   won’t restore a deleted purchase.
+
+### Investments in Transactions
+
+Choose **Investments** when adding or editing a transaction. Select **Retirement - Roth**,
+**Retirement - Bridge**, **Sergio** or **Other**. Enter a positive amount and choose
+**Contribution** for money sent to an investment or **Withdrawal** for money
+returned to checking. The institution, description and comments are optional.
+Use the checking side of the movement once. Moving money between investment
+accounts stays an ordinary transfer.
+
+- **Net invested** totals contributions less withdrawals across all matching
+  records, including other pages. A negative amount means more came back than
+  went out during the selection. This measures cash movements, not account value.
+- Choose **Investments** in the type filter to narrow by subcategory or direction.
+  Search also matches investment names and directions. Duplicate checks distinguish
+  directions and subcategories.
+- Correct an existing expense by opening it and changing its type to **Investments**.
+  Saving replaces its expense classification and preserves the record. Reclassifying
+  as an expense again requires a merchant and spending subcategory.
+- Investment movements are tagged transfers. They stay out of income, net spending,
+  and monthly expense budgets. Existing records and budget allocations stay unchanged
+  until you edit them.
+- Statement review has no investment option yet. Exclude a manually recorded movement
+  from the statement review to avoid counting it again as spending or income.
 
 ## Monthly budgets
 

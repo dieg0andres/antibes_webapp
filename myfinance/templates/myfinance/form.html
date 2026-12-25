@@ -22,12 +22,17 @@
     <div><label for="id_date">Date</label>{{ form.date }}{{ form.date.errors }}</div>
   </div>
   <div class="picker">
-    <label for="id_merchant">Merchant</label>{{ form.merchant }}{{ form.merchant.errors }}
+    <label for="id_merchant"><span data-merchant-label>Merchant</span></label>{{ form.merchant }}{{ form.merchant.errors }}
     <div id="suggestions" role="listbox" aria-label="Merchants" hidden></div>
   </div>
-  <div class="pair classification-fields">
+  <div class="pair classification-fields" data-spending-fields>
     <div><label for="id_category">Category</label>{{ form.category }}{{ form.category.errors }}</div>
     <div><label for="id_subcategory">Subcategory</label>{{ form.subcategory }}{{ form.subcategory.errors }}</div>
+  </div>
+  <div class="pair classification-fields" data-investment-fields>
+    <div><label for="id_investment_bucket">Investment subcategory</label>{{ form.investment_bucket }}{{ form.investment_bucket.errors }}</div>
+    <div><label for="id_investment_direction">Direction</label>{{ form.investment_direction }}{{ form.investment_direction.errors }}</div>
+    <p>Contributions and withdrawals stay out of spending and income.</p>
   </div>
   <div><label for="id_source">Source</label>{{ form.source }}{{ form.source.errors }}</div>
   <details {% if form.description.value or form.comments.value or form.description.errors or form.comments.errors %}open{% endif %}>
@@ -36,7 +41,7 @@
     <label for="id_comments">Comments</label>{{ form.comments }}{{ form.comments.errors }}
   </details>
   {% if duplicate %}
-    <div class="warning" role="alert">A transaction with this merchant, type, amount, date and source already exists.
+    <div class="warning" role="alert">{% if form.instance.investment_bucket %}A matching {{ form.instance.type_label|lower }} for {{ form.instance.subcategory_label }} already exists.{% else %}A transaction with this merchant, type, amount, date and source already exists.{% endif %}
       <label><input type="checkbox" name="confirm" value="{{ duplicate }}"> Save this separate transaction anyway</label>
     </div>
   {% endif %}

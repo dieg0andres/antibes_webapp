@@ -117,7 +117,8 @@ Set dates for the requested periods. Trends show up to 50 calendar periods in ch
 of limit. For top or bottom months/years use order=largest or smallest and limit for the list length.
 For the highest or lowest month/year alone use answer, rank=1 and order=largest or smallest.
 metric=spending (default) nets expenses less refunds excluding transfers. expense means gross purchases only,
-refund means money returned, transfer means movements, all includes transfers in lists and counts only.
+refund means money returned, transfer means ordinary transfers excluding investments, all includes
+transfers and investment movements in lists and counts only. Investment totals are unavailable.
 Use merchant for a literal substring of the merchant name, notes for description/comment substring only,
 min_cents / max_cents for inclusive unsigned amount filters. Only use supplied IDs. Include archived choices
 for historical reporting. When a label matches a subcategory across categories, use subcategory_name
@@ -266,7 +267,7 @@ def _scope(plan, scope):
     if plan["metric"] == "spending":
         rows = rows.exclude(kind=Transaction.Kind.TRANSFER)
     elif plan["metric"] != "all":
-        rows = rows.filter(kind=plan["metric"])
+        rows = rows.of_type(plan["metric"])
     if plan["exclude_months"]:
         months = sorted(set(plan["exclude_months"]))
         rows = rows.alias(month_start=TruncMonth("date")).exclude(month_start__in=[m + "-01" for m in months])
@@ -383,9 +384,10 @@ def _details(rows, plan, facts):
                    .order_by(*ORDER[plan["order"]])[:plan["limit"]])
     facts["detail_amounts"] = [-r.amount_cents if r.kind == "refund" else r.amount_cents for r in records]
     return [{
-        "id": row.pk, "date": row.date.isoformat(), "merchant": row.merchant or "Transfer",
+        "id": row.pk, "date": row.date.isoformat(), "merchant": row.merchant_label,
         "amount": dollars(-row.amount_cents if row.kind == "refund" else row.amount_cents),
-        "category": "Transfer" if row.kind == "transfer" else str(row.subcategory),
+        "category": (f"Investments / {row.subcategory_label} · {row.type_label}" if row.investment_bucket
+                     else "Transfer" if row.kind == "transfer" else str(row.subcategory)),
         "source": row.source.name,
     } for row in records]
 
@@ -418,6 +420,9 @@ def _single(rows, plan):
     amount = dollars(row.amount_cents)
     merchant = row.merchant or "a transfer"
     category = str(row.subcategory) if row.subcategory else "Transfer"
+    if row.investment_bucket:
+        category = f"Investments / {row.subcategory_label}"
+        merchant = row.merchant or f"an investment {row.type_label.lower()}"
     if len(fields) == 1:
         return {
             "merchant": f"That was {merchant}.",
@@ -429,6 +434,8 @@ def _single(rows, plan):
     if set(fields) == {"merchant", "date", "amount"} and row.merchant and row.kind == "expense":
         return f"That was {row.merchant} on {day}, for {amount}."
     label = {"expense": "purchase", "refund": "refund", "transfer": "transfer"}[row.kind]
+    if row.investment_bucket:
+        label = f"investment {row.type_label.lower()}"
     position = {"largest": "largest", "smallest": "smallest", "latest": "most recent", "oldest": "earliest"}[order]
     if rank > 1:
         position = _ordinal(rank) + (" " if order == "latest" else "-") + position

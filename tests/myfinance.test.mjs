@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { batchDefaults, matches, transactionState } from "../myfinance/static/myfinance/transaction_editor.js";
+import { batchDefaults, matches, syncEntryFields, transactionState } from "../myfinance/static/myfinance/transaction_editor.js";
 import { selectionState } from "../myfinance/static/myfinance/transaction_selection.js";
 
 test("page selection distinguishes none, some and all without rounding transaction IDs", () => {
@@ -44,6 +44,34 @@ test("only date, source and type carry forward in a batch", () => {
   const saved = new URLSearchParams({...batch, amount: "1.23", merchant: "Market",
     category: "2", subcategory: "5", description: "Receipt", comments: "Notes", confirm: "accepted"});
   assert.deepEqual(batchDefaults(saved), batch);
+  saved.set("kind", "investment");
+  saved.set("investment_bucket", "roth");
+  saved.set("investment_direction", "withdrawal");
+  assert.deepEqual(batchDefaults(saved), {...batch, kind:"investment"});
+});
+
+test("switching type submits only the relevant classification and preserves unsaved choices", () => {
+  const fields = {kind:{value:"expense"}, category:{value:"3"}, subcategory:{value:"4"}, merchant:{},
+    investment_bucket:{value:"bridge"}, investment_direction:{value:"withdrawal"}};
+  const nodes = {"[data-spending-fields]":{}, "[data-investment-fields]":{}, "[data-merchant-label]":{}};
+  const form = {elements:fields, querySelector:key => nodes[key]};
+  for (const kind of ["expense", "investment", "transfer", "investment", "refund"]) {
+    fields.kind.value = kind;
+    syncEntryFields(form);
+    const investing = kind === "investment";
+    assert.equal(nodes["[data-investment-fields]"].hidden, !investing);
+    assert.equal(nodes["[data-spending-fields]"].hidden, investing);
+    assert.equal(fields.merchant.required, ["expense", "refund"].includes(kind));
+    assert.equal(fields.category.disabled, investing);
+    assert.equal(fields.subcategory.disabled, investing);
+    assert.equal(fields.investment_direction.required, investing);
+    assert.equal(fields.investment_bucket.required, investing);
+    assert.equal(fields.investment_direction.disabled, !investing);
+    assert.equal(fields.investment_bucket.disabled, !investing);
+    assert.equal(fields.investment_bucket.value, "bridge");
+    assert.equal(fields.investment_direction.value, "withdrawal");
+    assert.equal(fields.subcategory.value, "4");
+  }
 });
 
 test("unsaved changes include classifications and notes but ignore metadata and reverted edits", () => {
@@ -54,7 +82,7 @@ test("unsaved changes include classifications and notes but ignore metadata and 
   data.set("confirm", "accepted");
   assert.equal(transactionState(data), original);
   for (const name of ["kind", "date", "amount", "merchant", "category", "subcategory",
-    "source", "description", "comments"]) {
+    "investment_bucket", "investment_direction", "source", "description", "comments"]) {
     const changed = new URLSearchParams(data);
     changed.set(name, "edited");
     assert.notEqual(transactionState(changed), original);

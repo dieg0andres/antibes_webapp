@@ -6,7 +6,10 @@
   {% if page %}
     <label class="select-page"><input type="checkbox" id="select-page" autocomplete="off">Select this page</label>
   {% endif %}
-  <div>Net spending <strong>{{ net }}</strong></div>
+  <div class="ledger-totals">
+    {% if invested %}<span>Net invested <strong>{{ invested }}</strong></span>{% endif %}
+    {% if not investments_only %}<span>Net spending <strong>{{ net }}</strong></span>{% endif %}
+  </div>
 </div>
 {% if filters.errors %}
   <p class="empty" role="alert">A filter is no longer available. Clear the filters and try again.</p>
@@ -31,28 +34,28 @@
           <td class="merchant">
             <label class="select-row">
               <input type="checkbox" value="{{ item.pk }}" autocomplete="off"
-                     aria-label="Select {{ item.merchant|default:item.get_kind_display }}, {{ item.date|date:'M j, Y' }}, {{ item.source }}, {{ item.get_kind_display }} {{ item.amount }}">
+                     aria-label="Select {{ item.merchant_label }}{% if item.investment_bucket %} {{ item.subcategory_label }}{% endif %}, {{ item.date|date:'M j, Y' }}, {{ item.source }}, {{ item.type_label }} {{ item.amount }}">
             </label>
             <span class="badge {{ item.symbol }}"><svg class="icon"><use href="#{{ item.symbol }}"/></svg></span>
             <div>
-              <a data-editor href="{% url 'myfinance_edit' item.pk %}" aria-label="Edit {{ item.merchant|default:item.get_kind_display }} on {{ item.date|date:'M j, Y' }} for {{ item.amount }}">{{ item.merchant|default:item.get_kind_display }}</a>
+              <a data-editor href="{% url 'myfinance_edit' item.pk %}" aria-label="Edit {{ item.merchant_label }}{% if item.investment_bucket %} {{ item.subcategory_label }} {{ item.type_label }}{% endif %} on {{ item.date|date:'M j, Y' }} for {{ item.amount }}">{{ item.merchant_label }}</a>
               {% if sort_column == 'category' %}
-                <span class="compact">{{ item.category.name|default:"Uncategorized" }}</span>
+                <span class="compact">{{ item.category_label|default:"Uncategorized" }}</span>
               {% endif %}
               <span class="compact">
                 {% if sort_column == 'source' %}
-                  {{ item.source }} · {{ item.subcategory.name|default:item.get_kind_display }}
+                  {{ item.source }} · {{ item.subcategory_label|default:item.type_label }}
                 {% else %}
-                  {{ item.subcategory.name|default:item.get_kind_display }} · {{ item.source }}
+                  {{ item.subcategory_label|default:item.type_label }} · {{ item.source }}
                 {% endif %}
               </span>
             </div>
           </td>
           <td class="date">{{ item.date|date:"M j, Y" }}</td>
-          <td class="classification">{{ item.category.name|default:"—" }}<small>{{ item.subcategory.name }}</small></td>
+          <td class="classification">{{ item.category_label|default:"—" }}<small>{{ item.subcategory_label }}</small></td>
           <td class="source">{{ item.source }}</td>
-          <td class="number {{ item.kind }}">{% if item.kind == "refund" %}−{% endif %}{{ item.amount }}
-            {% if item.kind != "expense" %}<small>{{ item.get_kind_display }}</small>{% endif %}
+          <td class="number {{ item.entry_type }}">{% if item.reduces_total %}−{% endif %}{{ item.amount }}
+            {% if item.kind != "expense" %}<small>{{ item.type_label }}</small>{% endif %}
           </td>
           <td class="edit"><svg class="icon"><use href="#pencil"/></svg></td>
         </tr>
