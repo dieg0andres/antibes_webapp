@@ -115,7 +115,14 @@
 .draft-actions { justify-content:flex-end; gap:22px; margin-top:10px; }
 .discard { min-height:40px; }
 .saved { color:var(--accent); margin:10px 0; }
-.answer p { line-height:1.65; font-size:15px; white-space:pre-line; }
+.answer p, .answer li { line-height:1.65; font-size:15px; white-space:pre-line; }
+.answer h2 { font-size:18px; line-height:1.4; margin:0 0 14px; }
+.answer ol { margin:0; padding-left:1.5em; }
+.answer li { padding-left:4px; }
+.answer li + li { margin-top:12px; }
+.answer li::marker { color:var(--accent); font-weight:700; }
+.answer ol + p, .answer details p { color:var(--secondary); font-size:14px; }
+.answer ol + p { margin-top:14px; }
 .answer dl { margin:14px 0 0; display:grid; grid-template-columns:minmax(0,1fr) minmax(28%,auto); }
 .answer dt, .answer dd, .match { border-top:1px solid var(--line); padding:9px 0; }
 .answer dt { color:var(--secondary); }

@@ -196,6 +196,31 @@ class AnalystTests(FinanceTestCase):
             with self.subTest(extra=extra[:60]), self.assertRaises((ValueError, KeyError)):
                 inquiry.finish({"primary": 1, "answer": "{{r1.total_cents}}.\n" + extra}, synthesis=True)
 
+    def test_review_accepts_one_point_and_removes_only_duplicate_findings(self):
+        for month in (9, 10, 11):
+            self.purchase(date=date(2026, month, 1), amount_cents=500)
+        inquiry = ai_analysis.Investigation("2026-12-21")
+        request = dict(plan(group_by="month", start="2026-09-01", end="2026-10-31"), details=False)
+        inquiry.execute("activity", request)
+        inquiry.execute("activity", request)
+
+        def review(text):
+            return inquiry.finish({"primary": 1, "answer": text}, synthesis=True)["text"]
+
+        first, second = "{{r1.group_1_cents}}.", "{{r1.group_2_cents}}."
+        single = review(first)
+        self.assertEqual(review("1) " + first), single)
+        self.assertEqual(review("1. " + first + "\n2. " + first), single)
+        self.assertEqual(review(first + " " + first), single)
+        self.assertEqual(inquiry.finish({"primary": 1, "answer": first + " " + first})["text"], single)
+        result = review("Two months.\n1. " + first + "\n2. {{r2.group_1_cents}}.\n3. " + second)
+        self.assertEqual(result, "Two months.\n1. " + single + "\n2. " + review(second))
+        self.assertEqual(result.count("$5.00"), 2)
+        for bad in ("1. Travel cost " + first, "1. " + first + " Save $42.",
+                    "1. " + first + "\n2. Food rose by " + first):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                review(bad)
+
     def test_failed_review_uses_only_exact_verified_figures(self):
         for month, actual in [(9, 37050), (10, 30800), (11, 53100)]:
             self.purchase(date=date(2026, month, 10), amount_cents=actual)

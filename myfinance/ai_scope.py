@@ -17,6 +17,9 @@ FIELDS = {
 }
 EXCLUSIONS = {"type": "array", "items": object_schema(FIELDS), "maxItems": 24}
 INSTRUCTIONS = """For requests to exclude activity:
+- Distinguish a filter from a what-if comparison. To measure the impact of removing a subset
+  against the original, use investigate with the original scope and no new exclusions. The analyst
+  needs both amounts. Keep existing chat exclusions. For only the filtered result use the rules below.
 - chat_exclusions is the complete standing list. MyFinance applies it automatically to reports, never drafts.
   Normally return just a plan. Do NOT copy standing rules into plan filters or restore cleared rules from history.
   Use the plan's exclude_months for one-off month exclusions and follow-ups to that report.
