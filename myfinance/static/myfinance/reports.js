@@ -42,13 +42,19 @@ export function prepare(raw, selected = "") {
     ...row, year: row.month.slice(0, 4), category: row.category == null ? null : String(row.category),
     value: BigInt(row.cents),
   }));
-  const periods = new Set([...transactions, ...budgets].map(row => row.month));
+  const investments = (raw.investments || []).map(row => ({
+    ...row, month: row.date.slice(0, 7), source: String(row.source),
+    merchant: row.merchant || raw.investment_buckets[row.bucket],
+    value: BigInt(row.cents) * (row.direction === "withdrawal" ? -1n : 1n),
+  }));
+  const periods = new Set([...transactions, ...budgets, ...investments].map(row => row.month));
+  for (const key of [...Object.keys(raw.investment_goals || {}), ...Object.keys(raw.income || {})]) periods.add(key);
   const today = raw.today.slice(0, 7);
   periods.add(today);
   if (/^[1-9][0-9]{3}(-(0[1-9]|1[0-2]))?$/.test(selected)) periods.add(selected);
   const years = [...new Set([...periods].map(key => key.slice(0, 4)))].sort();
   const months = years.flatMap(year => Array.from({length: 12}, (_, i) => shift(year + "-01", i)));
-  return {...raw, transactions, budgets, years, months, latest: transactions[0]?.month || today};
+  return {...raw, transactions, investments, budgets, years, months, latest: transactions[0]?.month || today};
 }
 
 export function group(items, key) {
@@ -119,16 +125,17 @@ export function unbudgeted(data, period, category = "") {
 }
 
 export function series(data, selected, range, category) {
+  const dimension = range === "years" ? "year" : "month";
   let keys;
-  if (range === "years") keys = data.years;
-  else if (range === "all") {
-    const active = new Set([...data.transactions, ...data.budgets].map(row => row.month));
-    keys = data.months.filter(key => active.has(key));
+  if (range === "years" || range === "all") {
+    // Goal-only years belong in the picker without adding spurious drops to the spending trend.
+    const active = new Set([...data.transactions, ...data.budgets].map(row => row[dimension]));
+    if (range === "years") active.add(data.today.slice(0, 4));
+    keys = (range === "years" ? data.years : data.months).filter(key => active.has(key));
   } else {
     const end = selected.length === 4 ? selected + "-12" : selected;
     keys = Array.from({length: 12}, (_, i) => shift(end, i - 11));
   }
-  const dimension = range === "years" ? "year" : "month";
   const scope = slice(data, "", category);
   const actual = group(scope.transactions, dimension);
   const plans = group(scope.budgets, dimension);

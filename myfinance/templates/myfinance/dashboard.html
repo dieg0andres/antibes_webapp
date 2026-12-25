@@ -3,9 +3,9 @@
 {% block title %}Dashboard{% endblock %}
 {% block styles %}
   <link rel="stylesheet" href="{% static 'myfinance/transaction_editor.css' %}?v=2">
-  <link rel="stylesheet" href="{% static 'myfinance/dashboard.css' %}?v=6">
+  <link rel="stylesheet" href="{% static 'myfinance/dashboard.css' %}?v=7">
 {% endblock %}
-{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}?v=7"></script>{% endblock %}
+{% block assets %}<script type="module" src="{% static 'myfinance/dashboard.js' %}?v=8"></script>{% endblock %}
 {% block actions %}
   <button id="refresh" class="icon-btn" title="Refresh from SQLite" aria-label="Refresh dashboard"><svg class="icon"><use href="#refresh-icon"/></svg></button>
   <a class="primary" href="{% url 'myfinance_add' %}" data-editor aria-haspopup="dialog" aria-label="Add transaction"><svg class="icon"><use href="#plus"/></svg><span>Add <span class="wide">transaction</span></span></a>
@@ -72,6 +72,20 @@
       <div id="mix"></div>
     </section>
   </div>
+  {% include "myfinance/investment_icons.html" %}
+  <div class="charts household">
+    <section class="glass" aria-labelledby="investment-heading">
+      <div class="section-head">
+        <div><h2 id="investment-heading">Investments</h2><small id="investment-period"></small></div>
+        <a class="link" id="manage-goals" href="{% url 'myfinance_investments' %}">Annual goals <svg class="icon" aria-hidden="true"><use href="#chevron"/></svg></a>
+      </div>
+      <div id="investment-progress"></div>
+    </section>
+    <section class="glass cash-panel" aria-labelledby="cash-heading">
+      <div><h2 id="cash-heading">Household cash flow</h2><small id="cash-period"></small></div>
+      <div id="cash-flow" data-income="{% url 'myfinance_income' %}"></div>
+    </section>
+  </div>
   <section class="glass analysis" aria-label="Explore spending">
     <div class="tabs" role="group" aria-label="Analysis view">
       <button data-tab="breakdown"><svg class="icon"><use href="#pie"/></svg><span id="split-title">Categories</span></button>
@@ -98,13 +112,13 @@
   </section>
   <footer>
     <span id="read"></span>
-    <span>Refunds reduce spending. Transfers are excluded.</span>
+    <span>Refunds reduce spending. Transfers and investments stay outside spending.</span>
     <a href="{% url 'myfinance_data' %}" id="json" target="_blank" rel="noopener">View JSON</a>
   </footer>
   <dialog id="drawer" aria-labelledby="detail-title">
     <div class="drawer-bar">
       <button id="back" class="link"><svg class="icon back"><use href="#chevron"/></svg>Back</button>
-      <button id="close" aria-label="Close details" class="icon-btn"><svg class="icon"><use href="#close"/></svg></button>
+      <button id="close-drawer" aria-label="Close details" class="icon-btn"><svg class="icon"><use href="#close"/></svg></button>
     </div>
     <div id="details" tabindex="-1"></div>
   </dialog>

@@ -1,5 +1,7 @@
 """Read-only reports over the same ledger as transaction and budget entry."""
 
+from collections import Counter
+
 from django.db import transaction
 from django.db.models import Max
 from django.http import Http404, JsonResponse
@@ -9,7 +11,10 @@ from django.views.decorators.http import require_safe
 
 from main.private_access import private_view
 
-from .models import Category, MonthlyBudget, Source, Subcategory, Transaction
+from .models import (
+    AnnualInvestmentGoal, Category, InvestmentBucket, MonthlyBudget, MonthlyIncome,
+    Source, Subcategory, Transaction,
+)
 from .views import SYMBOLS
 
 
@@ -21,6 +26,16 @@ def snapshot():
         "pk", "date", "kind", "amount_cents", "subcategory_id", "merchant", "source_id",
     )
     plans = MonthlyBudget.objects.order_by("month").values_list("month", "category_id", "amount_cents")
+    investments = Transaction.objects.of_type("investment").values_list(
+        "pk", "date", "investment_bucket", "investment_direction", "amount_cents", "merchant", "source_id",
+    )
+    goals = {}
+    for year, bucket, cents in AnnualInvestmentGoal.objects.values_list("year", "bucket", "amount_cents"):
+        goals.setdefault(str(year), {})[bucket] = str(cents)
+    # Send only monthly household totals. A recorded zero is different from a missing month.
+    income = Counter()
+    for month, cents in MonthlyIncome.objects.values_list("month", "amount_cents"):
+        income[month.strftime("%Y-%m")] += cents
     # The entry checkpoint includes transfers, even though the spending report excludes them.
     sources = list(Source.objects.annotate(latest=Max("transactions__date")).values_list("pk", "name", "latest"))
     now = timezone.localtime()
@@ -33,6 +48,14 @@ def snapshot():
                           for s in Subcategory.objects.all()},
         "sources": {pk: name for pk, name, _ in sources},
         "last_by_source": {pk: latest.isoformat() if latest else None for pk, _, latest in sources},
+        "income": {month: str(cents) for month, cents in income.items()},
+        "investment_buckets": dict(InvestmentBucket.choices),
+        "investment_goals": goals,
+        "investments": [
+            {"id": pk, "date": day.isoformat(), "bucket": bucket, "direction": direction,
+             "cents": str(cents), "merchant": merchant, "source": source}
+            for pk, day, bucket, direction, cents, merchant, source in investments
+        ],
         "transactions": [
             {"id": pk, "date": day.isoformat(), "kind": kind, "cents": str(cents),
              "subcategory": sub, "merchant": merchant, "source": source}
@@ -62,5 +85,7 @@ def data(request):
 def details(request, pk):
     if not 0 < pk < 2**63:
         raise Http404
-    row = get_object_or_404(Transaction.objects.exclude(kind=Transaction.Kind.TRANSFER), pk=pk)
+    rows = (Transaction.objects.of_type("investment") if request.GET.get("type") == "investment"
+            else Transaction.objects.exclude(kind=Transaction.Kind.TRANSFER))
+    row = get_object_or_404(rows, pk=pk)
     return JsonResponse({"description": row.description, "comments": row.comments})

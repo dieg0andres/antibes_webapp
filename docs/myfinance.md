@@ -621,6 +621,20 @@ can also be bookmarked, for example `/personal_finance/#2026-10`.
   Open a transaction for its description, comments and edit link. Edit
   directly on the dashboard. **Cancel** returns to the open details and
   **Save** refreshes the totals for your selected period and filters.
+- **Investments** shows progress against the selected year's goals. In monthly
+  view it counts contributions less withdrawals from January through the
+  selected month. Annual view covers the calendar year. Both stop at today's
+  date in Houston. **Annual goals** opens that year on the Investments page.
+  Select the overall amount or a subcategory to see its contributions,
+  withdrawals and individual transactions. Open a transaction to edit it.
+- **Household cash flow** uses the selected month or year through today. It
+  subtracts net spending from recorded take-home income, then subtracts net
+  investments. A withdrawal adds cash back without increasing income.
+  Both panels cover the whole household, even when spending is filtered.
+  If a month has no income entry, review the linked month before relying on
+  a balance. The dashboard leaves income and both balances blank until each
+  month has an entry. An explicit zero counts. Cash left reflects recorded
+  flows over the period and excludes opening account balances.
 - In **Categories** or **Subcategories**, click a column header to sort and
   click again to reverse the order. **Sort by** offers the same choices.
   The table starts with the highest net spending. Missing values sort last

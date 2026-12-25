@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.test import Client, override_settings
 from django.urls import reverse
 
-from .models import MonthlyBudget, Source, Transaction
+from .models import AnnualInvestmentGoal, MonthlyBudget, MonthlyIncome, Source, Transaction
 from .tests import FinanceTestCase
 
 
@@ -47,6 +47,10 @@ class DashboardTests(FinanceTestCase):
         page = self.client.get(self.url)
         self.assertTemplateUsed(page, "myfinance/dashboard.html")
         self.assertContains(page, "Pivot table")
+        self.assertContains(page, 'id="close-drawer"', count=1)
+        self.assertContains(page, 'id="close"', count=1)
+        self.assertContains(page, 'id="investment-progress"', count=1)
+        self.assertContains(page, 'id="cash-flow"', count=1)
         self.assertContains(page, 'href="' + self.data + '"')
         self.assertNotContains(page, "transactions.js")
         self.assertNotContains(page, "https://")
@@ -111,6 +115,54 @@ class DashboardTests(FinanceTestCase):
             str(self.source.pk): "2026-03-05", str(card.pk): "2026-02-01", str(empty.pk): None,
         })
         self.assertEqual(len(data["transactions"]), 2)
+
+    def test_investment_snapshot_is_separate_exact_and_omits_private_notes(self):
+        expense = self.purchase()
+        plain = self.purchase(kind="transfer", subcategory=None)
+        values = dict(kind="transfer", subcategory=None, investment_bucket="roth")
+        deposit = self.purchase(**values, investment_direction="contribution", amount_cents=9007199254740993,
+                                merchant="</script><b>IRA</b>", description="Private IRA", comments="Private detail")
+        withdrawal = self.purchase(**values, investment_direction="withdrawal", amount_cents=1050)
+        goal = AnnualInvestmentGoal.objects.create(year=2025, bucket="roth", amount_cents=9007199254740994,
+                                                   note="Private plan")
+        AnnualInvestmentGoal.objects.create(year=2027, bucket="other", amount_cents=0)
+        page = self.client.get(self.url)
+        data = self.client.get(self.data).json()
+        for text in [deposit.description, deposit.comments, goal.note]:
+            self.assertNotContains(page, text)
+            self.assertNotIn(text, str(data))
+        self.assertNotContains(page, deposit.merchant)
+        self.assertEqual(page.context["snapshot"]["investments"], data["investments"])
+        self.assertEqual(list(data["investment_buckets"]), ["roth", "bridge", "sergio", "other"])
+        self.assertEqual(data["investment_goals"], {"2025":{"roth":"9007199254740994"}, "2027":{"other":"0"}})
+        self.assertEqual([r["id"] for r in data["transactions"]], [expense.pk])
+        self.assertEqual([(r["id"], r["bucket"], r["direction"], r["cents"]) for r in data["investments"]],
+                         [(withdrawal.pk, "roth", "withdrawal", "1050"),
+                          (deposit.pk, "roth", "contribution", "9007199254740993")])
+        for row in (plain, expense):
+            self.assertEqual(self.client.get(self.detail(row.pk), {"type":"investment"}).status_code, 404)
+        self.assertEqual(self.client.get(self.detail(deposit.pk)).status_code, 404)
+        self.assertEqual(self.client.get(self.detail(deposit.pk), {"type":"investment"}).json(),
+                         {"description":deposit.description, "comments":deposit.comments})
+        withdrawal.delete()
+        goal.amount_cents = 1430
+        goal.save()
+        fresh = self.client.get(self.data).json()
+        self.assertEqual([r["id"] for r in fresh["investments"]], [deposit.pk])
+        self.assertEqual(fresh["investment_goals"]["2025"]["roth"], "1430")
+
+    def test_cash_flow_exposes_only_monthly_household_income_including_explicit_zero(self):
+        month = date(2026,12,1)
+        for person, bucket, amount in (("maureen","total",9007199254740993), ("diego","w2",150), ("diego","other",1)):
+            MonthlyIncome.objects.create(month=month, person=person, bucket=bucket, amount_cents=amount)
+        MonthlyIncome.objects.create(month=date(2027,1,1), person="diego", bucket="w2", amount_cents=0)
+        data = self.client.get(self.data).json()
+        self.assertEqual(data["income"], {"2026-12":"9007199254741144", "2027-01":"0"})
+        self.assertEqual(data["transactions"], [])
+        self.assertEqual(data["investments"], [])
+        self.assertEqual(data["budgets"], [])
+        for detail in ("maureen", "diego", "w2", "from_statements"):
+            self.assertNotIn(detail, str(data))
 
     def test_separate_budgets_exact_amounts_order_and_refresh(self):
         first = self.purchase(amount_cents=9007199254740993)
