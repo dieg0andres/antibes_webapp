@@ -278,6 +278,15 @@ li.task .task-title { -webkit-touch-callout: none; -webkit-user-select: none; us
 [data-theme="dark"] .pick-task[aria-checked="true"] .ring { color: var(--on-accent); }
 
 .picture-add { min-height: 40px; font-size: 15px; }
+#editor .picture-actions { gap: 6px; }
+#editor .picture-add { padding-inline: 6px; gap: 4px; font-size: 13px; min-height: 42px; }
+.picture-preview { width: 78px; height: 64px; }
+.document-file { height: 64px; }
+@media (max-width: 365px) {
+    #editor .picture-add .icon { display: none; }
+    .picture-preview { width: 66px; }
+    .document-file { padding-inline: 9px; max-width: 52vw; }
+}
 .take-photo { display: flex; }
 .picture-remove { width: 32px; height: 32px; }
 .picture-hint { display: none; }

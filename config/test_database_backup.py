@@ -85,6 +85,26 @@ class DatabaseBackupTests(TransactionTestCase):
             self.snapshot(8)
         self.assertEqual(set(self.daily.iterdir()), good)
 
+    def test_document_bytes_and_display_name_restore_with_the_same_snapshot_as_pictures(self):
+        image = self.picture()
+        doc = image.with_name("b" * 32 + ".bin")
+        doc.write_bytes(b"private notes")
+        with closing(sqlite3.connect(self.source)) as db:
+            db.execute("INSERT INTO mytodoist_taskimage (filename, document_name, task_id) "
+                       "SELECT ?, ?, id FROM mytodoist_task", (doc.name, "Notes.txt"))
+            db.commit()
+        snapshot = self.snapshot()
+        backup_database.verify(snapshot)
+        with ZipFile(snapshot.with_suffix(".pictures.zip")) as files:
+            self.assertEqual(files.namelist(), [image.name, doc.name])
+            self.assertEqual(files.read(doc.name), doc.read_bytes())
+        with closing(sqlite3.connect(snapshot)) as db:
+            self.assertEqual(db.execute("SELECT document_name FROM mytodoist_taskimage WHERE filename=?",
+                                        (doc.name,)).fetchone(), ("Notes.txt",))
+        doc.unlink()
+        with self.assertRaises(ValueError):
+            self.snapshot(1)
+
     def test_incomplete_publication_and_damaged_pair(self):
         self.picture()
         link = os.link

@@ -15,6 +15,7 @@ export const fixedViews = [
 
 export const key = item => item.route || (item.id ? item.kind + "/" + item.id : item.kind);
 const href = item => item.kind === "dashboard" ? "dashboard/" : "#" + key(item);
+const quickLink = '<a href="quick-add/">' + icon("sparkle", 19) + '<span>Quick Add</span></a>';
 export const countText = n => n + (n === 1 ? " task" : " tasks");
 
 function viewIcon(view, today) {
@@ -82,6 +83,7 @@ export function sideMarkup(data, view, today, folded) {
         <button class="quick-add" data-action="add" title="Add task (Q)">
             <span class="add-disc">${icon("plus", 14)}</span>Add task
         </button>
+        <div class="nav-row">${quickLink}</div>
         <button class="search-button" data-action="search">${icon("search", 19)}Search<kbd>⌘ K</kbd></button>
         ${fixedViews.slice(0, 4).map(link).join("")}
         ${link(fixedViews.find(v => v.kind === "dashboard"))}
@@ -122,6 +124,7 @@ function browse(data, today) {
     const favorites = [...data.projects, ...data.filters, ...data.labels].filter(item => item.favorite);
     const rows = (items, place) => items.map(i => itemRow(i, data.tasks, today, place)).join("");
     return `<div class="browse">
+        <div class="item-row">${quickLink}</div>
         ${rows(fixedViews.filter(v => ["inbox", "dashboard"].includes(v.kind)))}
         <section class="group"><h2 class="section-head">Favorites</h2>
             ${rows(favorites, "favorites") || '<p class="muted">Use … to add a project, label or filter here.</p>'}
@@ -173,9 +176,10 @@ function taskRow(task, {data, view, today, selection}) {
         title="Change repeat schedule">${icon("repeat", 14)}${esc(task.recurrence)}</button>` : "";
     const reminders = !completed && task.reminders?.length ? `<button data-action="reminders" ${id}
         title="Edit reminders">${icon("bell", 14)}${esc(reminderSummary(task.reminders, today, task.time))}</button>` : "";
-    const count = task.pictures?.length;
+    const count = (task.pictures?.length || 0) + (task.documents?.length || 0);
+    const noun = task.documents?.length ? "attachment" : "picture";
     const pictures = count ? `<button data-action="edit" class="picture-count" ${id}
-        aria-label="${count} picture${count === 1 ? "" : "s"}" title="View task pictures">${icon("picture", 14)}${count}</button>` : "";
+        aria-label="${count} ${noun}${count === 1 ? "" : "s"}" title="View task attachments">${icon(task.documents?.length ? "attach" : "picture", 14)}${count}</button>` : "";
     const metadata = date || repeat || reminders || pictures || labels.length || projectLink;
     if (selection) {
         const selected = selection.has(task.id);

@@ -13,7 +13,7 @@ from django.shortcuts import render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_safe
 
 from main.private_access import private_view
 from . import pictures
@@ -31,11 +31,19 @@ FORMS = {"task": TaskForm, "project": ProjectForm, "filter": FilterForm, "label"
 ASSET_ROOT = Path(__file__).with_name("static") / "mytodoist"
 APP_SHELL = (
     "mytodoist/templates/mytodoist/workspace.html",
+    "mytodoist/templates/mytodoist/quick_add.html",
     "mytodoist/templates/mytodoist/pwa_head.html",
     "main/templates/main/home_link.html",
     "main/templates/main/mytodoist_dashboard.html",
     "mytodoist/service-worker.js",
 )
+
+
+def editor_choices():
+    return {
+        "projects": list(Project.objects.order_by("id").values()),
+        "labels": list(Label.objects.order_by("id").values()),
+    }
 
 
 @transaction.atomic
@@ -45,17 +53,19 @@ def snapshot():
     labels = {}
     for task_id, label_id in Task.labels.through.objects.values_list("task_id", "label_id"):
         labels.setdefault(task_id, []).append(label_id)
-    attached = {}
-    for task_id, pk in TaskImage.objects.order_by("pk").values_list("task_id", "pk"):
-        attached.setdefault(task_id, []).append(pk)
+    attached, documents = {}, {}
+    for task_id, pk, name in TaskImage.objects.order_by("pk").values_list("task_id", "pk", "document_name"):
+        if name is None:
+            attached.setdefault(task_id, []).append(pk)
+        else:
+            documents.setdefault(task_id, []).append({"id": pk, "name": name})
     alerts = reminders.by_task()
     return {
-        "projects": list(Project.objects.order_by("id").values()),
-        "labels": list(Label.objects.order_by("id").values()),
+        **editor_choices(),
         "filters": list(SavedFilter.objects.order_by("id").values()),
         "tasks": [
             {**row, "labels": labels.get(row["id"], []), "reminders": alerts.get(row["id"], []),
-             "pictures": attached.get(row["id"], [])}
+             "pictures": attached.get(row["id"], []), "documents": documents.get(row["id"], [])}
             for row in Task.objects.order_by("id").values()
         ],
     }
@@ -100,7 +110,7 @@ def edit_selected_tasks(data):
 
 
 @transaction.atomic
-def edit(data, new_pictures=(), removed_pictures=()):
+def edit(data, new_attachments=(), removed_attachments=()):
     kind, action = data.get("kind"), data.get("action")
     if kind == "task" and action == "batch":
         return edit_selected_tasks(data)
@@ -126,7 +136,7 @@ def edit(data, new_pictures=(), removed_pictures=()):
         if kind == "task" and action == "save":
             if "reminders" in data:
                 reminders.replace(saved, data["reminders"])
-            pictures.update(saved, new_pictures, removed_pictures)
+            pictures.update(saved, new_attachments, removed_attachments)
         return saved.pk
     if action == "delete":
         item.delete()
@@ -190,19 +200,27 @@ def workspace_context(data):
     }
 
 
+@private_view
+@require_safe
+def quick_add(request):
+    # A blank capture only needs the pickers. Unlock is handled by private_view.
+    return render(request, "mytodoist/quick_add.html", workspace_context(editor_choices()))
+
+
 @require_http_methods(["GET", "HEAD", "POST"])
 @private_view
 def workspace(request):
     if request.method == "POST":
         try:
+            if request.FILES and (not set(request.FILES) <= {"pictures", "documents"}
+                                  or request.POST.get("kind") != "task" or request.POST.get("action") != "save"):
+                raise ValidationError("Attachments can only be added when saving a task.")
             if request.POST.get("kind") == "reminder" and request.POST.get("action") == "dismiss":
                 reminders.dismiss(request.POST.get("id", ""), request.POST.get("trigger"))
                 return JsonResponse({"ok": True})
-            if request.FILES and (set(request.FILES) != {"pictures"} or request.POST.get("kind") != "task"
-                                  or request.POST.get("action") != "save"):
-                raise ValidationError("Pictures can only be added when saving a task.")
-            with pictures.prepare(request.FILES.getlist("pictures")) as names:
-                item_id = edit(request.POST, names, request.POST.getlist("remove_picture"))
+            with pictures.prepare(request.FILES.getlist("pictures"), request.FILES.getlist("documents")) as names:
+                removals = request.POST.getlist("remove_picture") + request.POST.getlist("remove_document")
+                item_id = edit(request.POST, names, removals)
         except StaleEdit:
             return JsonResponse({"error": "This item changed. Reload the page before editing it."}, status=409)
         except ProtectedError:

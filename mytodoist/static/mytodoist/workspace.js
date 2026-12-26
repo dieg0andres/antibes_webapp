@@ -4,6 +4,7 @@ import {fixedViews, key, pageMarkup, projectRows, searchResults, sideMarkup, too
 import {collectionFields, displayMarkup, editorMarkup, labelOption, collectionAppearance, projectCaption, watchDraft} from "./editors.js";
 import {bindAppearance, bindIconSearch, collectionValues, renameCollection} from "./project-edit.js";
 import {enableQuickAdd} from "./quick-entry.js";
+import {bindCapture} from "./capture.js";
 import {bindPictures} from "./pictures.js";
 import {firstDue, projectOptions} from "./quick-add.js";
 import {bindSuggestions} from "./suggestions.js";
@@ -18,6 +19,7 @@ import {batchMarkup, dockMarkup, phoneToolbar, selectionTools, viewLink, viewMen
 
 const $ = selector => document.querySelector(selector);
 const api = $("#api");
+const captureForm = $("#quick-capture");
 const dashboardPage = location.pathname === api.dataset.actionUrl;
 const menu = $("#menu");
 const editor = $("#editor");
@@ -37,9 +39,9 @@ let reminderTask = null;
 
 function loadData(raw) {
     data = raw;
-    updateBadge(remainingToday(data.tasks, dayInZone(config.zone)));
+    if (data.tasks) updateBadge(remainingToday(data.tasks, dayInZone(config.zone)));
     for (const kind of ["task", "project", "label", "filter"]) {
-        for (const item of data[kind + "s"]) item.kind = kind;
+        for (const item of data[kind + "s"] || []) item.kind = kind;
     }
 }
 
@@ -154,6 +156,8 @@ function report(message) {
     if (editor.open && error) {
         error.textContent = message;
         error.hidden = false;
+        // The save button stays visible even when the error below the fields is off screen.
+        error.scrollIntoView({block: "center"});
     } else notify(message);
 }
 
@@ -212,7 +216,7 @@ function reconcileBadge(count, {locked = false} = {}) {
     }
 }
 
-const refreshReminders = startReminderAlerts(api, $("#reminder-alerts"), config.zone, updates.refresh, reconcileBadge);
+const refreshReminders = !captureForm && startReminderAlerts(api, $("#reminder-alerts"), config.zone, updates.refresh, reconcileBadge);
 
 async function change(item, action, form = new FormData()) {
     if (pending) return;
@@ -234,15 +238,17 @@ async function change(item, action, form = new FormData()) {
             updateBadge(0);
             throw new Error("Unlock Antibes again, then reload this page.");
         }
-        if (response.status === 413) throw new Error("The upload is too large. Try fewer or smaller pictures.");
+        if (response.status === 413) throw new Error("The upload is too large. Try fewer or smaller attachments.");
         if (!response.headers.get("content-type")?.includes("application/json")) {
             throw new Error("Couldn’t save. Reload to check your tasks.");
         }
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || result.message);
         loadData(result.data);
-        redraw();
-        if (item.kind === "task" || action === "pull_old_tasks_to_today") refreshReminders();
+        if (!captureForm) {
+            redraw();
+            if (item.kind === "task" || action === "pull_old_tasks_to_today") refreshReminders();
+        }
         return result;
     } catch (error) {
         report(error.message);
@@ -375,9 +381,9 @@ function editSelection(field) {
     watchEditor();
 }
 
-function openEditor(item, action = "save") {
+function openEditor(item, action = "save", {files, initialDraft} = {}) {
     if (!canDismiss(editor)) return;
-    closeSidebar();
+    if (!captureForm) closeSidebar();
     if (search.open) search.close();
     menu.hidePopover();
     editing?.pictures?.dispose();
@@ -387,10 +393,11 @@ function openEditor(item, action = "save") {
     if (!editor.open) editor.showModal();
     if (item.kind === "task" && action === "save") {
         const form = $("#edit-form");
-        editing.pictures = bindPictures(form, item.pictures, api.action, config.pictureLimits);
+        editing.pictures = bindPictures(form, item, api.action, config.pictureLimits, files);
         enableProjectPicker(form);
         editing.quickTitle = enableQuickAdd(form, () => data, () => today, syncTaskFields, createCollection,
-            {existing: Boolean(item.id), zone: config.zone, aiDraft: config.aiDraft, csrf: api.elements.csrfmiddlewaretoken.value});
+            {existing: Boolean(item.id), zone: config.zone, aiDraft: config.aiDraft, initialDraft,
+                csrf: api.elements.csrfmiddlewaretoken.value});
     }
     editor.querySelector("[autofocus]")?.focus();
     if (item.kind !== "task" && action === "save") bindIconSearch($("#edit-form"));
@@ -503,6 +510,7 @@ async function submitEditor(event) {
     event.preventDefault();
     if (pending) return;
     const {item, action} = editing;
+    event.target.querySelector(".error").hidden = true;
     const values = new FormData(event.target);
     editing.pictures?.appendTo(values);
     if (action === "batch") {
@@ -513,7 +521,8 @@ async function submitEditor(event) {
         values.set("inbox", "on");
         values.delete("project");
     }
-    const submit = values.has("pictures") && event.target.querySelector("button[type=submit]");
+    const uploading = values.has("pictures") || values.has("documents");
+    const submit = uploading && event.target.querySelector("button[type=submit]");
     const caption = submit?.textContent;
     if (submit) {
         event.target.inert = true;
@@ -525,6 +534,7 @@ async function submitEditor(event) {
         submit.textContent = caption;
     }
     if (!result) return;
+    capture?.reset();
     editor.close();
     if (action === "batch") {
         selectTasks(null);
@@ -728,12 +738,14 @@ editor.addEventListener("close", () => {
     if (!editor.open) {
         window.removeEventListener("beforeunload", warnUnsaved);
         editing?.pictures?.dispose();
+        editing = null;
+        capture?.focus();
     }
     updates.resume();
 });
 editor.addEventListener("change", ({target}) => {
     // Quick Add handles both manual choices and typed shortcuts in the full editor.
-    if (editing.action !== "schedule") return;
+    if (editing?.action !== "schedule") return;
     const time = editor.querySelector("[name=time]");
     if (target.name === "due" && !target.value && time) {
         time.value = "";
@@ -782,11 +794,12 @@ document.addEventListener("keydown", event => {
         document.getElementById(menu.dataset.collectionIcon)?.focus({preventScroll: true});
         return;
     }
-    if (event.key === "Escape" && !editor.open && !search.open) closeSidebar();
+    if (!captureForm && event.key === "Escape" && !editor.open && !search.open) closeSidebar();
     if (document.querySelector("dialog[open]")) {
         if (event.target.id === "find-label" && event.key === "Enter") event.preventDefault();
         return;
     }
+    if (captureForm) return;
     if (selection) {
         if (event.key === "Escape") selectTasks(null);
         return;
@@ -828,45 +841,53 @@ function checkDay() {
     redraw();
 }
 
-window.addEventListener("hashchange", navigate);
-onReturn(updates.refresh);
-if (dashboardPage) {
-    window.setInterval(() => { if (!document.hidden) updates.refresh(); }, 5 * 60 * 1000);
-}
-taskGestures($("#page"), () => phone.matches && !pending && !selection && !editor.open, (action, id) => {
-    const task = find(id);
-    if (!task) return;
-    if (action === "check") check(task);
-    else if (action === "select") selectTasks([task.id]);
-    else openEditor(task, "schedule");
-});
-mobile.addEventListener("change", closeSidebar);
-phone.addEventListener("change", () => {
-    menu.hidePopover();
-    closeSidebar();
-    selectTasks(null);
-    if (search.open) updateSearch();
-});
-window.setInterval(checkDay, 30000);
-setupAppUpdates(api, menu, () => editingWorkspace() || savingCollection || $("dialog[open]"));
 setupPush(api, config);
 loadData(JSON.parse($("#workspace-data").textContent));
-navigate();
-
-const launch = new URL(location.href);
-if (launch.searchParams.has("task")) {
-    const id = launch.searchParams.get("task");
-    launch.searchParams.delete("task");
-    history.replaceState(history.state, "", launch);
-    if (/^[1-9]\d*$/.test(id)) {
-        reminderTask = id;
-        openReminderTask();
-    }
-}
-navigator.serviceWorker?.addEventListener("message", event => {
-    const id = event.data?.taskId;
-    if (event.source?.scriptURL !== new URL(config.push.worker, location.href).href ||
-        event.data?.type !== "open-reminder" || !Number.isSafeInteger(id) || id <= 0) return;
-    reminderTask = id;
-    updates.refresh();
+const capture = captureForm && bindCapture(captureForm, api, config, (title, draft) => {
+    today = dayInZone(config.zone);
+    openEditor({kind: "task", ...defaultsFor({kind: "today"}, today), title}, "save", draft);
 });
+if (!captureForm) startWorkspace();
+
+function startWorkspace() {
+    window.addEventListener("hashchange", navigate);
+    onReturn(updates.refresh);
+    if (dashboardPage) {
+        window.setInterval(() => { if (!document.hidden) updates.refresh(); }, 5 * 60 * 1000);
+    }
+    taskGestures($("#page"), () => phone.matches && !pending && !selection && !editor.open, (action, id) => {
+        const task = find(id);
+        if (!task) return;
+        if (action === "check") check(task);
+        else if (action === "select") selectTasks([task.id]);
+        else openEditor(task, "schedule");
+    });
+    mobile.addEventListener("change", closeSidebar);
+    phone.addEventListener("change", () => {
+        menu.hidePopover();
+        closeSidebar();
+        selectTasks(null);
+        if (search.open) updateSearch();
+    });
+    window.setInterval(checkDay, 30000);
+    setupAppUpdates(api, menu, () => editingWorkspace() || savingCollection || $("dialog[open]"));
+    navigate();
+
+    const launch = new URL(location.href);
+    if (launch.searchParams.has("task")) {
+        const id = launch.searchParams.get("task");
+        launch.searchParams.delete("task");
+        history.replaceState(history.state, "", launch);
+        if (/^[1-9]\d*$/.test(id)) {
+            reminderTask = id;
+            openReminderTask();
+        }
+    }
+    navigator.serviceWorker?.addEventListener("message", event => {
+        const id = event.data?.taskId;
+        if (event.source?.scriptURL !== new URL(config.push.worker, location.href).href ||
+            event.data?.type !== "open-reminder" || !Number.isSafeInteger(id) || id <= 0) return;
+        reminderTask = id;
+        updates.refresh();
+    });
+}

@@ -120,10 +120,12 @@ class Task(models.Model):
 
 
 class TaskImage(models.Model):
-    """Private, immutable pictures in the order they were attached."""
+    """Private task attachments. Keep the existing table and picture links."""
 
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="pictures")
     filename = models.CharField(max_length=36, unique=True, editable=False)
+    # NULL for re-encoded pictures. A document's display name never forms its storage path.
+    document_name = models.CharField(max_length=255, null=True, editable=False)
 
 
 class TaskReminder(models.Model):

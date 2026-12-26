@@ -42,8 +42,9 @@ def verify_database(snapshot: Path):
                 raise ValueError("Missing table: mytodoist_taskimage")
             return []
         names = [name for name, in db.execute("SELECT filename FROM mytodoist_taskimage ORDER BY id")]
-        if any(not re.fullmatch(r"[a-f0-9]{32}\.(jpg|png)", name) for name in names):
-            raise ValueError("Invalid My Todoist picture name")
+        # The same snapshot and private archive cover both images and opaque documents.
+        if any(not re.fullmatch(r"[a-f0-9]{32}\.(jpg|png|bin)", name) for name in names):
+            raise ValueError("Invalid My Todoist attachment name")
         return names
 
 

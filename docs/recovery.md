@@ -55,7 +55,7 @@ states independently. See [Fleet](fleet.md) for the monitoring limits.
 Check background jobs separately when troubleshooting a working site.
 [My Todoist reminders](web_push.md) use `antibes-reminders.service` and
 [Fleet alerts](fleet.md#notifications-and-incidents) use `antibes-fleet-alerts.service`.
-Check `systemctl list-timers --all` for [picture cleanup](mytodoist.md#pictures-in-a-task)
+Check `systemctl list-timers --all` for [attachment cleanup](mytodoist.md#pictures-and-files-in-a-task)
 and [SQLite backups](database_backup.md). MyFinance reads SQLite directly
 and needs no spreadsheet refresh job.
 

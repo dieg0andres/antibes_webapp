@@ -11,11 +11,15 @@ const close = tool("cancel", "close", "Close");
 // Snapshot the actual form once the picker defaults are applied. Unnamed search
 // boxes and camera inputs stay out, as they do on submit. Pictures are separate.
 export function watchDraft(readFields, pictures) {
-    const original = JSON.stringify([...readFields()]);
+    const original = [...readFields()];
+    const attachments = pictures ? [...pictures.items] : [];
     return () => {
-        const fields = readFields();
-        pictures?.appendTo(fields);
-        return fields.has("pictures") || fields.has("remove_picture") || JSON.stringify([...fields]) !== original;
+        // File objects staged before review are part of the original draft.
+        const fields = [...readFields()];
+        return fields.length !== original.length ||
+            fields.some(([key, value], i) => original[i][0] !== key || original[i][1] !== value) ||
+            Boolean(pictures && (attachments.length !== pictures.items.length ||
+                attachments.some((item, i) => item !== pictures.items[i])));
     };
 }
 
@@ -72,7 +76,7 @@ function projectPicker() {
     </dialog>`;
 }
 
-function taskEditor(task, data, today, phone, astra) {
+function taskEditor(task, data, today, phone, astra, limits) {
     const labels = alphabeticalLabels(data.labels);
     const selected = labels.filter(l => task.labels.includes(l.id));
     const project = data.projects.find(p => p.id === task.project_id);
@@ -100,7 +104,7 @@ function taskEditor(task, data, today, phone, astra) {
             </div>` : ""}
         </div>
         <textarea name="description" aria-label="Description" placeholder="Description" maxlength="10000" rows="2">${esc(task.description)}</textarea>
-        ${pictureFields(task)}
+        ${pictureFields(task, limits)}
         ${dateControls(task, today)}
         <div class="two">
             <div class="task-project">
@@ -196,7 +200,7 @@ export function editorMarkup(item, action, data, config, today, phone = false) {
         content = `<div class="dialog-heading"><h2 id="editor-title">Schedule task</h2>${close}</div>
             <p class="truncate">${esc(item.title)}</p>${dateControls(item, today)}`;
     } else {
-        content = kind === "task" ? taskEditor(item, data, today, phone, config.aiDraft && !item.id) :
+        content = kind === "task" ? taskEditor(item, data, today, phone, config.aiDraft && !item.id, config.pictureLimits) :
             `<div class="dialog-heading"><h2 id="editor-title">${item.id ? "Edit" : "Add"} ${kind}</h2>${close}</div>
             ${collectionFields(item, data, config)}`;
     }

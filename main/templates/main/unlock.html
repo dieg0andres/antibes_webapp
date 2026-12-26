@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Unlock Antibes</title>
-  {% if page == "mytodoist" or page == "mytodoist_dashboard" %}
+  {% if todoist_page %}
     {% include "mytodoist/pwa_head.html" %}
   {% elif page == "index" %}
     {% include "main/directory_head.html" %}
@@ -19,7 +19,7 @@
 <body>
   <main>
     <img class="coast" src="{% static 'main/antibes.svg' %}" alt="" width="460" height="164">
-    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% if finance_page %}{% url 'myfinance_unlock' %}{% elif page == 'mytodoist' or page == 'mytodoist_dashboard' or page == 'fleet' %}{% url page %}{% else %}{% url 'index' %}{% endif %}">
+    <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% if finance_page %}{% url 'myfinance_unlock' %}{% elif todoist_page or page == 'fleet' %}{% url page %}{% else %}{% url 'index' %}{% endif %}">
       {% csrf_token %}
       <input type="hidden" name="page" value="{{ page }}">
       <input type="hidden" name="action" value="unlock">
@@ -54,10 +54,10 @@
     </form>
   </main>
   <script>
-    {% if page == "mytodoist" or page == "mytodoist_dashboard" or page == "fleet" %}
+    {% if todoist_page or page == "fleet" %}
     navigator.clearAppBadge?.().catch(() => {});
     {% endif %}
-    {% if page == "index" or page == "fleet" or page == "mytodoist" or page == "mytodoist_dashboard" %}
+    {% if page == "index" or page == "fleet" or todoist_page %}
     // Locking this browser revokes registrations for both private apps.
     if (navigator.serviceWorker) {
       for (const path of ["{% url 'mytodoist' %}", "{% url 'fleet' %}"]) {

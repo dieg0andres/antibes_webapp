@@ -9,7 +9,7 @@ The database and its copies share the external drive. These snapshots can
 recover lost rows or an earlier database version. Drive failure can destroy
 both. The snapshot covers the complete SQLite database, including MyFinance
 transactions and budgets, My Todoist tasks and reminders, Fleet records and
-push subscriptions. My Todoist pictures have a matching archive when needed.
+push subscriptions. My Todoist attachments have a matching archive when needed.
 Bridge photos, pairing files, server keys and configuration are separate.
 Keep all backups private and out of Git.
 
@@ -18,17 +18,19 @@ Keep all backups private and out of Git.
 | `/mnt/data/sqlite/backups/daily/antibes_YYYY-MM-DD.sqlite3` | Eight daily snapshots |
 | `/mnt/data/sqlite/backups/manual/antibes_YYYY-MM-DD_HHMMSS_ffffff.sqlite3` | Until deliberately removed |
 
-## My Todoist pictures
+## My Todoist attachments
 
-When the snapshot contains task pictures, the backup creates a matching
+When the snapshot contains task pictures or documents, the backup creates a matching
 `.pictures.zip` next to the `.sqlite3` file. The archive includes exactly
 the files referenced by the snapshot, from `/mnt/data/mytodoist_images/`.
 The script checks the archive contents and checksums before publishing the
-database. No archive is needed for older snapshots or tasks without pictures.
+database. Images use `.png` or `.jpg` and documents use `.bin`. The SQLite
+snapshot holds the document display names. No archive is needed for snapshots
+without attachments.
 Keep each pair together. Daily archives rotate with their database snapshots.
 Manual pairs stay until deliberately removed.
 
-A missing picture stops the backup before rotation. If the task or picture
+A missing file stops the backup before rotation. If the task or attachment
 was removed during the copy, retry the backup. Otherwise check the drive and
 recover the missing file from an earlier pair before retrying.
 
@@ -123,12 +125,12 @@ PY
    with the correct owner and permissions. Snapshots are standalone SQLite files.
    Re-enable WAL on the restored database if it was in use. Check integrity and
    compatibility with the deployed migrations before starting any writer.
-   When restoring a snapshot with task pictures, also restore the verified
+   When restoring a snapshot with task attachments, also restore the verified
    matching archive to `/mnt/data/mytodoist_images/` with the web app owner,
    directory mode 0700 and file mode 0600. Preserve the previous folder.
    For a partial recovery, restore only the files linked to the recovered rows.
 5. Bring back the web app and collector if previously running. Verify private
-   access, MyFinance transactions and budgets, tasks and pictures, and fresh
+   access, MyFinance transactions and budgets, tasks and attachments, and fresh
    Fleet samples. Review the restored notification schedules and registrations
    before resuming the previously active senders and timers. Keep the original
    files until recovery has been verified.

@@ -27,7 +27,8 @@ function chip(token, index, today, timed) {
 }
 
 // The browser handles selection, paste and undo. The mirror paints the highlights.
-export function enableQuickAdd(form, getData, getToday, syncFields, createCollection, {existing = false, zone, aiDraft, csrf} = {}) {
+export function enableQuickAdd(form, getData, getToday, syncFields, createCollection,
+                               {existing = false, zone, aiDraft, csrf, initialDraft} = {}) {
     const input = form.elements.namedItem("title");
     let edit = existing ? editTitle(input.value) : null;
     const matchText = inserted => edit ? edit.update(input.value, input.selectionStart, inserted) : input.value;
@@ -118,6 +119,9 @@ export function enableQuickAdd(form, getData, getToday, syncFields, createCollec
         input.focus();
     }
 
+    // Quick Add opens the same editor with the original message and optional AI result.
+    // Recognize shortcuts once so Undo fill and manual review work like typed input.
+    if (!existing && input.value) refresh();
     if (aiDraft && !existing) bindAstra(form, aiDraft, csrf, draft => {
         const description = form.elements.description;
         const original = {title: input.value, description: description.value, defaults, edit, literal};
@@ -142,7 +146,7 @@ export function enableQuickAdd(form, getData, getToday, syncFields, createCollec
             ({defaults, edit, literal} = original);
             refresh();
         }};
-    });
+    }, initialDraft);
 
     fitTitle();
     input.addEventListener("input", event => {

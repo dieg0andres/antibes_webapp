@@ -48,7 +48,7 @@ in another tab, review the latest version before saving again. Checking
 At 600 CSS pixels wide or less, use the tabs for **Today**, **Upcoming**,
 **Browse** and **Filters & Labels**. Browse contains Inbox, Favorites, My
 Projects, Dashboard and the Antibes menu. The magnifying glass opens Search. The
-floating **+** starts Quick Add, and a section's **+** uses its project,
+floating **+** opens the usual task editor, and a section's **+** uses its project,
 date or priority. Tap a task to read its full title. Swipe right to complete,
 swipe left to schedule, or hold a task to start selecting several tasks.
 
@@ -59,7 +59,28 @@ has changed since the page loaded, the app leaves the whole group unchanged.
 Copying a link doesn't grant access. A link to the loopback preview works
 only on the Mac running it.
 
-## Pictures in a task
+## Quick Add page
+
+Open **Quick Add** from the sidebar or **Browse** on a phone, or pin **My
+Todoist Quick Add** in the Antibes directory. Bookmark `/mytodoist/quick-add/`
+to open the input directly. It uses the same private access as the task list.
+
+1. Type or dictate one task with your keyboard (up to 500 characters).
+   Use the paperclip to choose pictures or documents, or take a photo on a
+   supported phone. Pasting a screenshot also works.
+2. Select **Fill with AI** or press Enter. Shift+Enter adds a line break.
+   The [existing AI service](#fill-with-ai) receives the task text, local
+   clock and project and label names. Files and filenames stay on the device.
+3. Review the regular **Add task** form. Missing or unclear details use
+   **Inbox**, **Priority 4** and **Today** in Houston time. Clear instructions
+   override those defaults, including an explicit request for no date.
+   **Undo fill** restores the original wording. If AI fails, try again or
+   choose **Review manually**. With AI disabled the button reads **Review task**.
+4. **Add task** saves the task with its attachments and clears the input for
+   the next task. **Cancel** returns to your original text and attachments.
+   Closing or reloading the page discards unsaved files.
+
+## Pictures and files in a task
 
 Click **Description** in a new or existing task and paste a screenshot with
 **⌘ V**. On a Mac, **Control + Shift + Command + 4** copies a selected area to
@@ -67,33 +88,40 @@ the clipboard. **Add pictures** also accepts several files. On a phone,
 choose **Add pictures** for the photo library or **Take photo** to request
 the camera. The available choices depend on the device.
 
-Pictures appear below the text. Tap one to enlarge it, then tap again for
-actual size. Use the arrows to browse or **×** in the viewer to close.
-Use **×** on a thumbnail to remove that picture. **Save** or **Add task**
-uploads new pictures and applies removals. If you change a task or its
-pictures, **Cancel**, Escape and tapping outside the editor ask you to
-confirm before discarding those changes.
-The picture count in a task row opens the editor.
+**Add files** accepts PDF, Word (.doc and .docx), Excel (.xls and .xlsx),
+PowerPoint (.ppt and .pptx), and UTF-8 or UTF-16 text (.csv and .txt).
+Tap a saved filename to download the original document. Documents keep their
+contents and metadata. File type checks do not scan documents for malware.
 
-**Completed one-time tasks keep their pictures for 30 full days.** The next
-hourly check removes the live pictures and their links, keeping the task,
-description, labels and completion status. This includes pictures added
-after completion. Reopen the task before cleanup to keep the pictures.
+Attachments appear below the text. Tap a picture to enlarge it, then tap again for
+actual size. Use the arrows to browse or **×** in the viewer to close.
+Use **×** on an attachment to remove it. **Save** or **Add task**
+uploads new files and applies removals. If you change a task or its
+attachments, **Cancel**, Escape and tapping outside the editor ask you to
+confirm before discarding those changes.
+The attachment count in a task row opens the editor.
+
+**Completed one-time tasks keep their attachments for 30 full days.** The next
+hourly check removes the live files and their links, keeping the task,
+description, labels and completion status. This includes files added
+after completion. Reopen the task before cleanup to keep the attachments.
 Completing it again starts a fresh 30 days. Editing the text or changing
 the due date does not restart the clock. Recurring tasks are excluded.
-Existing [backup copies](database_backup.md#my-todoist-pictures) follow
+Existing [backup copies](database_backup.md#my-todoist-attachments) follow
 their usual retention schedule.
 
-Each task can hold ten still PNG, JPEG or WebP pictures. Upload up to 16 MB
-and 50 megapixels per picture and 32 MB of new files per save. The app
+Each task can hold ten attachments in total, up to 16 MB each and 32 MB of
+new files per save. Use still PNG, JPEG or WebP images up to 50 megapixels. The app
 applies the orientation, removes metadata and saves a PNG or JPEG copy up
 to 4096 pixels on its longest side. Keep your originals for archival use.
 
-On P1, migration `0008_taskimage` adds a table of task links and filenames.
+Migration `0010_task_document_name` adds one nullable field to the existing
+`0008_taskimage` table. Pictures keep their original links and a null document
+name. Documents use random `.bin` storage names and a separate private download URL.
 The files live in `/mnt/data/mytodoist_images/`, outside public media. Local
 development uses the worktree's ignored `mytodoist_images/` directory.
-Both previews and larger pictures require the same private access as tasks.
-Deleting a task removes its pictures after the database commit. See
+Previews, larger pictures and downloads require the same private access as tasks.
+Deleting a task removes its attachments after the database commit. See
 [database backups](database_backup.md) for retention and recovery.
 
 ## Quick Add
@@ -136,7 +164,7 @@ For example, “Call Ana tomorrow at nine in the morning about the shipment.
 Put it in Work and tag it Calls.” Choose **Fill with AI**. Review the title,
 description, project, labels, priority and schedule, then choose **Add task**.
 **Undo fill** restores the original wording and fields until you edit the draft.
-Normal Quick Add and editing existing tasks do not use AI.
+The regular task editor uses AI only when you select **Fill with AI** for a new task.
 
 Missing details keep the usual Quick Add defaults. For example, starting from
 Today sets today's date and starting from a project selects that project.
@@ -149,7 +177,7 @@ alone doesn't trigger a notification.
 
 Each **Fill with AI** request sends the task name, local clock information
 and all existing project and label names to OpenAI through the shared Antibes
-client. My Todoist doesn't record audio or send other tasks, pictures or the
+client. My Todoist doesn't record audio or send other tasks, attachments or the
 separate description field. If the request fails, the draft stays editable.
 
 The feature defaults to off. Set `MYTODOIST_AI_ENABLED=True` in the private
@@ -301,7 +329,7 @@ before reloading and waits for you to finish any edits or task selections.
 **Later** hides the notice for that version on the open page. You can still
 update through the Antibes menu. No reinstall is needed.
 
-The version covers the workspace and dashboard templates, scripts, styles
+The version covers the workspace, Quick Add and dashboard templates, scripts, styles
 and notification worker. Editing tasks or deploying another Antibes app
 doesn't change it. The private version check returns no task data.
 
@@ -313,14 +341,14 @@ open version has no matching verified release yet, it shows **Not recorded**.
 
 ## Data and release notes
 
-The workspace at `/mytodoist/` and the dashboard at `/mytodoist/dashboard/`
-share projects, tasks, labels, filters, reminders and picture references in
-SQLite. [Picture files](#pictures-in-a-task) live outside the database.
-The browser remembers display and alert preferences. Neither page requires
+The workspace, Quick Add and dashboard share projects, tasks, labels,
+filters, reminders and attachment references in
+SQLite. [Pictures and documents](#pictures-and-files-in-a-task) live outside the database.
+The browser remembers display and alert preferences. No page requires
 Todoist or a Todoist API token. There is no ongoing sync.
 
 Each local worktree starts with an empty, ignored `db.sqlite3`. Preserve any
-needed records and their matching pictures before removing the worktree.
+needed records and their matching attachments before removing the worktree.
 Keep private fixtures out of Git. Do not replace the destination's whole database.
 
 Migration `0006_label_filter_icons` adds an icon field to labels and saved
@@ -344,6 +372,7 @@ and [its timer](../ops/systemd/antibes-task-pictures.timer) under
 `journalctl -u antibes-task-pictures.service`. The timer runs 15 minutes
 past each hour and catches up after downtime. If a file removal fails, a
 private marker lets the next run retry it after checking for a live link.
+The existing cleanup command and timer include documents in their picture counts.
 
 From the worktree root, run the local tests with
 

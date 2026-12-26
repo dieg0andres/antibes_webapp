@@ -1,4 +1,4 @@
-"""Expire pictures only after 30 full days of uninterrupted completion."""
+"""Expire task pictures and files after 30 full days of uninterrupted completion."""
 
 from datetime import timedelta
 
@@ -52,7 +52,7 @@ def finish_removals():
 
 
 class Command(BaseCommand):
-    help = "Remove pictures from one-time tasks completed at least 30 days ago."
+    help = "Remove pictures and documents from one-time tasks completed at least 30 days ago."
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true", help="Count eligible pictures without making changes.")
