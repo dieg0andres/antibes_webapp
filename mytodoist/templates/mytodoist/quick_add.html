@@ -1,0 +1,25 @@
+{% extends "mytodoist/workspace.html" %}
+{% load static %}
+{% block title %}Quick Add{% endblock %}
+{% block styles %}
+  <link rel="stylesheet" href="{% static 'mytodoist/capture.css' %}?v={{ version }}">
+{% endblock %}
+{% block workspace %}
+  <main class="capture">
+    <form id="quick-capture" method="post" aria-label="Quick Add">
+      <div class="capture-box">
+        <textarea name="message" rows="3" required autofocus maxlength="500" autocomplete="off"
+                  aria-label="Task" placeholder="Type or dictate a task" enterkeyhint="go"></textarea>
+        <div class="capture-attachments"></div>
+      </div>
+      <button type="submit" class="primary" disabled aria-describedby="capture-hint">
+        <span>{% if options.aiDraft %}Fill with AI{% else %}Review task{% endif %}</span>
+      </button>
+      <p id="capture-hint" hidden>{% if options.aiDraft %}OpenAI receives your text, project names and label names. Files upload only when you save.{% endif %}</p>
+      <div class="capture-error" hidden>
+        <p role="alert"></p>
+        <button type="button" class="text-action">Review manually</button>
+      </div>
+    </form>
+  </main>
+{% endblock %}

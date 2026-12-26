@@ -85,6 +85,33 @@ test("Over-limit and unsupported groups leave the previous draft intact", () => 
     assert.deepEqual(draft.items, [{id: 3}]);
 });
 
+test("Documents share limits, preserve the capture on review and only send explicit changes", () => {
+    const combined = {...limits, extensions: [".pdf", ".txt"]};
+    const doc = new File(["private"], "Notes.TXT");
+    const original = pictureDraft([], combined);
+    original.add([doc, file("photo.png")]);
+    const review = pictureDraft([], combined, [{id: 3, name: "Stored.pdf"}]);
+    review.add(original.items.map(item => item.file));
+    const changed = watchDraft(() => new FormData(), review);
+    assert.equal(changed(), false);
+    assert.equal(review.items[1].name, "Notes.TXT");
+    assert.equal(review.items[1].url, undefined);
+    assert.match(review.add([doc]), /3 pictures or files/);
+    review.remove(0);
+    assert.equal(changed(), true);
+    const post = new FormData();
+    review.appendTo(post);
+    assert.equal(post.get("documents").name, doc.name);
+    assert.equal(post.get("pictures").name, "photo.png");
+    assert.equal(post.get("remove_document"), "3");
+    assert.equal(post.has("remove_picture"), false);
+    review.dispose();
+    assert.equal(original.items.length, 2);
+    assert.match(original.add([new File([], "empty.txt")]), /nonempty/);
+    assert.match(original.add([new File(["x"], "x.html")]), /PDF/);
+    original.dispose();
+});
+
 test("New and existing tasks have a picture strip below plain text on desktop and phone", () => {
     const today = "2026-12-20";
     const task = {kind:"task", id:1, title:"Quote", description:"<b>sample</b>", priority:3,

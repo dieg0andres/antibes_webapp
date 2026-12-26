@@ -26,7 +26,10 @@ PAGE_GROUPS = {
         "myfinance_investments": "Investments",
         "myfinance_income": "Net Income",
     },
-    "My Todoist": {"mytodoist_dashboard": "My Todoist Dashboard"},
+    "My Todoist": {
+        "mytodoist_quick_add": "My Todoist Quick Add",
+        "mytodoist_dashboard": "My Todoist Dashboard",
+    },
     "Tag 2.0": {"tag2_0_leaderboard_ui": "Tag 2.0 leaderboard"},
     "Bridge": {"bridge_remote_control": "Phone remote"},
 }
@@ -36,6 +39,7 @@ KEYWORDS = {
     "myfinance_add": "new expense",
     "myfinance_investments": "annual goals contributions withdrawals",
     "mytodoist": "tasks today reminders",
+    "mytodoist_quick_add": "new task dictate AI attach pictures files",
     "mytodoist_dashboard": "tasks ten-day view",
     "fleet": "machines network health servers",
     "bridge_enhanced": "enhanced display",
@@ -89,6 +93,7 @@ FILES = {
     "mytodoist_manifest": ("My Todoist app manifest", "GET"),
     "mytodoist_worker": ("My Todoist service worker", "GET"),
     "mytodoist_picture": ("My Todoist task picture", "Picture ID"),
+    "mytodoist_file": ("My Todoist task file", "File ID"),
     "fleet_manifest": ("Fleet app manifest", "GET"),
     "fleet_worker": ("Fleet service worker", "GET"),
     "bridge_photo": ("Bridge photo", "Photo ID"),

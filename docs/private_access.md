@@ -3,7 +3,7 @@
 One password unlocks the [app directory](https://app.antibesln.com/),
 [MyFinance](myfinance.md), [My Todoist](mytodoist.md) and [Fleet](fleet.md).
 Direct links return to the requested page after unlocking. The same check
-protects financial records, tasks and their pictures, Fleet data and
+protects financial records, tasks and their attachments, Fleet data and
 notification settings. Private data requests without a valid cookie receive
 HTTP 403. Fleet machine reports use separate per-device credentials.
 Django admin keeps its own login. Bridge, GioTube, Tag 2.0 and public media
@@ -18,7 +18,8 @@ Bridge has Home on the phone remote only. Its full-screen displays keep
 their usual controls.
 
 Expand **Shortcuts** to jump to a specific page or Bridge screen. This
-includes **My Todoist Dashboard** for the ten-day view and **Astra** when
+includes **My Todoist Quick Add** for task entry,
+**My Todoist Dashboard** for the ten-day view and **Astra** when
 MyFinance AI is enabled. Select the star on a tile or shortcut to pin it
 to **Favorites** above the apps. Select the star again or use **×** in
 Favorites to unpin it.

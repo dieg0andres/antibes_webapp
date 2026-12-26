@@ -2,6 +2,9 @@ import {projectIcons} from "./project-icons.js";
 
 // Small, locally drawn line icons. All interactive icons have a text label.
 const paths = {
+    attach: "m20.5 11.5-9.3 9.2a6 6 0 0 1-8.5-8.5L12.5 2.5a4 4 0 0 1 5.7 5.7l-9.8 9.7a2 2 0 0 1-2.8-2.8l9.2-9.2",
+    document: "M6 2h8l5 5v13q0 2-2 2H6q-2 0-2-2V4q0-2 2-2ZM14 2v6h5M8 12h7M8 16h5",
+    download: "M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3",
     sparkle: "M10 4Q11 13 19 14Q11 15 10 23Q9 15 1 14Q9 13 10 4ZM19 1V9M15 5H23",
     picture: "M6 3h12q3 0 3 3v12q0 3-3 3H6q-3 0-3-3V6q0-3 3-3ZM3 17l5-5 4 4 4-5 5 5M15 8a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z",
     device: "M5 4h14q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM12 17v3m-4 0h8",

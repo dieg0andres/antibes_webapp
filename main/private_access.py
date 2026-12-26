@@ -24,7 +24,8 @@ FINANCE_PAGES = MONTH_PAGES | {
     "myfinance", "myfinance_transactions", "myfinance_add", "myfinance_edit", "myfinance_ai",
     "myfinance_import_review", "myfinance_investments", "myfinance_investment_history",
 }
-PAGES = FINANCE_PAGES | {"index", "mytodoist", "mytodoist_dashboard", "fleet"}
+TODOIST_PAGES = {"mytodoist", "mytodoist_dashboard", "mytodoist_quick_add"}
+PAGES = FINANCE_PAGES | TODOIST_PAGES | {"index", "fleet"}
 MAX_FAILURES = 6
 WINDOW = 60
 
@@ -89,6 +90,7 @@ def _prompt(request, page, local, status=200):
     response = render(request, "main/unlock.html", {
         "page": page,
         "finance_page": page in FINANCE_PAGES,
+        "todoist_page": page in TODOIST_PAGES,
         "local": local,
         "host": settings.APP_DIRECTORY_HOST,
         "status": status,
@@ -123,7 +125,7 @@ def _access(request, view, *args, **kwargs):
     # all previous signatures without putting password material in the browser.
     salt = "antibes.private." + settings.PRIVATE_PASSWORD_HASH
     # Keep each installed app's form and redirect within its own scope.
-    app_login = (page in ("mytodoist", "mytodoist_dashboard", "fleet")
+    app_login = ((page in TODOIST_PAGES or page == "fleet")
                  and request.POST.get("action") in ("unlock", "lock"))
     finance_login = page == "myfinance_unlock"
     if request.method == "POST" and (page == "index" or app_login or finance_login):

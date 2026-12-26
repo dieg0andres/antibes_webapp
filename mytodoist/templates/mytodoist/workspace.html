@@ -14,10 +14,12 @@
   <link rel="stylesheet" href="{% static 'mytodoist/phone.css' %}?v={{ version }}" media="(max-width: 600px)">
   <link rel="stylesheet" href="{% static 'mytodoist/push-settings.css' %}?v={{ version }}">
   <link rel="stylesheet" href="{% static 'main/css/home_link.css' %}?v=1">
+  {% block styles %}{% endblock %}
   <script type="importmap">{{ import_map|safe }}</script>
   <script type="module" src="{% static 'mytodoist/workspace.js' %}?v={{ version }}"></script>
 </head>
 <body>
+  {% block workspace %}
   <a class="skip" href="#content">Skip to task list</a>
   <aside id="sidebar" aria-label="Task navigation"></aside>
   <button type="button" id="scrim" data-action="sidebar" aria-label="Close sidebar"></button>
@@ -29,6 +31,7 @@
     <div id="page">{% block content %}{% endblock %}</div>
   </main>
   <nav id="dock" aria-label="Task views" hidden></nav>
+  {% endblock %}
 
   <div id="menu" popover="auto"></div>
   <dialog id="editor" aria-labelledby="editor-title"></dialog>

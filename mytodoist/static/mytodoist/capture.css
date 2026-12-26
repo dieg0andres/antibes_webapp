@@ -1,0 +1,93 @@
+/* Keep the capture near the top on a phone, clear of the software keyboard. */
+.capture {
+    margin: 0 auto;
+    width: min(100%, 612px);
+    padding: calc(var(--top) + clamp(40px, 24svh, 280px))
+        max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
+        max(18px, env(safe-area-inset-left));
+}
+.capture-box {
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+    padding: 18px 18px 10px;
+}
+.capture-box:focus-within { border-color: color-mix(in srgb, var(--accent) 65%, var(--paper)); }
+.capture textarea {
+    width: 100%;
+    display: block;
+    border: 0;
+    outline: none;
+    padding: 0;
+    resize: none;
+    line-height: 1.5;
+    font-size: 19px;
+    field-sizing: content;
+    min-height: 4.5em;
+    max-height: 24svh;
+}
+.capture textarea::placeholder { color: var(--muted); }
+.capture .task-pictures { margin: 4px 0 0; }
+.attach-toggle {
+    display: grid;
+    place-items: center;
+    height: 44px;
+    width: 44px;
+    margin-left: -10px;
+    color: var(--accent);
+    border-radius: 12px;
+}
+.attach-toggle:hover, .attach-toggle:active { background: var(--hover); }
+#attach-options:not(:popover-open) { display: none; }
+#attach-options {
+    position: fixed;
+    margin: 0;
+    inset: auto;
+    width: min(220px, 82vw);
+    flex-direction: column;
+    gap: 0;
+    color: var(--ink);
+    background: var(--paper);
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+}
+#attach-options .picture-add {
+    width: 100%;
+    min-height: 46px;
+    font-size: 15px;
+    gap: 12px;
+    border: none;
+}
+#attach-options .picture-hint { display: none; }
+#quick-capture > .primary {
+    width: 100%;
+    min-height: 50px;
+    margin-top: 14px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    font-size: 16px;
+    color: var(--on-accent);
+}
+#quick-capture > .primary:disabled { opacity: .72; cursor: default; }
+#quick-capture:has(textarea:read-only) > .primary { cursor: progress; }
+#capture-hint, .capture-error {
+    font-size: 13px;
+    color: var(--muted);
+    text-align: center;
+    margin: 12px auto 0;
+    text-wrap: balance;
+}
+.capture-error { color: var(--red); font-size: 14px; }
+.capture-error button { margin-top: 4px; text-decoration: underline; }
+.capture ~ #toast { bottom: auto; top: calc(var(--top) + 20px); }
+@media (max-width: 600px), (max-height: 550px) {
+    .capture { padding-top: calc(var(--top) + clamp(22px, 11svh, 92px)); }
+    .capture textarea { font-size: 18px; }
+    .capture-box { padding: 16px 16px 7px; }
+}

@@ -44,7 +44,23 @@ export function suggestedFields(draft, defaults, data, tokens = []) {
     return {fields, review: notes.join(" ")};
 }
 
-export function bindAstra(form, url, csrf, apply) {
+// Both entry points send only the text, even when the editor holds local files.
+export async function requestDraft(url, csrf, message) {
+    try {
+        const response = await fetch(url, {
+            method: "POST", headers: {"X-CSRFToken": csrf}, body: new URLSearchParams({message}),
+            mode: "same-origin", redirect: "error", signal: AbortSignal.timeout(30000),
+        });
+        if (response.status === 403) return {error: "Unlock Antibes again before using AI."};
+        const result = await response.json();
+        if (!response.ok) return {error: result.error || "AI is unavailable. Try again."};
+        return {draft: result};
+    } catch {
+        return {error: "Couldn’t reach the AI service. Try again or add the task manually."};
+    }
+}
+
+export function bindAstra(form, url, csrf, apply, initialDraft) {
     const button = form.querySelector(".astra button");
     const caption = button.querySelector("span");
     const fillLabel = caption.textContent;
@@ -67,6 +83,14 @@ export function bindAstra(form, url, csrf, apply) {
         if (target === input) review = "";
         display(review || hint, Boolean(review));
     }
+    function fill(result) {
+        const applied = apply(result);
+        undo = applied.undo;
+        review = applied.review;
+        display(review || "Draft ready to review", Boolean(review));
+    }
+    if (initialDraft) fill(initialDraft);
+    else display(hint);
     form.addEventListener("input", edited);
     form.addEventListener("change", edited);
     form.addEventListener("submit", event => {
@@ -89,30 +113,11 @@ export function bindAstra(form, url, csrf, apply) {
         review = "";
         busy = submit.disabled = true;
         display("Reading the task name…");
-        let note = "";
-        try {
-            const response = await fetch(url, {
-                method: "POST", headers: {"X-CSRFToken": csrf}, body: new URLSearchParams({message}),
-                mode: "same-origin", redirect: "error", signal: AbortSignal.timeout(30000),
-            });
-            if (response.status === 403) {
-                note = "Unlock Antibes again before using AI.";
-                return;
-            }
-            const result = await response.json();
-            if (!form.isConnected || !form.closest("dialog").open) return;
-            if (!response.ok) note = result.error || "AI is unavailable. Try again.";
-            else if (changed()) note = `The task changed. Tap ${fillLabel} to try again.`;
-            else {
-                const applied = apply(result);
-                undo = applied.undo;
-                review = note = applied.review;
-            }
-        } catch {
-            note = "Couldn’t reach the AI service. Try again or add the task manually.";
-        } finally {
-            busy = submit.disabled = false;
-            display(note || "Draft ready to review", Boolean(note));
-        }
+        const {draft, error} = await requestDraft(url, csrf, message);
+        busy = submit.disabled = false;
+        if (!form.isConnected || !form.closest("dialog").open) return;
+        if (error) display(error, true);
+        else if (changed()) display(`The task changed. Tap ${fillLabel} to try again.`, true);
+        else fill(draft);
     };
 }

@@ -2,6 +2,7 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from django.contrib.auth.hashers import make_password
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -47,6 +48,99 @@ class TaskPictureTests(TestCase):
 
     def picture_url(self, pk):
         return reverse("mytodoist_picture", args=(pk,))
+
+    def test_documents_are_private_downloads_and_only_explicit_removals_change_them(self):
+        name, body = 'Résumé & notes.TXT', b"Sample text"
+        result = self.save(pictures=upload(), documents=SimpleUploadedFile(name, body, "text/html"))
+        task = Task.objects.get()
+        picture, doc = task.pictures.order_by("pk")
+        row = result["data"]["tasks"][0]
+        self.assertEqual(row["pictures"], [picture.pk])
+        self.assertEqual(row["documents"], [{"id": doc.pk, "name": name}])
+        self.assertEqual(row["description"], "plain text")
+        self.assertRegex(doc.filename, r"^[a-f0-9]{32}\.bin$")
+        self.assertNotIn(doc.filename, str(row))
+        stored = self.folder / doc.filename
+        self.assertEqual(stored.stat().st_mode & 0o777, 0o600)
+        url = reverse("mytodoist_file", args=(doc.pk,))
+        response = self.client.get(url)
+        self.assertEqual(response["Content-Type"], "application/octet-stream")
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertIn("attachment; filename*=utf-8''R%C3%A9sum%C3%A9", response["Content-Disposition"])
+        self.assertEqual(b"".join(response.streaming_content), body)
+        for wrong in (self.picture_url(doc.pk), self.picture_url(doc.pk) + "?preview=1",
+                      reverse("mytodoist_file", args=(picture.pk,)), reverse("mytodoist_file", args=(2**63,))):
+            self.assertEqual(self.client.get(wrong).status_code, 404)
+        with self.settings(PRIVATE_PASSWORD_HASH="locked"):
+            self.assertEqual(self.client.get(url).status_code, 403)
+            self.save(task, status=403, documents=SimpleUploadedFile("new.txt", body))
+        other = Task.objects.create(title="Other")
+        self.save(other, status=400, remove_document=doc.pk)
+        self.save(task, title="Text only")
+        task.refresh_from_db()
+        self.assertEqual(stored.read_bytes(), body)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.save(task, remove_document=doc.pk)
+        self.assertFalse(stored.exists())
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(task.pictures.get(), picture)
+
+    def test_attachment_limits_combine_documents_and_pictures_and_retry_is_atomic(self):
+        def note():
+            return SimpleUploadedFile("notes.csv", b"one,two\n")
+
+        self.save(status=400, documents=[note() for _ in range(MAX_PICTURES)], pictures=upload())
+        with patch("mytodoist.pictures.MAX_BATCH_MB", 0):
+            self.save(status=400, documents=note())
+        with patch("mytodoist.pictures.MAX_FILE_MB", 0):
+            self.save(status=400, documents=note())
+        self.save(status=400, title="", pictures=upload(), documents=note())
+        self.save(status=400, kind="project", documents=note())
+        self.assertFalse(Task.objects.exists())
+        self.assertFalse(list(self.folder.iterdir()))
+        self.save(documents=note())
+        task = Task.objects.get()
+        current = task.pictures.get()
+        self.save(task, revision=900, status=409, documents=note())
+        with patch("mytodoist.pictures.MAX_PICTURES", 1):
+            self.save(task, status=400, pictures=upload())
+            self.assertEqual(list(self.folder.iterdir()), [self.folder / current.filename])
+            with self.captureOnCommitCallbacks(execute=True):
+                self.save(task, remove_document=current.pk, pictures=upload())
+        self.assertIsNone(task.pictures.get().document_name)
+
+    def test_document_formats_and_download_fidelity(self):
+        files = {"statement.pdf": b"%PDF-1.4\n%%EOF", "sample.csv": "field\nvalue".encode("utf-16"),
+                 "note.txt": "Note café".encode()}
+        for ext, part in (("docx", "word/document.xml"), ("xlsx", "xl/workbook.xml"), ("pptx", "ppt/presentation.xml")):
+            buffer = BytesIO()
+            with ZipFile(buffer, "w") as archive:
+                archive.writestr("[Content_Types].xml", "<Types/>")
+                archive.writestr(part, "<sample/>")
+            files["example." + ext] = buffer.getvalue()
+        for ext, stream in (("doc", "WordDocument"), ("xls", "Workbook"), ("ppt", "PowerPoint Document")):
+            files["legacy." + ext] = bytes.fromhex("D0CF11E0A1B11AE1") + (stream + "\0").encode("utf-16-le")
+        self.save(documents=[SimpleUploadedFile(name, value) for name, value in files.items()])
+        self.assertEqual(TaskImage.objects.count(), len(files))
+        for item in TaskImage.objects.all():
+            self.assertEqual((self.folder / item.filename).read_bytes(), files[item.document_name])
+        with self.captureOnCommitCallbacks(execute=True):
+            Task.objects.get().delete()
+        self.assertFalse(list(self.folder.iterdir()))
+
+    def test_unsupported_disguised_or_malformed_uploads_leave_no_partial_files(self):
+        for name, body in (("x.html", b"<html>"), ("x.pdf", b"plain text"), ("x.docx", b"PK\x03\x04"),
+                           ("x.ppt", b"binary"), ("x.txt", b"abc\0"), ("invalid:notes.csv", b"demo"),
+                           ("empty.csv", b""), ("renamed.jpg", b"fake")):
+            with self.subTest(name=name):
+                self.save(status=400, pictures=upload(), documents=SimpleUploadedFile(name, body))
+                self.assertFalse(list(self.folder.iterdir()))
+                self.assertFalse(Task.objects.exists())
+
+    def test_display_name_excludes_direction_controls_discarded_by_multipart_parser(self):
+        self.save(documents=SimpleUploadedFile("a\u202etxt.csv", b"demo"))
+        self.assertEqual(TaskImage.objects.get().document_name, "atxt.csv")
 
     def test_multiple_pictures_only_load_in_editor_and_keep_order_across_changes(self):
         result = self.save(pictures=[upload(), upload("JPEG", "orange", 6)])

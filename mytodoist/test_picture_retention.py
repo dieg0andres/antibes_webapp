@@ -84,6 +84,19 @@ class PictureRetentionTests(TransactionTestCase):
         self.assertEqual(self.cleanup(), "Expired pictures: 1.")
         self.assertFalse(path.exists())
 
+    def test_documents_expire_with_pictures_but_repeating_tasks_keep_them(self):
+        task = Task.objects.create(title="Receipt", completed=True)
+        repeat = Task.objects.create(title="Recurring", recurrence="every day", due=self.start.date())
+        image = self.attach(task)
+        for item in (task, repeat):
+            document = item.pictures.create(filename=f"{uuid4().hex}.bin", document_name="Receipt.pdf")
+            (self.folder / document.filename).write_bytes(b"%PDF-1.4")
+        self.now.return_value = self.deadline
+        self.cleanup()
+        self.assertFalse(image.exists())
+        self.assertFalse(task.pictures.exists())
+        self.assertEqual(list(self.folder.iterdir()), [self.folder / repeat.pictures.get().filename])
+
     def test_batch_completion_excludes_repeats_open_and_unknown_completion_times(self):
         one = Task.objects.create(title="Once")
         recurring = Task.objects.create(title="Repeat", recurrence="every day", due=self.start.date())

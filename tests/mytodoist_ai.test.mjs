@@ -65,7 +65,7 @@ test("Omissions preserve context, clear instructions override it and uncertain m
 });
 
 // Exercise the real Quick Add and reminder bindings with just their DOM surface.
-function editor(t, reply) {
+function editor(t, reply, capture) {
     const target = () => ({addEventListener(name, fn) { this[name] = fn; }});
     const input = {...target(), name: "title", value: "", maxLength: 500, setCustomValidity() {},
         setAttribute() {}, removeAttribute() {}, get selectionStart() {return this.value.length;},
@@ -88,7 +88,12 @@ function editor(t, reply) {
         return new Map(Object.entries(fields).map(([name, item]) => [name, item.value]));
     };
     const request = t.mock.method(globalThis, "fetch", async () => Response.json(reply));
-    const title = enableQuickAdd(form, () => data, () => today, () => {}, null, config);
+    if (capture) {
+        input.value = capture.message;
+        fields.description.value = fields.project.value = "";
+    }
+    const title = enableQuickAdd(form, () => data, () => today, () => {}, null,
+        {...config, initialDraft: capture?.initialDraft});
     function type(text) {
         input.value = text;
         input.input({data: text});
@@ -96,6 +101,32 @@ function editor(t, reply) {
     }
     return {request, fields, labels, dialog, button, caption, submit, status, type, title};
 }
+
+test("Quick Add applies the initial draft once, preserves literal titles and can undo it", async t => {
+    const initialDraft = {...draft, description: "Include totals.", project: "Work", due: "", labels: ["Calls"]};
+    const message = "Send Friday report with totals p2 in Work. No date.";
+    const ui = editor(t, draft, {message, initialDraft});
+    assert.equal(ui.title(), "Send Friday report");
+    assert.equal(ui.fields.description.value, initialDraft.description);
+    assert.equal(ui.fields.due.value, "");
+    assert.equal(ui.fields.priority.value, 2);
+    assert.equal(ui.fields.project.value, 7);
+    assert.equal(ui.labels[0].checked, true);
+    assert.equal(ui.caption.textContent, "Undo fill");
+    await ui.button.onclick();
+    assert.equal(ui.fields.title.value, message);
+    assert.equal(ui.fields.description.value, "");
+    assert.equal(ui.request.mock.callCount(), 0);
+});
+
+test("Quick Add keeps Inbox, Today and Priority 4 when the draft omits details", t => {
+    const ui = editor(t, draft, {message: "Send Friday report", initialDraft: draft});
+    assert.equal(ui.title(), "Send Friday report");
+    assert.equal(ui.fields.project.value, "");
+    assert.equal(ui.fields.priority.value, "4");
+    assert.equal(ui.fields.due.value, today);
+    assert.equal(ui.request.mock.callCount(), 0);
+});
 
 test("Send only the raw title once, keep shortcuts and notes, then undo without a request", async t => {
     const ui = editor(t, {...draft, project: "work", labels: ["Follow up"], description: "Check totals.",
