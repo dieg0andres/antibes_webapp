@@ -91,6 +91,7 @@ FILES = {
     "myfinance_manifest": ("MyFinance app manifest", "GET"),
     "myfinance_worker": ("MyFinance service worker", "GET"),
     "mytodoist_manifest": ("My Todoist app manifest", "GET"),
+    "mytodoist_quick_add_manifest": ("Quick Add app manifest", "GET"),
     "mytodoist_worker": ("My Todoist service worker", "GET"),
     "mytodoist_picture": ("My Todoist task picture", "Picture ID"),
     "mytodoist_file": ("My Todoist task file", "File ID"),

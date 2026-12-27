@@ -15,7 +15,7 @@ export const fixedViews = [
 
 export const key = item => item.route || (item.id ? item.kind + "/" + item.id : item.kind);
 const href = item => item.kind === "dashboard" ? "dashboard/" : "#" + key(item);
-const quickLink = '<a href="quick-add/">' + icon("sparkle", 19) + '<span>Quick Add</span></a>';
+const quickLink = '<a href="/quick-add/">' + icon("sparkle", 19) + '<span>Quick Add</span></a>';
 export const countText = n => n + (n === 1 ? " task" : " tasks");
 
 function viewIcon(view, today) {

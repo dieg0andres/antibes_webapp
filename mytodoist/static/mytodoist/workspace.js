@@ -39,7 +39,7 @@ let reminderTask = null;
 
 function loadData(raw) {
     data = raw;
-    if (data.tasks) updateBadge(remainingToday(data.tasks, dayInZone(config.zone)));
+    if (config.push && data.tasks) updateBadge(remainingToday(data.tasks, dayInZone(config.zone)));
     for (const kind of ["task", "project", "label", "filter"]) {
         for (const item of data[kind + "s"] || []) item.kind = kind;
     }
@@ -235,7 +235,7 @@ async function change(item, action, form = new FormData()) {
             method: "POST", body: form, headers: {"X-CSRFToken": api.elements.csrfmiddlewaretoken.value},
         });
         if (response.status === 403) {
-            updateBadge(0);
+            if (config.push) updateBadge(0);
             throw new Error("Unlock Antibes again, then reload this page.");
         }
         if (response.status === 413) throw new Error("The upload is too large. Try fewer or smaller attachments.");
@@ -841,7 +841,7 @@ function checkDay() {
     redraw();
 }
 
-setupPush(api, config);
+if (config.push) setupPush(api, config);
 loadData(JSON.parse($("#workspace-data").textContent));
 const capture = captureForm && bindCapture(captureForm, api, config, (title, draft) => {
     today = dayInZone(config.zone);

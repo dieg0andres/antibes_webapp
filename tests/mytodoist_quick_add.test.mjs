@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {bindCapture} from "../mytodoist/static/mytodoist/capture.js";
+import {editorMarkup} from "../mytodoist/static/mytodoist/editors.js";
 import {fixedViews, pageMarkup, sideMarkup} from "../mytodoist/static/mytodoist/lists.js";
 
 test("Both task navigations link to the dedicated Quick Add page", () => {
@@ -10,9 +11,19 @@ test("Both task navigations link to the dedicated Quick Add page", () => {
     const desktop = sideMarkup(data, view, today, new Set());
     const phone = pageMarkup({view, today, data, display: {}, phone: true});
     for (const markup of [desktop, phone]) {
-        assert.match(markup, /href="quick-add\/"[\s\S]*Quick Add/);
+        assert.match(markup, /href="\/quick-add\/"[\s\S]*Quick Add/);
     }
     assert.match(desktop, /data-action="add"/);
+});
+
+test("Quick Add saves reminders but only the main app manages device notifications", () => {
+    const item = {kind: "task", labels: []};
+    const data = {projects: [], labels: []};
+    const editor = push => editorMarkup(item, "save", data, {push}, "2026-12-26");
+    const quick = editor(null);
+    assert.match(quick, /Add reminder/);
+    assert.doesNotMatch(quick, /data-push-settings/);
+    assert.match(editor({scope: "/mytodoist/"}), /data-push-settings/);
 });
 
 // Exercise the actual capture, attachment and request bindings with a minimal DOM.

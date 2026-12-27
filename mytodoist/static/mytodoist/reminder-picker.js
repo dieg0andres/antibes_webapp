@@ -2,7 +2,7 @@ import {esc, icon} from "./ui.js";
 import {offset} from "./tasks.js";
 import {reminderClock, reminderLabel, reminderSummary, reminderValue} from "./reminders.js";
 
-export function reminderPicker(task, today) {
+export function reminderPicker(task, today, showSettings = true) {
     return `<details class="reminder-picker">
         <summary>${icon("bell", 16)}<span>${esc(reminderSummary(task.reminders, today, task.time))}</span>
             <kbd aria-hidden="true">!</kbd>${icon("down", 15)}</summary>
@@ -14,8 +14,9 @@ export function reminderPicker(task, today) {
         </div>
         <p class="reminder-help">All times use Chicago time. Try <b>!30m</b> for 30 minutes from now
             or <b>!15mb</b> for 15 minutes before a timed task.</p>
-        <button type="button" class="text-action reminder-notifications" data-push-settings
-            aria-haspopup="dialog" aria-controls="push-settings">Notifications on this device</button>
+        ${showSettings ? `<button type="button" class="text-action reminder-notifications" data-push-settings
+            aria-haspopup="dialog" aria-controls="push-settings">Notifications on this device</button>`
+            : '<p class="reminder-help">Manage notifications in My Todoist.</p>'}
     </details>`;
 }
 

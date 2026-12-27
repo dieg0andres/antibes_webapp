@@ -91,6 +91,7 @@ def _prompt(request, page, local, status=200):
         "page": page,
         "finance_page": page in FINANCE_PAGES,
         "todoist_page": page in TODOIST_PAGES,
+        "quick_add": page == "mytodoist_quick_add",
         "local": local,
         "host": settings.APP_DIRECTORY_HOST,
         "status": status,

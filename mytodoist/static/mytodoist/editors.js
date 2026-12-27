@@ -76,7 +76,8 @@ function projectPicker() {
     </dialog>`;
 }
 
-function taskEditor(task, data, today, phone, astra, limits) {
+function taskEditor(task, data, today, phone, config) {
+    const astra = config.aiDraft && !task.id;
     const labels = alphabeticalLabels(data.labels);
     const selected = labels.filter(l => task.labels.includes(l.id));
     const project = data.projects.find(p => p.id === task.project_id);
@@ -104,7 +105,7 @@ function taskEditor(task, data, today, phone, astra, limits) {
             </div>` : ""}
         </div>
         <textarea name="description" aria-label="Description" placeholder="Description" maxlength="10000" rows="2">${esc(task.description)}</textarea>
-        ${pictureFields(task, limits)}
+        ${pictureFields(task, config.pictureLimits)}
         ${dateControls(task, today)}
         <div class="two">
             <div class="task-project">
@@ -115,7 +116,7 @@ function taskEditor(task, data, today, phone, astra, limits) {
             </div>
             <label>Priority<select name="priority">${options(priorities, task.priority)}</select></label>
         </div>
-        ${reminderPicker(task, today)}
+        ${reminderPicker(task, today, Boolean(config.push))}
         <details class="label-picker">
             <summary>${icon("label", 16)}<span id="selected-labels">${esc(selected.map(l => l.name).join(", ") || "Labels")}</span>${icon("down", 15)}</summary>
             <input type="search" aria-label="Find a label" placeholder="Find or create a label" maxlength="80" id="find-label">
@@ -200,7 +201,7 @@ export function editorMarkup(item, action, data, config, today, phone = false) {
         content = `<div class="dialog-heading"><h2 id="editor-title">Schedule task</h2>${close}</div>
             <p class="truncate">${esc(item.title)}</p>${dateControls(item, today)}`;
     } else {
-        content = kind === "task" ? taskEditor(item, data, today, phone, config.aiDraft && !item.id, config.pictureLimits) :
+        content = kind === "task" ? taskEditor(item, data, today, phone, config) :
             `<div class="dialog-heading"><h2 id="editor-title">${item.id ? "Edit" : "Add"} ${kind}</h2>${close}</div>
             ${collectionFields(item, data, config)}`;
     }

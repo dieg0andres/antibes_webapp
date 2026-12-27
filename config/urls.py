@@ -17,7 +17,7 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path
 from main import views
-from mytodoist.views import quick_add, workspace
+from mytodoist.views import quick_add, quick_add_redirect, workspace
 from mytodoist import ai_entry, pictures, pwa, summaries
 from django.conf import settings
 from django.views.static import serve
@@ -26,7 +26,9 @@ urlpatterns = [
     path('', views.index, name='index'),
     path('fleet/', include('fleet.urls')),
     path('mytodoist/', workspace, name='mytodoist'),
-    path('mytodoist/quick-add/', quick_add, name='mytodoist_quick_add'),
+    path('mytodoist/quick-add/', quick_add_redirect, name='quick_add_redirect'),
+    path('quick-add/', quick_add, name='mytodoist_quick_add'),
+    path('quick-add/manifest.webmanifest', pwa.quick_add_manifest, name='mytodoist_quick_add_manifest'),
     path('mytodoist/ai/draft/', ai_entry.draft, name='mytodoist_ai_draft'),
     path('mytodoist/pictures/<int:pk>/', pictures.picture, name='mytodoist_picture'),
     path('mytodoist/files/<int:pk>/', pictures.document, name='mytodoist_file'),

@@ -19,7 +19,7 @@ class QuickAddTests(TestCase):
         self.url = reverse("mytodoist_quick_add")
 
     def test_minimal_page_uses_the_same_editor_without_sending_existing_tasks(self):
-        self.assertEqual(self.url, "/mytodoist/quick-add/")
+        self.assertEqual(self.url, "/quick-add/")
         self.assertContains(self.client.get("/"), f'href="{self.url}"')
         task = Task.objects.create(title="Unrelated private task")
         task.pictures.create(filename="a" * 32 + ".bin", document_name="Private.pdf")
@@ -31,6 +31,8 @@ class QuickAddTests(TestCase):
         self.assertContains(response, 'placeholder="Type or dictate a task"')
         self.assertContains(response, 'Fill with AI')
         self.assertContains(response, 'id="editor"')
+        self.assertContains(response, 'id="api" action="/mytodoist/"')
+        self.assertIsNone(response.context["options"]["push"])
         self.assertContains(response, f'capture.css?v={response.context["version"]}')
         for text in ('id="sidebar"', 'id="dock"', 'id="page"', task.title, "Private.pdf"):
             self.assertNotContains(response, text)
@@ -44,6 +46,13 @@ class QuickAddTests(TestCase):
         self.assertEqual(self.client.post(self.url, {"title": "Cannot save here"}).status_code, 405)
         self.assertEqual(Task.objects.count(), 1)
 
+    def test_old_bookmark_reaches_the_new_install_page_without_forwarding_writes(self):
+        old = "/mytodoist/quick-add/"
+        self.assertRedirects(self.client.get(old), self.url)
+        self.assertEqual(self.client.head(old).url, self.url)
+        self.assertEqual(self.client.post(old, {"action": "save"}).status_code, 405)
+        self.assertFalse(Task.objects.exists())
+
     @override_settings(MYTODOIST_AI_ENABLED=False)
     def test_disabled_ai_still_allows_manual_review(self):
         page = self.client.get(self.url)
@@ -54,9 +63,10 @@ class QuickAddTests(TestCase):
     @override_settings(PRIVATE_PASSWORD_HASH=make_password("fixture"), CSRF_COOKIE_SECURE=True)
     def test_quick_add_unlock_stays_in_scope_and_draft_rejects_files(self):
         client = Client(HTTP_HOST="app.antibesln.com", REMOTE_ADDR="192.0.2.1", enforce_csrf_checks=True)
-        page = client.get(self.url, secure=True)
-        self.assertContains(page, 'action="https://app.antibesln.com/mytodoist/quick-add/"')
-        self.assertContains(page, "/mytodoist/manifest.webmanifest")
+        page = client.get("/mytodoist/quick-add/", secure=True, follow=True)
+        self.assertEqual(page.redirect_chain, [(self.url, 302)])
+        self.assertContains(page, 'action="https://app.antibesln.com/quick-add/"')
+        self.assertContains(page, "/quick-add/manifest.webmanifest")
         self.assertNotContains(page, "quick-capture")
         headers = {"HTTP_ORIGIN": "https://app.antibesln.com", "secure": True,
                    "HTTP_X_CSRFTOKEN": page.cookies["csrftoken"].value}
