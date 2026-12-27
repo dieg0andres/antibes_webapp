@@ -62,8 +62,19 @@ only on the Mac running it.
 ## Quick Add page
 
 Open **Quick Add** from the sidebar or **Browse** on a phone, or pin **My
-Todoist Quick Add** in the Antibes directory. Bookmark `/mytodoist/quick-add/`
-to open the input directly. It uses the same private access as the task list.
+Todoist Quick Add** in the Antibes directory. Bookmark `/quick-add/` to open
+the input directly. Older links to `/mytodoist/quick-add/` redirect there.
+Quick Add uses the same private access and task list as My Todoist.
+
+For a separate **+** icon, open `/quick-add/` in your phone's browser. Choose
+**Add to Home Screen**, leave **Open as Web App** on if shown, and check that
+the name is **Quick Add** before adding it. Unlock Antibes if prompted.
+An icon installed under the old My Todoist identity still opens **Today**.
+Keep your regular My Todoist icon and add the new shortcut separately.
+
+You can set task reminders during review. Manage device notifications and
+the task count badge in **My Todoist**. Quick Add has its own launch path
+and does not register a notification worker or store tasks offline.
 
 1. Type or dictate one task with your keyboard (up to 500 characters).
    Use the paperclip to choose pictures or documents, or take a photo on a

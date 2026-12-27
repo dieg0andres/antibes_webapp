@@ -54,7 +54,7 @@
     </form>
   </main>
   <script>
-    {% if todoist_page or page == "fleet" %}
+    {% if todoist_page and not quick_add or page == "fleet" %}
     navigator.clearAppBadge?.().catch(() => {});
     {% endif %}
     {% if page == "index" or page == "fleet" or todoist_page %}

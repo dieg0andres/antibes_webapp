@@ -115,14 +115,19 @@ the directory is locked or unlocked. The directory uses page-level icons
 and has no site-wide manifest or service worker.
 
 For a shortcut to an individual app, install it from its own page. Each app
-has a separate icon, manifest and service worker scoped to its own path.
+has a separate icon, manifest and launch scope. Quick Add shares the My
+Todoist task list and leaves push notifications to the main app.
 The install files are public and contain no private records.
 
 | App | Path | Icon |
 | --- | --- | --- |
 | [MyFinance](myfinance.md#appearance-and-installation) | `/personal_finance/` | Momentum |
 | [My Todoist](mytodoist.md#app-icon-and-task-count) | `/mytodoist/` | Midnight M |
+| [Quick Add](mytodoist.md#quick-add-page) | `/quick-add/` | White and mint + |
 | [Fleet](fleet.md#notifications-and-incidents) | `/fleet/` | Stack |
+
+Run `./tools/build_quick_add_icons` on the Mac to export the Quick Add
+icons from `mytodoist/artwork/quick-add.svg`.
 
 To regenerate the directory icons on the Mac, run `./tools/build_antibes_icons`
 after updating `main/artwork/classic-sail.png`.

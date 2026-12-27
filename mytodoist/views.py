@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import F, ProtectedError
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
@@ -186,13 +186,14 @@ def _workspace_assets():
     }
 
 
-def workspace_context(data):
+def workspace_context(data, *, quick_add=False):
     return {
         **_workspace_assets(),
+        "quick_add": quick_add,
         "data": data,
         "options": {
             "colors": COLORS, "icons": ICONS, "dates": DATE_FILTERS, "zone": settings.TIME_ZONE,
-            "push": push_config(),
+            "push": None if quick_add else push_config(),
             "pictureLimits": pictures.LIMITS,
             "aiDraft": reverse("mytodoist_ai_draft") if settings.MYTODOIST_AI_ENABLED else "",
         },
@@ -200,11 +201,17 @@ def workspace_context(data):
     }
 
 
+@require_safe
+def quick_add_redirect(request):
+    # Old bookmarks should reach the new install page before the unlock prompt.
+    return redirect("mytodoist_quick_add")
+
+
 @private_view
 @require_safe
 def quick_add(request):
     # A blank capture only needs the pickers. Unlock is handled by private_view.
-    return render(request, "mytodoist/quick_add.html", workspace_context(editor_choices()))
+    return render(request, "mytodoist/quick_add.html", workspace_context(editor_choices(), quick_add=True))
 
 
 @require_http_methods(["GET", "HEAD", "POST"])

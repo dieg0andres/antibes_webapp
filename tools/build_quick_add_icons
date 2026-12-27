@@ -1,0 +1,25 @@
+#!/usr/bin/env swift
+// Render the vector directly into opaque sRGB PNGs with the macOS SDK.
+import AppKit
+
+let root = URL(fileURLWithPath: CommandLine.arguments[0])
+    .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("mytodoist")
+let artwork = NSImage(contentsOf: root.appendingPathComponent("artwork/quick-add.svg"))!
+let icons = root.appendingPathComponent("static/mytodoist/icons/quick-add")
+try FileManager.default.createDirectory(at: icons, withIntermediateDirectories: true)
+
+for (name, size) in [("apple-touch-icon", 180), ("icon-192", 192), ("icon-512", 512), ("maskable-512", 512)] {
+    let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    let rect = CGRect(x: 0, y: 0, width: size, height: size)
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+    // Keep the plus in the launcher's safe area without adding a visible border.
+    let padding = name == "maskable-512" ? 24.0 : 0.0
+    context.setFillColor(red: 2/255, green: 4/255, blue: 25/255, alpha: 1)
+    context.fill(rect)
+    artwork.draw(in: rect.insetBy(dx: padding, dy: padding))
+    let bitmap = NSBitmapImageRep(cgImage: context.makeImage()!)
+    let png = bitmap.representation(using: .png, properties: [:])!
+    try png.write(to: icons.appendingPathComponent(name + ".png"))
+}
