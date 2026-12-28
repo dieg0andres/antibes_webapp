@@ -1020,6 +1020,22 @@ Use fictional records for this exercise. The worktree has its own database.
 5. Delete test transactions and allocations before deleting their referenced
    entries. The admin prevents deleting entries still in use.
 
+### Mobile layout checks
+
+On phones, the transaction and plan note dialogs keep their actions below a
+scrollable set of fields. The keyboard should leave the focused field and
+the first matching merchant visible. Rotating the phone preserves the draft.
+
+The standard JavaScript suite checks viewport handling. For the optional
+browser check, run a local development server with fictional data. Use its
+loopback port and a Node environment with Playwright and its browsers installed.
+The test blocks writes and supplies a sample merchant.
+
+```sh
+MYFINANCE_TEST_PORT=8000 node --experimental-default-type=module --test tests/myfinance_mobile.test.mjs
+MYFINANCE_TEST_PORT=8000 MYFINANCE_TEST_BROWSER=webkit node --experimental-default-type=module --test tests/myfinance_mobile.test.mjs
+```
+
 ## Historical import from an offline snapshot
 
 `import_expensesdb` is a one-time offline import. It reads an unformatted

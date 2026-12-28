@@ -1,0 +1,181 @@
+/* Keep the desktop grid and the standalone editor's normal page scroll. */
+.editor-fields, .basis-fields { display:contents; }
+
+@media screen and (max-width:845px), screen and (pointer:coarse) {
+  :root {
+    --visible-height:100dvh;
+    --visible-top:0px;
+    --sheet-height:calc(var(--visible-height) - 12px);
+    --sheet-bottom:max(8px,env(safe-area-inset-bottom));
+  }
+  :is(a, button, summary, label) { touch-action:manipulation; }
+  /* Keep iOS from automatically zooming the page when a field gets focus. */
+  :root :is(input:not([type=radio],[type=checkbox],[type=color]), select, textarea) {
+    min-height:44px;
+    font-size:16px;
+  }
+  .mast .icon-btn, .mast .primary, .year .icon-btn, .calendar .period a, .period a:not(.today),
+  .income-period .step, .pivot-tools .icon-btn, .stepper .icon-btn, .pages .btn,
+  #editor .form-head a, #appearance .icon-btn, #basis-close, #close-entry, #remove-file {
+    min-width:44px; min-height:44px; flex-shrink:0;
+  }
+  .btn, .primary, .sections a, .mast .brand, .modes button, #install-finance, #stop, .discard,
+  .history-tools label, .months a, .history-review .link, .basis-button, .income-period .today,
+  .category .basis-button, .year .today, #editor .cancel, .jump, #basis-clear {
+    min-height:44px;
+  }
+  .mast .brand { flex-shrink:0; }
+  .mast .sections a { justify-content:center; }
+  #appearance { padding:8px 16px 13px; overflow:auto; overscroll-behavior:contain; }
+  #appearance .icon-btn { margin:0; }
+  #appearance .swatches { display:grid; grid-template-columns:repeat(4,1fr); justify-items:center; gap:9px; }
+  #appearance .swatches > * { width:44px; }
+  #install-finance { margin-top:13px; padding-top:7px; }
+  #appearance .modes { margin-block:6px 12px; }
+
+  /* Keep actions in their own row when a keyboard or a rotation reduces the usable height. */
+  dialog[open] { overscroll-behavior:contain; }
+  #transaction-dialog, #basis-dialog, #detail, #delete-transactions, #discard-transaction {
+    top:var(--visible-top);
+    bottom:calc(100dvh - var(--visible-height) - var(--visible-top));
+    max-height:var(--sheet-height);
+  }
+  #transaction-dialog[open], #basis-dialog[open], #transaction-dialog #editor {
+    display:flex; flex-direction:column; min-height:0; padding:0; gap:0;
+  }
+  #transaction-dialog #editor { max-height:calc(var(--sheet-height) - 2px); }
+  #transaction-dialog .editor-fields, #basis-dialog .basis-fields {
+    display:block; overflow-y:auto; overscroll-behavior:contain; scroll-padding-block:12px;
+    padding:12px 16px 16px;
+  }
+  #transaction-dialog .editor-fields { display:grid; grid-template-columns:minmax(0,1fr); gap:13px; }
+  #transaction-dialog .editor-fields > * { min-width:0; }
+  #transaction-dialog .buttons, #basis-dialog .basis-actions {
+    flex:none; border-top:1px solid var(--rim); padding:8px 12px var(--sheet-bottom);
+    margin:0; gap:8px; flex-wrap:wrap;
+  }
+  #editor .cancel { display:inline-flex; align-items:center; justify-content:center; min-width:44px; }
+  #editor summary, .history-review .evidence summary, #investments summary, #totals-title {
+    line-height:1.45; padding-block:12px;
+  }
+  #editor .kinds span { min-height:44px; padding-block:12px; }
+  #editor #id_amount { font-size:18px; }
+  #editor #suggestions { position:static; max-height:clamp(44px,var(--visible-height) - 154px,145px); }
+  #editor #suggestions > div { min-height:44px; }
+  #basis-text, #editor textarea { max-height:max(48px,var(--visible-height) - 105px); }
+  #delete-form { max-height:calc(var(--sheet-height) - 2px); }
+  #delete-review { min-height:48px; }
+  #detail { scroll-padding:64px 0 10px; padding-top:8px; }
+  #detail > header { position:sticky; top:-8px; z-index:1; background:var(--panel); border-radius:10px; }
+  #detail > header h2 { padding-left:10px; }
+  #drawer[open] { display:flex; flex-direction:column; height:var(--visible-height); top:var(--visible-top); }
+  #drawer .drawer-bar { flex:none; padding-block:5px; }
+  #drawer :is(#close-drawer, #back) { min-height:44px; min-width:44px; }
+  #drawer #details { flex:1; height:auto; min-height:0; }
+
+  /* More space for the time period, chart controls and report tables. */
+  .stepper > div { min-width:0; flex:1; }
+  .stepper > div .icon { display:none; }
+  .stepper select { width:100%; min-width:150px; padding:0 3px; }
+  .switch button { height:40px; }
+  #chart-mode button { width:44px; height:44px; }
+  #range { padding-inline:10px 26px; }
+  .history .section-head { flex-wrap:wrap; }
+  .history .controls { gap:10px; }
+  .mix-row, #mix-all, #this-month, .matrix button, .split thead button,
+  .table-scroll .group, .record-sort button, .drawer-bar .link { min-height:44px; }
+  .table-scroll { overscroll-behavior-inline:contain; }
+  .heading a.link, #json, #details .link, .income-gap, #investment-plan .plan-head a {
+    display:inline-flex; align-items:center; min-height:44px;
+  }
+  .pivot-tools select { width:100%; }
+  #budget-sort, #copy, #category-sort, #filters select, #income input[data-saved], #basis-text,
+  #editor :is(input:not([type=radio],[type=checkbox]), select, textarea) { font-size:16px; }
+  .ledger :is(.merchant a, .compact, .classification, .classification small, .source) {
+    white-space:normal; overflow-wrap:anywhere;
+  }
+  .totals > div { position:relative; }
+  .totals a::after { content:""; position:absolute; inset:0; }
+  .history-review .tray { bottom:var(--sheet-bottom); }
+  .history-review .movement, .history-review .decision { scroll-margin-bottom:112px; }
+  .statement-review #rows .entry { scroll-margin-bottom:130px; }
+  .assistant #welcome { margin:clamp(14px,5dvh,44px) auto 12px; }
+  .assistant:has(#attachment:not([hidden])) #welcome { display:none; }
+  .assistant .compose-row .btn { min-width:94px; font-size:14px; }
+}
+@media screen and (max-width:925px) and (min-width:846px) and (pointer:coarse) {
+  .mast .wrap { column-gap:4px; }
+  .mast .sections { gap:9px; margin-left:10px; }
+  .mast .brand { font-size:18px; }
+  .mast .primary { padding-inline:8px; }
+}
+@media screen and (max-width:720px) {
+  .pivot-tools { grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr); }
+  .pivot-tools label:nth-child(4), .pivot-tools label:nth-child(5) { grid-column:1/-1; }
+  .pivot-tools label:last-of-type { grid-column:1/3; }
+  .budget-heading .period .today { display:flex; margin-right:auto; }
+  .budget-heading .period:has(.today) { width:100%; gap:4px; }
+  .budget-heading .period strong { width:auto; min-width:118px; }
+  .allocation .money input { height:44px; }
+}
+@media screen and (max-width:575px) {
+  /* Date arrows flank the complete month name, even on a 320px phone. */
+  .filters:has(#period) { grid-template-columns:auto minmax(0,1fr); gap:8px; }
+  .filters #category { grid-area:1/2; width:100%; padding-left:8px; }
+  #period-mode button { padding-inline:7px; }
+  .filters .stepper { grid-column:1/-1; }
+  .filters .stepper select { min-width:0; }
+  .pivot-tools select { padding-left:7px; padding-right:22px; background-position:right 4px center; }
+  .metric-name { flex-wrap:wrap; }
+  .mast .sections { gap:0; }
+  .mast .sections a { font-size:13px; }
+  .mast .sections:has(.ai-link) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); height:auto; }
+  .mast .sections:has(.ai-link) a { width:auto; font-size:13px; }
+  .mast .wrap { padding-top:7px; }
+  .plan .allocation .money input { padding-inline:16px 4px; }
+  .plan .allocation .money span { left:4px; }
+  .plan .category { overflow-wrap:anywhere; }
+  .plan .category:has(.basis-button) { flex-direction:column; align-items:flex-start; gap:2px; }
+  .plan #copy { width:100%; }
+  .plan .basis-button { margin:0; }
+  #editor .buttons { padding-inline:8px; gap:5px; }
+  .standalone #editor .buttons { flex-wrap:wrap; padding-inline:0; }
+}
+@media screen and (max-width:419px) {
+  .mast .sections:not(:has(.ai-link)) { height:auto; flex-wrap:wrap; }
+  .mast .sections:not(:has(.ai-link)) a { width:33%; }
+  .mast .wrap { column-gap:4px; }
+  .mast .brand { gap:5px; }
+  .budget-heading { gap:6px; }
+  .period { gap:1px; }
+  .plan .allocation { grid-template-columns:minmax(0,1fr) minmax(100px,33%) minmax(76px,26%); }
+  .options :is([data-filter=category],[data-filter=kind],[data-filter=investment_direction]) {
+    grid-area:auto; grid-column:1/-1;
+  }
+  .options [data-filter=source] { grid-area:1/2; }
+  .history-review .tray, .history-review .actions { flex-wrap:wrap; }
+}
+@media screen and (max-width:374px) {
+  .mast .primary { width:44px; padding:0; }
+  .mast .primary span { display:none; }
+}
+@media screen and (max-width:355px) {
+  .mast .wrap { column-gap:2px; }
+  .mast .brand { font-size:16px; }
+  .mast .brand img { width:25px; height:25px; }
+  .budget-heading h1 { font-size:21px; }
+  #editor .buttons .btn, #basis-dialog .btn { padding-inline:7px; }
+  .ledger .summary { gap:6px; }
+}
+@media screen and (max-height:500px) and (pointer:coarse) {
+  .mast .wrap { padding-top:2px; }
+  #appearance { top:6px; max-height:calc(100dvh - 12px); }
+  .assistant .heading { margin:9px 0; }
+  .assistant #welcome { margin-top:12px; font-size:20px; }
+  .assistant .composer { margin-top:10px; }
+  .statement-review .selection, .history-review .tray { position:static; }
+}
+@media screen and (min-width:480px) and (max-width:575px) and (max-height:500px) and (pointer:coarse) {
+  .mast .sections:has(.ai-link) { display:flex; height:45px; }
+  .mast .sections:has(.ai-link) a { font-size:12px; }
+}

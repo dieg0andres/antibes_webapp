@@ -7,27 +7,29 @@
   </symbol>
 </svg>
 <dialog id="basis-dialog" aria-labelledby="basis-title basis-category" aria-describedby="basis-hint">
-  <div class="basis-head">
-    <span id="basis-icon"></span>
-    <div>
-      <p>{% if annual %}{{ year }}{% else %}{{ month|date:"F Y" }}{% endif %}</p>
-      <h2 id="basis-category"></h2>
+  <div class="basis-fields">
+    <div class="basis-head">
+      <span id="basis-icon"></span>
+      <div>
+        <p>{% if annual %}{{ year }}{% else %}{{ month|date:"F Y" }}{% endif %}</p>
+        <h2 id="basis-category"></h2>
+      </div>
+      <button type="button" class="icon-btn" id="basis-close" aria-label="Close without changes">
+        <svg class="icon" aria-hidden="true"><use href="#close"/></svg>
+      </button>
     </div>
-    <button type="button" class="icon-btn" id="basis-close" aria-label="Close without changes">
-      <svg class="icon" aria-hidden="true"><use href="#close"/></svg>
-    </button>
+    <div class="basis-label">
+      <label id="basis-title" for="basis-text">{% if annual %}Goal note{% else %}Budget basis{% endif %}</label>
+      <span id="basis-amount"></span>
+    </div>
+    {% if not annual %}
+    <div id="basis-history" role="group" aria-label="Spending history"></div>
+    <p class="basis-periods">{% if average_months %}Average includes {{ average_months }}.{% else %}No entries for the three-month average.{% endif %}</p>
+    {% endif %}
+    <textarea id="basis-text" rows="6" autofocus autocomplete="off"
+              placeholder="{% if annual %}What is this goal for?{% else %}How did you arrive at this amount?&#10;&#10;Include any assumptions, estimates or calculations.{% endif %}"></textarea>
+    <p id="basis-hint">This note is saved when you select {% if annual %}Save goals{% else %}Save budget{% endif %}.</p>
   </div>
-  <div class="basis-label">
-    <label id="basis-title" for="basis-text">{% if annual %}Goal note{% else %}Budget basis{% endif %}</label>
-    <span id="basis-amount"></span>
-  </div>
-  {% if not annual %}
-  <div id="basis-history" role="group" aria-label="Spending history"></div>
-  <p class="basis-periods">{% if average_months %}Average includes {{ average_months }}.{% else %}No entries for the three-month average.{% endif %}</p>
-  {% endif %}
-  <textarea id="basis-text" rows="6" autofocus autocomplete="off"
-            placeholder="{% if annual %}What is this goal for?{% else %}How did you arrive at this amount?&#10;&#10;Include any assumptions, estimates or calculations.{% endif %}"></textarea>
-  <p id="basis-hint">This note is saved when you select {% if annual %}Save goals{% else %}Save budget{% endif %}.</p>
   <div class="basis-actions">
     <button type="button" id="basis-clear">Clear note</button>
     <button type="button" class="btn" id="basis-cancel">Cancel</button>
