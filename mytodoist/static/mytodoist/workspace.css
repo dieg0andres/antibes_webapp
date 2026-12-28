@@ -13,6 +13,8 @@
     --selected: #dbdfe2;
     --side: 280px;
     --top: env(safe-area-inset-top, 0px);
+    --panel-top: calc(var(--visible-top, 0px) + var(--top) + 8px);
+    --panel-height: calc(var(--visible-height, 100dvh) - var(--top) - env(safe-area-inset-bottom) - 16px);
     --controls-height: calc(var(--top) + 56px);
     --green: #12804a;
     --red: #c63335;
@@ -227,8 +229,8 @@ button.ring:is(:hover, :focus-visible) svg, .complete .ring svg { opacity: 1; }
 .task-title span { display: block; }
 .description { color: var(--muted); font-size: 12px; line-height: 20px; }
 .metadata, .metadata > * { display: flex; align-items: center; }
-.metadata { min-height: 18px; gap: 2px 10px; flex-wrap: wrap; margin-top: 2px; font-size: 12px; line-height: 18px; color: var(--muted); }
-.metadata > * { gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.metadata { min-height: 18px; gap: 2px 10px; flex-wrap: wrap; margin-top: 2px; font-size: 12px; line-height: 18px; color: var(--muted); overflow-wrap: anywhere; }
+.metadata > * { gap: 3px; min-width: 0; max-width: 100%; }
 .metadata > *:hover { text-decoration: underline; }
 .date.now { color: var(--green); }
 .date.late { color: var(--red); }
@@ -291,7 +293,7 @@ button.ring:is(:hover, :focus-visible) svg, .complete .ring svg { opacity: 1; }
 }
 #menu {
     position: fixed; inset: auto; margin: 0; padding: 5px; min-width: 200px; font-size: 13px;
-    max-height: min(90dvh, 100dvh - var(--top) - 16px);
+    max-height: min(90dvh, var(--panel-height));
 }
 .menu-row {
     display: flex; align-items: center; gap: 9px; padding: 7px 8px; width: 100%;
@@ -357,7 +359,7 @@ dialog h2 { font-size: 17px; }
 #astra-status { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 #astra-status.review { color: var(--orange); flex-basis: 100%; }
 #suggestions {
-    position: absolute; z-index: 3; top: calc(100% + 4px); left: -5px; right: -5px;
+    position: absolute; z-index: 3; top: calc(100% + 4px); left: 0; right: 0;
     padding: 4px; max-height: min(235px, 42dvh); overflow-y: auto;
     background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow);
     border-radius: 9px; overscroll-behavior: contain;
@@ -481,7 +483,7 @@ fieldset { border: 0; min-width: 0; }
 .text-action:hover { text-decoration: underline; }
 .label-picker .text-action { padding-top: 7px; }
 .reminder-example { margin-left: auto; color: var(--muted); font-size: 12px; }
-.reminder-picker { scroll-margin-bottom: 76px; }
+.reminder-picker, .label-picker { scroll-margin-bottom: 76px; }
 .reminder-list { max-height: 25dvh; overflow-y: auto; }
 #suggestions:has(.reminder-example) { max-height: min(275px, 42dvh); }
 .reminder-picker summary, .reminder-list li, .reminder-add, .reminder-alert {
@@ -505,7 +507,7 @@ fieldset { border: 0; min-width: 0; }
 .reminder-help, .reminder-notifications { margin-top: 8px; font-size: 12px; }
 .reminder-help { color: var(--muted); }
 #reminder-alerts {
-    position: fixed; z-index: 6; right: 16px; top: calc(16px + var(--top));
+    position: fixed; z-index: 2; right: 16px; top: calc(4px + var(--controls-height));
     width: min(380px, calc(100vw - 32px)); max-height: 40dvh; overflow: auto;
     background: var(--paper); box-shadow: var(--shadow); border: 1px solid var(--border); border-radius: 12px;
 }

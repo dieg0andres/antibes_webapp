@@ -1,6 +1,6 @@
 import {dayInZone, defaultsFor, offset, relative} from "./tasks.js";
 import {alphabeticalLabels, icon, titleCase} from "./ui.js";
-import {fixedViews, key, pageMarkup, projectRows, searchResults, sideMarkup, toolbarMarkup} from "./lists.js";
+import {defaultDisplay, fixedViews, key, pageMarkup, projectRows, searchResults, sideMarkup, toolbarMarkup} from "./lists.js";
 import {collectionFields, displayMarkup, editorMarkup, labelOption, collectionAppearance, projectCaption, watchDraft} from "./editors.js";
 import {bindAppearance, bindIconSearch, collectionValues, renameCollection} from "./project-edit.js";
 import {enableQuickAdd} from "./quick-entry.js";
@@ -29,13 +29,40 @@ const dock = $("#dock");
 const config = JSON.parse($("#workspace-options").textContent);
 const folded = new Set();
 const mobile = matchMedia("(max-width: 800px)");
-const phone = matchMedia("(max-width: 600px)");
+// Use the exact same breakpoint for layout, gestures and selection on rotation.
+const phone = matchMedia($("#phone-layout")?.media || "(max-width: 600px)");
+const touch = matchMedia($("#touch-layout")?.media || phone.media);
 let selection = null;
 let today = dayInZone(config.zone);
 let start = today;
 let data, view, display, editing, pending = false, timer;
 let savingCollection;
 let reminderTask = null;
+
+// On phones the software keyboard can pan and shrink just the visual viewport.
+// Keep browser zoom independent of dialog layout.
+if (window.visualViewport) {
+    const viewport = window.visualViewport;
+    function fitViewport(event) {
+        const style = document.documentElement.style;
+        if (touch.matches && viewport.scale === 1 && viewport.height < innerHeight) {
+            style.setProperty("--visible-height", viewport.height + "px");
+            style.setProperty("--visible-top", viewport.offsetTop + "px");
+            // The browser may already have scrolled the field into its old position.
+            // Only correct a resize, so a manual scroll can still leave the field.
+            if (event?.type === "resize") {
+                document.querySelector("dialog[open] :is(input, textarea, select):focus")
+                    ?.scrollIntoView({block: "nearest"});
+            }
+        } else {
+            style.removeProperty("--visible-height");
+            style.removeProperty("--visible-top");
+        }
+    }
+    viewport.addEventListener("resize", fitViewport);
+    viewport.addEventListener("scroll", fitViewport);
+    fitViewport();
+}
 
 function loadData(raw) {
     data = raw;
@@ -52,12 +79,6 @@ function find(id) {
     if (["task", "project", "label", "filter"].includes(kind)) {
         return data[kind + "s"].find(item => item.id === Number(number));
     }
-}
-
-function defaultDisplay() {
-    return {completed: false, sort: view.kind === "plan" ? "date" : "smart",
-        group: view.kind === "today" ? "project" : "none",
-        priority: "", label_id: ""};
 }
 
 function displayKey() {
@@ -122,7 +143,7 @@ function navigate(event) {
     view = find(dashboardPage ? "dashboard" : location.hash.slice(1));
     if (!view || view.kind === "task") view = find("today");
     start = today;
-    display = defaultDisplay();
+    display = defaultDisplay(view);
     try {
         if (view.kind !== "plan") Object.assign(display, JSON.parse(localStorage.getItem(displayKey())));
     } catch { /* The app also works with browser storage disabled. */ }
@@ -306,8 +327,8 @@ function showMenu(anchor, html) {
     const width = menu.offsetWidth, height = menu.offsetHeight;
     const x = anchor.closest("#sidebar, .collection-icon") ? box.left : box.right - width;
     const y = box.bottom + height + 12 > innerHeight ? box.top - height - 5 : box.bottom + 5;
-    menu.style.left = Math.max(8, Math.min(x, innerWidth - width - 8)) + "px";
-    menu.style.top = `max(var(--top) + 8px, ${y}px)`;
+    menu.style.left = `clamp(max(8px, env(safe-area-inset-left)), ${x}px, 100vw - ${width}px - max(8px, env(safe-area-inset-right)))`;
+    menu.style.top = `clamp(var(--panel-top), ${y}px, var(--panel-top) + var(--panel-height) - ${height}px)`;
 }
 
 function clearCollectionTrigger() {
@@ -388,13 +409,17 @@ function openEditor(item, action = "save", {files, initialDraft} = {}) {
     menu.hidePopover();
     editing?.pictures?.dispose();
     editing = {item, action};
-    editor.innerHTML = editorMarkup(item, action, data, config, today, phone.matches);
+    editor.innerHTML = editorMarkup(item, action, data, config, today, touch.matches);
     editor.className = action === "save" ? item.kind + "-editor" : "";
     if (!editor.open) editor.showModal();
     if (item.kind === "task" && action === "save") {
         const form = $("#edit-form");
         editing.pictures = bindPictures(form, item, api.action, config.pictureLimits, files);
         enableProjectPicker(form);
+        const labels = form.querySelector(".label-picker");
+        labels.addEventListener("toggle", () => {
+            if (labels.open) labels.scrollIntoView({block: "nearest"});
+        });
         editing.quickTitle = enableQuickAdd(form, () => data, () => today, syncTaskFields, createCollection,
             {existing: Boolean(item.id), zone: config.zone, aiDraft: config.aiDraft, initialDraft,
                 csrf: api.elements.csrfmiddlewaretoken.value});
@@ -667,7 +692,7 @@ document.addEventListener("click", async event => {
         }
         case "batch": editSelection(button.dataset.field); break;
         case "display": showMenu(button, displayMarkup(display, data, view.kind === "upcoming")); break;
-        case "reset-display": display = defaultDisplay(); updateDisplay(); break;
+        case "reset-display": display = defaultDisplay(view); updateDisplay(); break;
         case "favorite":
             if (await change(item, item.favorite ? "unfavorite" : "favorite")) {
                 notify(item.favorite ? "Removed from favorites" : "Added to favorites");

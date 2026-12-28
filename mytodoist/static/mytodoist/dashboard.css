@@ -42,6 +42,19 @@
 .plan-group tfoot th, .plan-group td:last-child a.populated { font-weight: 700; }
 .priority-total:hover, .plan-group a:hover { background: var(--hover); }
 .plan-group .cell:hover { color: var(--ink); background: var(--selected); }
+@media (max-width: 600px), (pointer: coarse) {
+    .dashboard .summary, .dashboard .summary a, .plan-actions a, .back-dashboard, .plan-group h2 a {
+        display: flex; align-items: center; min-height: 44px;
+    }
+    .dashboard .summary { height: auto; }
+    #reminder-alerts[hidden] + #page .plan-group thead {
+        position: sticky; top: var(--controls-height); background: var(--paper); z-index: 1;
+    }
+    .plan-group table a { min-height: 44px; }
+    .plan-group thead th { font-size: 13px; }
+    .plan-group table { font-size: 15px; }
+    .back-dashboard { font-size: 16px; width: fit-content; }
+}
 @media (max-width: 600px) {
     .dashboard .summary { font-size: clamp(12px, 3.55vw, 15px); gap: 4px; }
     .priority-totals { padding: 6px 0; margin: 14px 0 9px; }
@@ -51,10 +64,6 @@
     .plan-actions button { margin: 0; width: 100%; }
     .plan-tables { margin-top: 16px; gap: 22px; }
     .plan-group h2 a { font-size: 19px; }
-    .plan-group table { font-size: 15px; }
-    .plan-group thead th { font-size: 13px; }
-    .plan-group table a { min-height: 42px; }
     .plan-group th a { padding: 3px; flex-wrap: wrap; gap: 0 5px; }
     .plan-group small { font-size: 12px; }
-    .back-dashboard { font-size: 16px; }
 }

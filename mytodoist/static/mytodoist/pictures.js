@@ -187,8 +187,9 @@ export function bindPictures(form, task, base, limits, files = []) {
     if (options) options.onbeforetoggle = event => {
         if (event.newState !== "open") return;
         const rect = toggle.getBoundingClientRect();
-        options.style.left = rect.left + "px";
-        options.style.top = (innerHeight - rect.bottom > 180 ? rect.bottom + 4 : Math.max(8, rect.top - 162)) + "px";
+        options.style.setProperty("--attach-left", rect.left + "px");
+        const y = innerHeight - rect.bottom > 180 ? rect.bottom + 4 : rect.top - 162;
+        options.style.top = `clamp(var(--panel-top), ${y}px, var(--panel-top) + var(--panel-height) - 162px)`;
     };
     for (const button of buttons) {
         const picker = button.previousElementSibling;

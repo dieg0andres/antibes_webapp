@@ -109,7 +109,7 @@ class WorkspaceTests(TestCase):
                     if script.name != "workspace.js":
                         path = f"/static/mytodoist/{script.name}"
                         self.assertEqual(imports[path], f"{path}?v={version}")
-                for style in ("workspace", "dashboard", "phone"):
+                for style in ("workspace", "dashboard", "phone", "touch", "push-settings"):
                     self.assertIn(f'href="/static/mytodoist/{style}.css?v={version}"', html)
 
     def test_app_version_is_private_fresh_and_independent_of_tasks(self):

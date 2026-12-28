@@ -568,7 +568,9 @@ test("Phone actions preserve the source section, desktop retains inline task ent
     assert.doesNotMatch(toolbarMarkup(context.view, display), /view-menu/);
     assert.match(editorMarkup(plan, "save", data, {}, today, true), /<textarea name="title"/);
     assert.match(editorMarkup(plan, "save", data, {}, today), /<input name="title"/);
-    assert.match(editorMarkup({kind:"task", labels:[]}, "save", data, {}, today, true), /role="combobox"/);
+    const draft = {kind:"task", labels:[]};
+    assert.match(editorMarkup(draft, "save", data, {}, today, true), /<textarea name="title"[^>]*enterkeyhint="done"/);
+    assert.match(editorMarkup(draft, "save", data, {}, today), /<input name="title"[^>]*role="combobox"/);
 });
 
 test("View links point at the right protected page and don't include task contents", () => {

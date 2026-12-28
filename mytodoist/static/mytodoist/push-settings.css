@@ -48,7 +48,7 @@
 .summary-footer p { font-size: 13px; color: var(--green); }
 .summary-footer .summary-error { color: var(--red); }
 .summary-footer button:disabled { background: var(--hover); color: var(--muted); }
-@media (max-width: 600px) {
+@media (max-width: 600px), (pointer: coarse) {
     #push-settings { padding: 14px; font-size: 16px; }
     #push-settings .push-actions button { flex: 1 1 auto; }
     #push-settings button { min-height: 44px; }

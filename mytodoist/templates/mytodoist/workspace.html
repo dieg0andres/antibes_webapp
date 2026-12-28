@@ -11,8 +11,11 @@
   <script src="{% static 'mytodoist/appearance.js' %}?v={{ version }}"></script>
   <link rel="stylesheet" href="{% static 'mytodoist/workspace.css' %}?v={{ version }}">
   <link rel="stylesheet" href="{% static 'mytodoist/dashboard.css' %}?v={{ version }}">
-  <link rel="stylesheet" href="{% static 'mytodoist/phone.css' %}?v={{ version }}" media="(max-width: 600px)">
   <link rel="stylesheet" href="{% static 'mytodoist/push-settings.css' %}?v={{ version }}">
+  <link rel="stylesheet" id="touch-layout" href="{% static 'mytodoist/touch.css' %}?v={{ version }}"
+        media="(max-width: 600px), (pointer: coarse)">
+  <link rel="stylesheet" id="phone-layout" href="{% static 'mytodoist/phone.css' %}?v={{ version }}"
+        media="(max-width: 600px), (pointer: coarse) and (max-width: 960px) and (max-height: 500px)">
   <link rel="stylesheet" href="{% static 'main/css/home_link.css' %}?v=1">
   {% block styles %}{% endblock %}
   <script type="importmap">{{ import_map|safe }}</script>
@@ -28,6 +31,7 @@
       <div id="task-tools"></div>
       {% include "main/home_link.html" %}
     </header>
+    <aside id="reminder-alerts" aria-label="Task reminders" aria-live="polite" hidden></aside>
     <div id="page">{% block content %}{% endblock %}</div>
   </main>
   <nav id="dock" aria-label="Task views" hidden></nav>
@@ -42,7 +46,6 @@
     <form method="dialog"><button class="secondary">Done</button></form>
   </dialog>
   <div id="toast" role="status" hidden></div>
-  <aside id="reminder-alerts" aria-label="Task reminders" aria-live="polite" hidden></aside>
   <aside id="app-update" aria-label="App update" hidden>
     <span role="status"></span>
     <button type="button" class="secondary" data-later>Later</button>

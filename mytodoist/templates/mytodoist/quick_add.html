@@ -6,6 +6,7 @@
 {% endblock %}
 {% block workspace %}
   <main class="capture">
+    <a class="capture-back" href="{% url 'mytodoist' %}"><span aria-hidden="true">‹</span> My Todoist</a>
     <form id="quick-capture" method="post" aria-label="Quick Add">
       <div class="capture-box">
         <textarea name="message" rows="3" required autofocus maxlength="500" autocomplete="off"

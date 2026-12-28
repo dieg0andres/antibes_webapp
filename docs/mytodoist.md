@@ -45,14 +45,16 @@ in another tab, review the latest version before saving again. Checking
 
 ## Phone layout
 
-At 600 CSS pixels wide or less, use the tabs for **Today**, **Upcoming**,
-**Browse** and **Filters & Labels**. Browse contains Inbox, Favorites, My
-Projects, Dashboard and the Antibes menu. The magnifying glass opens Search. The
-floating **+** opens the usual task editor, and a section's **+** uses its project,
-date or priority. Tap a task to read its full title. Swipe right to complete,
+Use the bottom bar for **Today**, **Upcoming**, **Browse** and **Filters & Labels**
+(shown as **Filters** on smaller phones). Browse contains Inbox, Favorites, My
+Projects, Dashboard and the Antibes menu. **Search** and **+** share that bar.
+Tap **+** to add a task, or a section's **+** to use its project, date or priority.
+The bar stays available on phones in landscape, including during multi-select.
+Tap a task to read its full title. Swipe right to complete,
 swipe left to schedule, or hold a task to start selecting several tasks.
 
-The top-right list button opens Display. Under **…**, copy a link to the
+The top-right list button opens Display. A dot indicates a change from that
+view's default settings. Under **…**, copy a link to the
 current view or choose **Select tasks**. Tap the rows to select, then
 schedule, move, set priority or complete the selection. If a selected task
 has changed since the page loaded, the app leaves the whole group unchanged.
@@ -65,6 +67,7 @@ Open **Quick Add** from the sidebar or **Browse** on a phone, or pin **My
 Todoist Quick Add** in the Antibes directory. Bookmark `/quick-add/` to open
 the input directly. Older links to `/mytodoist/quick-add/` redirect there.
 Quick Add uses the same private access and task list as My Todoist.
+Tap **My Todoist** above the input to return to Today.
 
 For a separate **+** icon, open `/quick-add/` in your phone's browser. Choose
 **Add to Home Screen**, leave **Open as Web App** on if shown, and check that
@@ -392,4 +395,14 @@ source .venv/bin/activate
 unset SQLITE_PATH
 python manage.py test
 node --experimental-default-type=module --test tests/mytodoist*.test.mjs
+```
+
+For the extra mobile layout check, use a local development server with
+loopback access and a Node environment with Playwright and its browser
+installed. Set the port to the one used by the preview. The test supplies
+fictional tasks in the browser and blocks writes.
+
+```sh
+MYTODOIST_TEST_PORT=8000 node --experimental-default-type=module --test tests/mytodoist_mobile.test.mjs
+MYTODOIST_TEST_PORT=8000 MYTODOIST_TEST_BROWSER=webkit node --experimental-default-type=module --test tests/mytodoist_mobile.test.mjs
 ```

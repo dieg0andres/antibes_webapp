@@ -149,6 +149,26 @@ export function enableQuickAdd(form, getData, getToday, syncFields, createCollec
     }, initialDraft);
 
     fitTitle();
+    if (input.tagName === "TEXTAREA") {
+        // A rotated or resized draft can wrap differently without an input event.
+        let width = input.clientWidth;
+        function refit() {
+            if (!input.isConnected || input.clientWidth === width) return;
+            width = input.clientWidth;
+            fitTitle();
+            syncScroll();
+        }
+        window.addEventListener("resize", refit);
+        form.closest("dialog").addEventListener("close", () => window.removeEventListener("resize", refit), {once: true});
+    }
+    if (input.tagName === "TEXTAREA" && !existing) {
+        // Accept an active suggestion before submitting a new task.
+        input.addEventListener("keydown", event => {
+            if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.defaultPrevented) return;
+            event.preventDefault();
+            form.requestSubmit();
+        });
+    }
     input.addEventListener("input", event => {
         if (event.isComposing) return;
         refresh(event.data || "");

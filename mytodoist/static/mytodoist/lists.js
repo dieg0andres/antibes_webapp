@@ -92,9 +92,15 @@ export function sideMarkup(data, view, today, folded) {
     </nav>`;
 }
 
-export function displayCount(display) {
-    return Number(display.completed) + Number(display.sort !== "smart") + Number(display.group !== "none")
-        + Number(Boolean(display.priority)) + Number(Boolean(display.label_id));
+export function defaultDisplay(view) {
+    return {completed: false, sort: view.kind === "plan" ? "date" : "smart",
+        group: view.kind === "today" ? "project" : "none",
+        priority: "", label_id: ""};
+}
+
+export function displayCount(display, view) {
+    const defaults = defaultDisplay(view);
+    return Object.keys(defaults).filter(field => (display[field] ?? defaults[field]) !== defaults[field]).length;
 }
 
 export function hasTasks(view) {
@@ -102,7 +108,7 @@ export function hasTasks(view) {
 }
 
 export function toolbarMarkup(view, display) {
-    const amount = displayCount(display);
+    const amount = displayCount(display, view);
     return `<button class="tool open-sidebar" aria-label="Open sidebar" data-action="sidebar">${icon("sidebar", 20)}</button>
         <span class="spacer"></span>
         ${appearancePicker()}
@@ -243,6 +249,7 @@ function weekStrip(start, today) {
     for (let i = 0; i < 7; i++) {
         const day = offset(first, i);
         days += `<button data-action="jump" data-date="${day}" class="${day === start ? "chosen" : ""}"
+            aria-pressed="${day === start}" aria-label="${formatDay(day, {dateStyle:"full"})}"
             ${day < today ? "disabled" : ""}>
             ${formatDay(day, {weekday:"short"})} <span>${Number(day.slice(-2))}</span></button>`;
     }

@@ -1,0 +1,117 @@
+button:active, a:active { opacity: .65; }
+button, a, summary { touch-action: manipulation; }
+body:has(dialog[open]) { overflow: hidden; }
+#toast { pointer-events: none; }
+#toast button { pointer-events: auto; }
+
+/* Keep text fields usable with the phone keyboard open. */
+#menu { border-radius: 18px; font-size: 16px; max-width: calc(100vw - 32px); overscroll-behavior: contain; }
+.menu-row { min-height: 44px; padding: 9px 12px; gap: 12px; overflow-wrap: anywhere; }
+.display-panel { width: min(324px, calc(100vw - 46px)); }
+.display-panel label { min-height: 44px; margin-block: 2px; }
+.display-panel select { height: 44px; font-size: 16px; }
+.display-panel .text-action, .text-action { min-height: 44px; font-size: 15px; }
+.icon-filter input { height: 44px; font-size: 16px; }
+.check-line, .icons label, .swatches label { min-height: 42px; }
+@media (max-width: 360px) {
+    .icons { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+dialog, dialog.task-editor, #search, #push-settings, #project-picker, #project-picker:has(#project-form:not([hidden])) {
+    margin: var(--panel-top) auto auto; max-height: var(--panel-height);
+    max-width: calc(100vw - max(8px, env(safe-area-inset-left)) - max(8px, env(safe-area-inset-right)));
+    border-radius: 19px; overscroll-behavior: contain;
+}
+dialog.task-editor, #search { width: min(520px, 100%); }
+/* Scroll the fields, never behind the actions. Nested pickers have their own scroll area. */
+#editor[open], #edit-form, #project-picker[open], #project-form, #project-choices, #search[open] {
+    display: flex; flex-direction: column; min-height: 0;
+}
+#editor .form-body, #editor .error { overflow-y: auto; scroll-padding-block: 12px; }
+#editor .error { flex: none; max-height: min(90px, 24dvh); }
+#editor footer, #project-choices .query, #new-project, #search .query { flex: none; }
+#editor footer { position: static; padding: 8px 12px; }
+#editor :is(.label-picker, .reminder-picker) { scroll-margin: 0; }
+#push-settings { scroll-padding-top: 64px; }
+#push-settings .dialog-heading {
+    position: sticky; top: -14px; z-index: 1; background: var(--paper); padding: 6px 0;
+}
+#search .query { padding: 7px 8px 7px 14px; }
+#search .query kbd { display: none; }
+#search .close-search, #editor .tool { display: inline-flex; width: 44px; height: 44px; }
+#results { max-height: min(63dvh, 600px); }
+.result { font-size: 16px; min-height: 46px; }
+#copy-link { padding: 20px; }
+#copy-link form { display: flex; margin-top: 16px; justify-content: flex-end; }
+#copy-link input { margin-top: 8px; padding: 7px; width: 100%; }
+#editor label > input:not([type=radio], [type=checkbox]), select, #find-label, .query input, #copy-link input,
+#editor textarea, .project-search input { font-size: 16px; }
+#editor label > input:not([type=radio], [type=checkbox]), select, #find-label, .project-search label { min-height: 44px; }
+#editor .two label { max-width: 100%; }
+#editor input:is([type=date],[type=time],[type=datetime-local]) { -webkit-appearance: none; min-width: 0; }
+.form-body { gap: 11px; padding: 10px 14px 15px; }
+#editor textarea { min-height: 44px; resize: none; }
+#editor .task-name { align-items: flex-start; }
+#editor .task-name textarea, #editor .title-input:has(textarea) .title-highlights { min-height: 44px; padding-top: 9px; }
+#editor .detected button { min-height: 36px; }
+#editor textarea::placeholder { color: var(--muted); opacity: 1; }
+.primary, .secondary { font-size: 15px; min-height: 44px; }
+#project-button, #editor [role=option], .pick-list label, .label-picker summary, .reminder-picker summary { min-height: 44px; }
+.reminder-add .secondary { flex-grow: 1; min-height: 44px; }
+.reminder-picker summary { font-size: 15px; }
+.reminder-help { font-size: 13px; }
+.reminder-example { max-width: 40%; }
+#project-button, #project-options, #new-project { font-size: 16px; }
+.two:has(.task-project) { grid-template-columns: minmax(0, 1fr) min(40%, 140px); }
+#project-button { height: auto; }
+#project-button .truncate {
+    white-space: normal; overflow-wrap: anywhere; text-align: left;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+#project-options { max-height: min(320px, 40dvh); }
+.quick-dates { gap: 5px; }
+.quick-dates button { min-height: 44px; padding-inline: 2px; text-align: center; }
+@media (max-width: 365px) {
+    .quick-dates { grid-template-columns: repeat(2, 1fr); }
+    #editor .two { gap: 6px; }
+    .project-search { gap: 8px; }
+    .project-search .icon { display: none; }
+    .project-search .secondary { padding-inline: 8px; }
+}
+
+.picture-add { min-height: 40px; font-size: 15px; }
+#editor .picture-actions { gap: 6px; }
+#editor .picture-add { padding-inline: 6px; gap: 4px; font-size: 13px; min-height: 44px; flex-grow: 1; justify-content: center; }
+.picture-preview { width: 78px; height: 64px; }
+.document-file { height: 64px; }
+@media (max-width: 365px) {
+    #editor .picture-add .icon { display: none; }
+    .picture-preview { width: 66px; }
+    .document-file { padding-inline: 9px; max-width: 52vw; }
+}
+.take-photo { display: flex; }
+.picture-remove { width: 32px; height: 32px; }
+.picture-strip { scroll-snap-type: x proximity; }
+.picture-tile { scroll-snap-align: start; scroll-margin-inline: 4px 12px; }
+.picture-tile:last-child { scroll-snap-align: end; }
+.picture-hint { display: none; }
+.picture-viewer { width: min(100%, 900px); max-height: var(--panel-height); }
+.picture-canvas, .picture-canvas img { max-height: calc(var(--panel-height) - 50px); }
+
+/* Larger touch devices keep the sidebar or drawer and inline task actions. */
+@media (min-width: 601px) {
+    .side-top .tool, .nav-label .tool, .nav-row .tool, #toolbar .tool,
+    .nav-row .collection-icon, .item-row .tool, .item-row .collection-icon { width: 44px; height: 44px; }
+    .profile, .search-button, .nav-label, .nav-row a, .item-row a,
+    .display, .quick-add, .add-row, #appearance, .collection-name, .days button { min-height: 44px; }
+    .nav-row .tool, .item-row .tool, .nav-label .tool { opacity: 1; right: 0; }
+    :is(.nav-row,.item-row):has(.tool) .count { margin-right: 38px; opacity: 1; }
+    .nav-row a, .nav-label, .profile, .search-button, .quick-add, .item-row a, #appearance { font-size: 16px; }
+    .task { gap: 14px; padding-block: 10px; }
+    .task .ring { width: 21px; height: 21px; margin-left: 4px; }
+    .task .ring::before { inset: -13px; }
+    .task-title { font-size: 17px; line-height: 1.35; }
+    .description, .metadata { font-size: 14px; }
+    .metadata > * { min-height: 34px; }
+    .week-buttons button, .week-buttons .tool { min-height: 44px; min-width: 44px; }
+    .month { min-height: 44px; }
+}

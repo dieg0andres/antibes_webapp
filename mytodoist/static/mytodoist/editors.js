@@ -76,15 +76,15 @@ function projectPicker() {
     </dialog>`;
 }
 
-function taskEditor(task, data, today, phone, config) {
+function taskEditor(task, data, today, touch, config) {
     const astra = config.aiDraft && !task.id;
     const labels = alphabeticalLabels(data.labels);
     const selected = labels.filter(l => task.labels.includes(l.id));
     const project = data.projects.find(p => p.id === task.project_id);
     const titleAttrs = `name="title" aria-label="Task name" placeholder="${astra ? "Type or dictate a task" : "Task name"}" autofocus required maxlength="500"
         aria-autocomplete="list" aria-controls="suggestions" autocomplete="off"`;
-    const name = task.id && (phone || /[\r\n]/.test(task.title))
-        ? `<textarea ${titleAttrs} aria-haspopup="listbox" rows="1">${esc(task.title)}</textarea>`
+    const name = touch || (task.id && /[\r\n]/.test(task.title))
+        ? `<textarea ${titleAttrs} aria-haspopup="listbox" rows="1"${task.id ? "" : ' enterkeyhint="done"'}>${esc(task.title)}</textarea>`
         : `<input ${titleAttrs} role="combobox" aria-expanded="false" value="${esc(task.title)}">`;
     return `<h2 class="sr" id="editor-title">${task.id ? "Edit" : "Add"} task</h2>
         <div class="task-entry">
@@ -186,7 +186,7 @@ export function collectionFields(item, data, config) {
     return name + appearance + favorite;
 }
 
-export function editorMarkup(item, action, data, config, today, phone = false) {
+export function editorMarkup(item, action, data, config, today, touch = false) {
     const kind = item.kind;
     const removing = action === "delete";
     let content;
@@ -201,7 +201,7 @@ export function editorMarkup(item, action, data, config, today, phone = false) {
         content = `<div class="dialog-heading"><h2 id="editor-title">Schedule task</h2>${close}</div>
             <p class="truncate">${esc(item.title)}</p>${dateControls(item, today)}`;
     } else {
-        content = kind === "task" ? taskEditor(item, data, today, phone, config) :
+        content = kind === "task" ? taskEditor(item, data, today, touch, config) :
             `<div class="dialog-heading"><h2 id="editor-title">${item.id ? "Edit" : "Add"} ${kind}</h2>${close}</div>
             ${collectionFields(item, data, config)}`;
     }

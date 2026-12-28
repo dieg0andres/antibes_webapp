@@ -28,6 +28,7 @@ class QuickAddTests(TestCase):
         response = self.client.get(self.url)
         self.assertIn("no-store", response["Cache-Control"])
         self.assertContains(response, 'id="quick-capture"')
+        self.assertContains(response, 'class="capture-back" href="/mytodoist/"')
         self.assertContains(response, 'placeholder="Type or dictate a task"')
         self.assertContains(response, 'Fill with AI')
         self.assertContains(response, 'id="editor"')

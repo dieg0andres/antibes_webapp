@@ -24,14 +24,14 @@ export function dockMarkup(view, today) {
         ["project", "projects", "inbox", "dashboard", "plan"].includes(view.kind) ? "browse" : view.kind;
     return `<div class="tab-strip">
         ${sections.map(([kind, name]) => `<a href="#${kind}" ${active === kind ? 'aria-current="page"' : ""}>
-           ${tabIcon(kind, today)}<span>${esc(name)}</span></a>`).join("")}
+           ${tabIcon(kind, today)}<span>${kind === "organize" ? 'Filters<span class="labels-caption"> &amp; Labels</span>' : esc(name)}</span></a>`).join("")}
         </div>
-        <button class="round search-task" aria-label="Search" data-action="search">${icon("search", 26)}</button>
-        <button class="round float-add" aria-label="Add task" data-action="add">${icon("plus", 32)}</button>`;
+        <button class="search-task" aria-label="Search" data-action="search">${icon("search", 24)}Search</button>
+        <button class="float-add" aria-label="Add task" data-action="add">${icon("plus", 28)}</button>`;
 }
 
 export function phoneToolbar(view, display) {
-    const dot = displayCount(display) ? '<span class="display-dot"></span>' : "";
+    const dot = displayCount(display, view) ? '<span class="display-dot"></span>' : "";
     return `${appearancePicker()}<div class="view-controls">
         ${hasTasks(view) ? `<button type="button" aria-label="Display options" data-action="display">
             ${icon("list", 25)}${dot}</button>` : ""}
