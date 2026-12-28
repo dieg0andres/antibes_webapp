@@ -3,6 +3,7 @@
 from functools import wraps
 
 from django.core.exceptions import PermissionDenied
+from django.templatetags.static import static
 from django.urls import path, reverse
 from django.views.decorators.http import require_safe
 from unfold.sites import UnfoldAdminSite
@@ -11,6 +12,14 @@ from main import admin_database, admin_media
 
 
 class AntibesAdminSite(UnfoldAdminSite):
+    def each_context(self, request):
+        context = super().each_context(request)
+        match = request.resolver_match
+        if not match or not (match.url_name or "").startswith("mytodoist_"):
+            context["styles"] = [*context["styles"], static("main/css/admin_mobile.css")]
+            context["scripts"] = [*context["scripts"], static("main/js/admin_mobile.js")]
+        return context
+
     def inspection_view(self, view):
         @wraps(view)
         @require_safe

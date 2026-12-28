@@ -49,6 +49,7 @@ class DirectoryTests(SimpleTestCase):
         self.assertContains(page, "myfinance/appearance.js", count=1)
         self.assertContains(page, "myfinance/theme.css", count=1)
         self.assertTemplateUsed(page, "myfinance/appearance.html")
+        self.assertContains(page, 'id="clear-search" aria-label="Clear search"')
         for control in ('id="appearance-toggle"', 'data-mode="dark"', 'data-mode="light"', 'id="accent-picker"'):
             self.assertContains(page, control, count=1)
         for finance_only in ('id="install-finance"', "myfinance/install.js", "myfinance/icons/"):

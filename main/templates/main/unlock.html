@@ -14,9 +14,9 @@
   {% elif finance_page %}
     {% include "myfinance/pwa_head.html" %}
   {% endif %}
-  <link rel="stylesheet" href="{% static 'main/css/unlock.css' %}">
+  <link rel="stylesheet" href="{% static 'main/css/unlock.css' %}{% if not todoist_page %}?v=2{% endif %}">
 </head>
-<body>
+<body{% if not todoist_page %} class="compact-unlock"{% endif %}>
   <main>
     <img class="coast" src="{% static 'main/antibes.svg' %}" alt="" width="460" height="164">
     <form method="post" action="{% if not local %}https://{{ host }}{% endif %}{% if finance_page %}{% url 'myfinance_unlock' %}{% elif todoist_page or page == 'fleet' %}{% url page %}{% else %}{% url 'index' %}{% endif %}">

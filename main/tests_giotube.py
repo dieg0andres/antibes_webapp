@@ -41,6 +41,9 @@ class GioTubeTests(SimpleTestCase):
         self.assertContains(response, '<span class="duration">3:42</span>')
         self.assertContains(response, '<span class="duration">1:00:05</span>')
         self.assertContains(response, 'class="duration"', count=2)
+        self.assertContains(response, 'id="player-error"')
+        self.assertTrue(all(video["thumbnail_url"].endswith("/main/antibes.svg")
+                            for video in response.context["videos"]))
         self.assertContains(response, "Unfinished")
         for removed in ("Welcome back", "Start watching", "Drop a clip", " MB", ">MP4<"):
             self.assertNotContains(response, removed)

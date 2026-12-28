@@ -36,10 +36,10 @@
                     <tr>{% for field in columns %}<th scope="col">{{ field }}</th>{% endfor %}</tr>
                 </thead>
                 <tbody>
-                    {% for row in page %}
+                    {% for row in rows %}
                         <tr>
-                            {% for value in row %}
-                                <td>{{ value|default_if_none:"—"|truncatechars:200 }}</td>
+                            {% for field, value in row %}
+                                <td data-field="{{ field }}">{{ value|default_if_none:"—"|truncatechars:200 }}</td>
                             {% endfor %}
                         </tr>
                     {% empty %}

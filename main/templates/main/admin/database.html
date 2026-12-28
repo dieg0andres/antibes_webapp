@@ -7,7 +7,7 @@
 
 {% block inspection %}
     <div class="inspector-scroll">
-        <table aria-label="SQLite tables">
+        <table class="inspector-tables" aria-label="SQLite tables">
             <thead>
                 <tr>
                     <th scope="col">Table</th>
@@ -21,8 +21,8 @@
                         <th scope="row">
                             <a href="{% url 'admin:database_table' item.name %}">{{ item.name }}</a>
                         </th>
-                        <td class="numeric">{{ item.records }}</td>
-                        <td class="numeric">
+                        <td class="numeric" data-field="Records">{{ item.records }}</td>
+                        <td class="numeric" data-field="Storage">
                             {% if item.size != None %}{{ item.size|filesizeformat }}{% else %}Unavailable{% endif %}
                         </td>
                     </tr>

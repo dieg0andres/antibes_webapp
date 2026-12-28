@@ -41,6 +41,13 @@ class PrivateAccessTests(SimpleTestCase):
         self.assertIn("no-store", response["Cache-Control"])
         self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
 
+    def test_compact_login_preserves_the_separate_task_app_prompt(self):
+        for page in ("index", "fleet", "myfinance", "mytodoist", "mytodoist_quick_add"):
+            with self.subTest(page=page):
+                response = self.client.get(reverse(page), secure=True)
+                self.assertContains(response, 'id="password"')
+                self.assertEqual(b'compact-unlock' in response.content, not page.startswith("mytodoist"))
+
     @patch("main.private_access.check_password")
     def test_http_redirects_before_the_form_and_rejects_password_posts(self, check):
         client = Client(HTTP_HOST="app.antibesln.com")

@@ -161,8 +161,10 @@
       color: var(--muted);
       font-size: 0.86rem;
     }
+    .toolbar:has(#scoreCount:empty) .separator { display: none; }
 
     .refresh-button {
+      min-height: 44px;
       border: 1px solid rgba(31, 140, 255, 0.65);
       border-radius: 999px;
       padding: 8px 14px;
@@ -227,6 +229,8 @@
       transform: translateY(-2px);
     }
 
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
     .rank {
       color: var(--yellow);
       font-size: 1.04rem;
@@ -254,11 +258,10 @@
       animation: scoreGlow 2.4s ease-in-out infinite;
     }
 
-    .truncate {
+    .score-row > span {
       min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
+      line-height: 1.35;
     }
 
     .state-card {
@@ -289,51 +292,48 @@
       color: var(--danger);
     }
 
+    @media (pointer: coarse), (max-width: 1000px) {
+      .score-row, .score-header { grid-template-columns: 3rem 6.5rem 1.5fr minmax(5rem, 1fr) 2fr; }
+    }
+
     @media (max-width: 720px) {
       .leaderboard {
-        min-height: calc(100vh - 24px);
+        min-height: calc(100svh - 24px);
+        min-width: 0;
       }
 
+      .hero { gap: 9px; margin-bottom: 18px; }
+      h1 { font-size: clamp(1.7rem, 8vw, 3rem); }
+      .toolbar { width: 100%; gap: 8px; font-size: .8rem; }
+      .refresh-button { width: 100%; font-weight: 700; }
+      .toolbar .separator { display: none; }
+      .toolbar #scoreCount { margin-right: auto; }
+      .status-line { font-size: .875rem; }
       .score-header {
         display: none;
       }
 
       .score-row {
-        grid-template-columns: auto 1fr;
-        gap: 8px 12px;
-        padding: 14px;
-      }
-
-      .score-row > span {
-        display: grid;
-        gap: 2px;
-      }
-
-      .score-row > span::before {
-        content: attr(data-label);
-        color: var(--muted);
-        font-size: 0.68rem;
-        font-weight: 900;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
+        grid-template-columns: 36px minmax(0, 1fr) auto;
+        grid-template-areas: "rank name score" "rank message message" "rank date date";
+        gap: 6px 10px;
+        padding: 12px 10px;
       }
 
       .rank {
-        grid-row: span 4;
+        grid-area: rank;
         align-self: stretch;
         display: grid;
         place-items: center;
-        width: 40px;
+        width: 100%;
         border-right: 1px solid rgba(154, 168, 190, 0.16);
         font-size: 1.22rem;
       }
 
-      .message,
-      .date,
-      .name,
-      .score {
-        text-align: left;
-      }
+      .message { grid-area: message; text-align: left; font-size: .93rem; }
+      .date { grid-area: date; text-align: left; font-size: .82rem; }
+      .name { grid-area: name; text-align: left; }
+      .score { grid-area: score; max-width: 6rem; text-align: right; }
     }
 
     @media (max-width: 420px) {
@@ -346,9 +346,19 @@
         border-radius: 20px;
       }
 
-      .rank {
-        width: 34px;
-      }
+      .score-row { padding-inline: 6px 10px; gap: 6px 9px; }
+    }
+
+    @media (max-height: 500px) {
+      .page { padding: 8px; }
+      .leaderboard { padding: 10px 14px; }
+      .hero { gap: 6px; margin-bottom: 12px; }
+      .game-nav { display: flex; justify-content: space-between; }
+      .hero h1 { font-size: clamp(1.35rem, 4vw, 2.125rem); }
+      .toolbar { gap: 9px; }
+      .toolbar #scoreCount { margin-right: 0; }
+      .refresh-button { width: auto; }
+      .hero .subtitle, .status-line { font-size: .9rem; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -407,11 +417,11 @@
         </nav>
         <h1 id="leaderboard-title">High Scores</h1>
         <p class="subtitle">Top 10 online scores</p>
-        <p class="status-line" id="statusLine">Loading high scores...</p>
+        <p class="status-line" id="statusLine" role="status">Loading high scores...</p>
         <div class="toolbar">
           <button class="refresh-button" id="refreshButton" type="button">Refresh Scores</button>
           <span id="scoreCount">0 scores loaded</span>
-          <span aria-hidden="true">|</span>
+          <span class="separator" aria-hidden="true">|</span>
           <span id="lastUpdated">Waiting for data</span>
         </div>
       </header>
@@ -514,11 +524,11 @@
 
           return `
             <article class="score-row" style="animation-delay: ${index * 70}ms">
-              <span class="rank" data-label="Rank">${index + 1}</span>
-              <span class="date truncate" data-label="Date" title="${escapeHtml(displayDate)}">${escapeHtml(displayDate)}</span>
-              <span class="name truncate" data-label="Name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
-              <span class="score" data-label="Score">${score}</span>
-              <span class="message truncate" data-label="Message" title="${escapeHtml(message)}">${escapeHtml(message)}</span>
+              <span class="rank" data-label="Rank"><span class="sr-only">Rank </span>${index + 1}</span>
+              <span class="date" data-label="Date" title="${escapeHtml(displayDate)}">${escapeHtml(displayDate)}</span>
+              <span class="name" data-label="Name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+              <span class="score" data-label="Score"><span class="sr-only">Score </span>${score}</span>
+              <span class="message" data-label="Message" title="${escapeHtml(message)}">${escapeHtml(message)}</span>
             </article>
           `;
         }).join("");
@@ -544,6 +554,8 @@
           const scores = Array.isArray(payload.top_10_scores) ? payload.top_10_scores : [];
           renderScores(scores);
         } catch (error) {
+          scoreCount.textContent = "";
+          lastUpdated.textContent = "";
           statusLine.textContent = "Could not load high scores.";
           renderState(
             "Connection error",

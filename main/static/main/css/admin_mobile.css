@@ -1,0 +1,73 @@
+/* The Unfold shell, built-in auth forms and changelists share this stylesheet. */
+@media (max-width: 900px), (pointer: coarse) {
+    #header-inner h1 {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        overflow-x: auto;
+        scrollbar-width: thin;
+        text-overflow: clip;
+        white-space: nowrap;
+    }
+    #header-inner h1 > * { flex: none; }
+    #header-inner a[title="Go back"] {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        padding-inline: 8px;
+        margin-inline: -8px 4px;
+    }
+    #header-inner h1 > a, #header-inner .addlink, #nav-sidebar-apps a,
+    .module table:has(caption .section) a, .selector a {
+        display: flex;
+        min-height: 44px;
+        align-items: center;
+    }
+    .module table:has(caption .section) :is(th, td) { padding-block: 0; }
+    .module td a, #header-inner .addlink, .selector a {
+        min-width: 44px;
+        justify-content: center;
+    }
+    .module td:has(.addlink) { padding-inline: 4px; width: 52px; }
+    .module caption:has(.section) { margin-bottom: 2px; }
+    .module table:has(caption .section) th a { overflow-wrap: anywhere; }
+    body form :is(input:not([type=checkbox], [type=radio], [type=hidden], [type=submit]), select, textarea) {
+        min-width: 0;
+        max-width: 100%;
+        min-height: 44px;
+        font-size: 16px;
+    }
+    body form :is(button[type=submit], input[type=submit], .deletelink) { min-height: 44px; }
+    .app-auth .field-line input:is([type=text], [type=email], [type=password]),
+    .app-auth .field-line #id_username {
+        width: 100%;
+        border: 1px solid var(--color-base-300);
+        border-radius: .5rem;
+        padding-inline: .75rem;
+    }
+    .dark .app-auth .field-line input { border-color: var(--color-base-600); }
+    .app-auth .selector, .app-auth .selector > * { max-width: 100%; min-width: 0; }
+    .selector .selector-chooser { gap: 8px; }
+    .selector select[multiple] { width: 100%; }
+    .related-widget-wrapper .related-widget-wrapper-link { width: 44px; height: 44px; }
+    .change-list #result_list td, .change-list #result_list th { min-height: 44px; }
+    #result_list tbody :is(th, td) { overflow-wrap: anywhere; }
+    #result_list tbody th a { display: inline-flex; align-items: center; min-height: 44px; }
+    #result_list tbody input[type=checkbox] { width: 22px; height: 22px; }
+}
+@media (max-width: 540px) {
+    /* Leave enough space to read each selected source or subcategory. */
+    /* Unfold enforces nowrap with !important on the related-object widget. */
+    form .related-widget-wrapper { flex-wrap: wrap !important; gap: .5rem; }
+    form .related-widget-wrapper > :first-child { flex: 1 1 100%; max-width: 100%; min-width: 0; }
+    form .related-widget-wrapper .related-widget-wrapper-link { margin-left: 0; }
+}
+@media (max-width: 900px), (max-height: 600px) {
+    body.login #page > div:first-child { padding-block: 66px 16px; }
+}
+@media (max-height: 500px) {
+    body.login #page h1 { display: flex; align-items: center; gap: 6px; }
+    body.login #page :has(> h1) { padding-bottom: 6px; margin-bottom: 8px; }
+    body.login #login-form > div { margin-block: 8px; }
+    body.login #login-form .gap-2 { gap: 3px; }
+}

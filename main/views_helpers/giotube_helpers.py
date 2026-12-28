@@ -3,6 +3,7 @@ from pathlib import Path
 from time import monotonic
 
 from django.conf import settings
+from django.templatetags.static import static
 
 from .video_duration import video_duration
 
@@ -14,7 +15,7 @@ THUMBNAIL_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp'}
 def build_giotube_playlist():
     video_dir = Path(settings.MEDIA_ROOT) / 'videos'
     thumbnail_dir = Path(settings.MEDIA_ROOT) / 'thumbnails'
-    placeholder = 'https://via.placeholder.com/360x202/111827/eeeeee?text=No+Thumbnail'
+    placeholder = static('main/antibes.svg')
 
     if not video_dir.exists():
         return []

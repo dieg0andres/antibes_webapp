@@ -568,9 +568,27 @@
       transition: opacity 220ms ease;
     }
 
-    .character-card:hover .character-video {
+    .character-card.playing .character-video {
       opacity: 0.52;
     }
+
+    .preview-toggle {
+      position: absolute;
+      z-index: 3;
+      top: 10px;
+      right: 10px;
+      min-height: 44px;
+      padding: 0 15px;
+      border: 1px solid #ffffff80;
+      border-radius: 24px;
+      background: #060910e6;
+      color: white;
+      font-weight: 750;
+      cursor: pointer;
+    }
+
+    .preview-toggle:focus-visible { outline: 3px solid var(--cyan); }
+    .character-card.playing .character-art { opacity: .24; }
 
     .character-art {
       position: absolute;
@@ -720,15 +738,12 @@
       font-size: 0.92rem;
     }
 
-    .reveal {
-      opacity: 0;
-      transform: translateY(22px);
-      transition: opacity 520ms ease, transform 520ms ease;
+    @keyframes reveal {
+      from { opacity: 0; transform: translateY(22px); }
     }
 
-    .reveal.is-visible {
-      opacity: 1;
-      transform: translateY(0);
+    @media (prefers-reduced-motion: no-preference) {
+      .reveal.is-visible { animation: reveal 520ms ease; }
     }
 
     @keyframes spriteFloat {
@@ -804,10 +819,6 @@
         min-height: auto;
       }
 
-      .hero-content {
-        padding-top: 138px;
-      }
-
       .button,
       .hero-actions,
       .download-actions {
@@ -833,17 +844,38 @@
         width: min(88%, 330px);
       }
 
-      .floating-download {
-        right: 12px;
-        bottom: 12px;
-        left: 12px;
-        width: auto;
-      }
-
       .footer-inner {
         align-items: flex-start;
         flex-direction: column;
       }
+    }
+
+    @media (max-width: 720px), (pointer: coarse) {
+      /* The pinned Download link and both inline Mac links remain available. */
+      .floating-download { display: none; }
+      .topbar { top: 6px; padding-block: 2px; background: rgba(5, 7, 13, .94); }
+      .brand, .nav a { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; }
+      .nav a { min-width: 44px; }
+      .button { text-align: center; line-height: 1.25; }
+      .section { padding-block: 42px; scroll-margin-top: 68px; }
+      .hero-copy { gap: 14px; }
+      .hero-content { padding-top: 102px; }
+      .hero-meta { gap: 6px; font-size: .8rem; }
+      .download-panel { padding: 18px; }
+      .download-copy { min-width: 0; overflow-wrap: anywhere; }
+      .character-copy { background: linear-gradient(transparent, #04050aee 28%); padding-top: 50px; }
+      .section-header { margin-bottom: 18px; }
+    }
+
+    @media (max-height: 500px) and (min-width: 540px) and (max-width: 960px) {
+      .topbar { flex-wrap: nowrap; gap: 6px; padding: 0 6px 0 12px; }
+      .nav { order: 0; width: auto; font-size: .8rem; gap: 6px; }
+      .nav a { padding-inline: 5px; }
+      .hero-content { padding-top: 72px; }
+      .section { padding-block: 25px; }
+      .video-grid, .feature-grid, .character-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .character-card { min-height: 360px; }
+      .character-art { width: min(85%, 220px); }
     }
   </style>
   <link rel="stylesheet" href="{% static 'main/css/home_link.css' %}?v=1">
@@ -902,6 +934,7 @@
               <article class="video-card">
                 <div class="video-frame">
                   <video src="{{ video.url }}" muted loop playsinline preload="metadata"></video>
+                  <button class="preview-toggle" type="button" aria-label="Play {{ video.title }} preview">Play</button>
                 </div>
                 <div class="video-label">
                   <h3>{{ video.title }}</h3>
@@ -971,6 +1004,7 @@
             {% for character in characters %}
               <article class="character-card">
                 <video class="character-video" src="{{ character.video }}" muted loop playsinline preload="metadata"></video>
+                <button class="preview-toggle" type="button" aria-label="Play {{ character.name }} preview">Play</button>
                 <img class="character-art" src="{{ character.image }}" alt="{{ character.name }}">
                 <div class="character-copy">
                   <h3>{{ character.name }}</h3>
@@ -1022,23 +1056,45 @@
           revealObserver.unobserve(entry.target);
         }
       });
-    }, { threshold: 0.16 });
+    }); // Tall sections may never be 16% visible on a landscape phone.
 
     document.querySelectorAll(".reveal").forEach((element) => {
       revealObserver.observe(element);
     });
 
-    document.querySelectorAll(".video-card video, .character-card video").forEach((video) => {
-      const parent = video.closest(".video-card, .character-card");
-      if (!parent) {
-        return;
+    const previews = document.querySelectorAll(".video-card video, .character-card video");
+    const visibility = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) entry.target.pause();
       }
-
-      parent.addEventListener("mouseenter", () => {
-        video.play().catch(() => {});
+    });
+    previews.forEach((video) => {
+      const parent = video.closest(".video-card, .character-card");
+      const toggle = parent.querySelector(".preview-toggle");
+      const title = parent.querySelector("h3").textContent;
+      const update = () => {
+        parent.classList.toggle("playing", !video.paused);
+        toggle.textContent = video.paused ? "Play" : "Pause";
+        toggle.setAttribute("aria-label", toggle.textContent + " " + title + " preview");
+      };
+      video.addEventListener("play", update);
+      video.addEventListener("pause", update);
+      visibility.observe(video);
+      const play = () => {
+        previews.forEach(other => { if (other !== video) other.pause(); });
+        video.play().catch(error => {
+          if (error.name === "AbortError") return;
+          update();
+          toggle.textContent = "Retry";
+          toggle.setAttribute("aria-label", "Retry " + title + " preview");
+        });
+      };
+      toggle.addEventListener("click", () => video.paused ? play() : video.pause());
+      parent.addEventListener("pointerenter", event => {
+        if (event.pointerType === "mouse") play();
       });
-
-      parent.addEventListener("mouseleave", () => {
+      parent.addEventListener("pointerleave", event => {
+        if (event.pointerType !== "mouse") return;
         video.pause();
         video.currentTime = 0;
       });

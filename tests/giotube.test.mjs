@@ -11,27 +11,43 @@ function library(count = 2) {
         title: `Clip ${i}`, video_url: `${i}.mp4`, thumbnail_url: `${i}.jpg`,
     }));
     const cards = videos.map(() => Object.assign(new EventTarget(), {
-        classList: {add() {}, remove() {}},
+        classList: {toggle() {}},
+        setAttribute(name, value) { this[name] = value; },
         focus() { this.focused = true; },
         scrollIntoView() { this.revealed = true; },
     }));
     const plays = [];
-    const player = {
+    const playerError = {hidden: true};
+    const player = Object.assign(new EventTarget(), {
+        style: {removeProperty() {}, setProperty() {}},
         load() { this.currentTime = 0; },
         async play() { plays.push(this.src); },
         focus() { this.focused = true; },
         scrollIntoView() { this.revealed = true; },
-    };
+    });
     const random = new EventTarget();
     const browse = new EventTarget();
     const elements = {
         "giotube-videos-data": {textContent: JSON.stringify(videos)},
-        "main-player": player, "player-title": {}, "random-btn": random, "browse-btn": browse,
+        "main-player": player, "player-title": {}, "player-error": playerError, "random-btn": random, "browse-btn": browse,
     };
     const document = {getElementById: id => elements[id], querySelectorAll: () => cards};
     runInNewContext(script, {document});
-    return {player, cards, random, browse, plays};
+    return {player, playerError, cards, random, browse, plays};
 }
+
+test("GioTube announces the selected clip and offers recovery after a failed load", () => {
+    const {player, playerError, cards} = library();
+    assert.equal(cards[0]["aria-current"], "true");
+    player.error = {};
+    player.dispatchEvent(new Event("error"));
+    assert.equal(playerError.hidden, false);
+    cards[0].dispatchEvent(new Event("click"));
+    assert.equal(playerError.hidden, true);
+    cards[1].dispatchEvent(new Event("click"));
+    assert.equal(cards[0]["aria-current"], "false");
+    assert.equal(cards[1]["aria-current"], "true");
+});
 
 test("opening GioTube previews the first clip without playing or moving the page", () => {
     const {player, plays} = library();

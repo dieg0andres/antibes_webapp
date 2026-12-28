@@ -70,3 +70,16 @@ p { margin: 18px 0 0; color: #596c84; font-size: 14px; text-align: center; }
   form { padding-block: 16px; }
   h1 { margin-bottom: 12px; font-size: 30px; }
 }
+/* Preserve the full form, including error text, on a short landscape screen. */
+@media (max-height: 450px) {
+  body.compact-unlock { padding-block: 8px; }
+  .compact-unlock .coast { display: none; }
+  .compact-unlock form { padding-block: 12px; }
+  .compact-unlock h1 { font-size: 24px; margin-bottom: 4px; }
+  .compact-unlock button[type=submit], .compact-unlock p { margin-top: 10px; }
+}
+@media (max-width: 400px) and (max-height: 600px) {
+  body.compact-unlock { padding-inline: 12px; padding-block: 10px; }
+  .compact-unlock form { padding: 14px 20px 18px; }
+  .compact-unlock h1 { margin-bottom: 10px; }
+}

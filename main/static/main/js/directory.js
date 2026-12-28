@@ -1,6 +1,7 @@
 import {preferencesKey, readPreferences, savePreferences} from "./directory_preferences.js?v=2";
 
 const search = document.querySelector("input[type=search]");
+const clearSearch = document.getElementById("clear-search");
 const statusText = document.querySelector("[role=status]");
 const groups = document.querySelectorAll(".pages [data-group], .reference [data-group]");
 const pages = document.querySelector(".pages");
@@ -127,6 +128,7 @@ function reveal(details, searching, open) {
 
 function filterDirectory() {
     const query = search.value.trim().toLowerCase();
+    if (clearSearch) clearSearch.hidden = !search.value;
     const words = query.split(/\s+/);
     let apps = 0, links = 0, technical = 0;
     for (const {group, rows} of index) {
@@ -160,6 +162,11 @@ function filterDirectory() {
 }
 
 search.addEventListener("input", filterDirectory);
+clearSearch?.addEventListener("click", () => {
+    search.value = "";
+    filterDirectory();
+    search.focus();
+});
 window.addEventListener("pageshow", event => {
     if (event.persisted) restorePreferences();
     filterDirectory();

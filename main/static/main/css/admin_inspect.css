@@ -79,7 +79,39 @@
 .media-description { display: grid; gap: .3rem; padding: .85rem; overflow-wrap: anywhere; }
 .media-description span { font-size: .8rem; }
 .inspector-empty { grid-column: 1 / -1; padding: 3rem 1rem; text-align: center; background: var(--tint); }
-@media (max-width: 540px) {
-    .inspector th, .inspector td { padding: .6rem .5rem; font-size: .8rem; }
-    .media-tabs a { padding: .45rem .55rem; font-size: .8rem; }
+@media (max-width: 900px), (pointer: coarse) {
+    .inspector-bar a, .inspector-pages a, .inspector summary, .inspector form button,
+    .inspector-tables a { min-height: 44px; align-content: center; }
+    .inspector-tables a { display: block; }
+    .inspector .inspector-tables tbody th { padding-block: 0; }
+    .inspector form input { font-size: 16px; min-height: 44px; }
+    .inspector form { flex: 1 1 20rem; gap: .5rem; }
+    .inspector-pages a { padding-inline: .5rem; }
+    .inspector-scroll[role="region"] { max-height: 70dvh; }
+}
+@media (max-width: 600px) {
+    .inspector th, .inspector td { padding: .6rem .5rem; font-size: .875rem; }
+    .inspector-bar { margin-bottom: .8rem; gap: .5rem; }
+    .inspector-summary { gap: .6rem; }
+    .media-tabs a { padding: .5rem; font-size: .875rem; }
+    .inspector form input { flex-basis: 9rem; }
+    .inspector .inspector-records, .inspector-tables { min-width: 0; }
+    .inspector :is(.inspector-records, .inspector-tables) thead {
+        position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+    }
+    .inspector :is(.inspector-records, .inspector-tables, .inspector-records tbody, .inspector-tables tbody) {
+        display: block;
+    }
+    .inspector-tables tr { display: grid; grid-template-columns: 1fr 1fr; }
+    .inspector-tables th { grid-column: 1 / -1; }
+    .inspector-tables tr .numeric { font-size: .8125rem; padding-top: 0; text-align: left; white-space: normal; }
+    .inspector td[data-field]::before { content: attr(data-field); color: var(--ink); font-weight: 600; margin-right: .4rem; }
+    .inspector-records tr { display: block; padding-block: .5rem; }
+    .inspector-records tr:nth-child(even) { background: var(--tint); }
+    .inspector-records tr td {
+        display: grid; grid-template-columns: 42% minmax(0, 1fr);
+        max-width: none; padding: .3rem .65rem;
+    }
+    .inspector-records tr td[colspan] { display: block; }
+    .inspector-scroll[role="region"] { max-height: none; }
 }

@@ -128,6 +128,7 @@ def table_detail(request, table):
         "title": "Table details",
         "table": table,
         "columns": columns,
+        "rows": [zip(columns, row, strict=True) for row in page] if page else [],
         "schema": schema,
         "page": page,
     })

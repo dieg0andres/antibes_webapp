@@ -140,6 +140,11 @@
             position: relative;
         }
 
+        .video-card:focus-visible {
+            outline: 3px solid white;
+            outline-offset: 3px;
+        }
+
         .video-card:hover {
             transform: translateY(-4px);
             border-color: rgba(255, 255, 255, 0.4);
@@ -208,6 +213,42 @@
             grid-column: 1 / -1;
         }
 
+        #player-error {
+            margin: 10px 4px;
+            color: #ffb8b8;
+        }
+        @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+            :root { --header-height: 56px; }
+            .player-card { margin: 10px auto 15px; }
+            .player-card video { aspect-ratio: var(--video-shape, 16 / 9); object-fit: contain; }
+            .video-grid { gap: 12px; grid-template-columns: minmax(0, 1fr); }
+            .video-card {
+                display: grid;
+                grid-template-columns: 39% minmax(0, 1fr);
+                align-items: center;
+                border-radius: 12px;
+            }
+            .video-card:hover, .video-card:hover .thumbnail img { transform: none; }
+            .video-card.active { box-shadow: none; }
+            .video-card[aria-current=true] h3::before {
+                content: "Selected";
+                display: block;
+                margin-bottom: 3px;
+                color: #ff9090;
+                font-size: .8rem;
+            }
+            .thumbnail { border-radius: 9px; }
+            .duration { bottom: 4px; right: 4px; padding: 3px 6px; }
+            .video-copy { gap: 4px; padding: 11px; }
+            .video-copy h3 { font-size: 1rem; line-height: 1.25; }
+            .video-copy p { color: #adb3b9; }
+            #player-title { margin: 9px 4px 3px; font-size: 1rem; }
+        }
+        @media (max-height: 500px) and (pointer: coarse) {
+            .player-card { padding: 0; margin-top: 4px; }
+            .player-card video { max-height: calc(100dvh - var(--header-height) - 12px); scroll-margin-top: calc(var(--header-height) + 4px); }
+            .video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
         @media (max-width: 480px) {
             .shell {
                 padding-inline: 12px;
@@ -222,9 +263,7 @@
                 font-size: 0.82rem;
             }
 
-            .player-card {
-                padding: 8px;
-            }
+            .player-card { padding: 8px; }
         }
 
         @media (max-width: 430px) {
@@ -277,7 +316,8 @@
                     <video id="main-player" controls playsinline preload="metadata" aria-labelledby="player-title">
                         Your browser does not support the video tag.
                     </video>
-                    <h2 id="player-title">{{ videos.0.title }}</h2>
+                    <h2 id="player-title" aria-live="polite">{{ videos.0.title }}</h2>
+                    <p id="player-error" role="status" hidden>This video couldn’t load. Select it again to retry or choose another clip.</p>
                 </section>
             {% endif %}
 
@@ -307,14 +347,15 @@
         const gioVideos = gioVideosScript ? JSON.parse(gioVideosScript.textContent || '[]') : [];
         const player = document.getElementById('main-player');
         const playerTitle = document.getElementById('player-title');
+        const playerError = document.getElementById('player-error');
         const cards = Array.from(document.querySelectorAll('.video-card'));
         let activeIndex = null;
 
         function highlightCard(index) {
-            cards.forEach(card => card.classList.remove('active'));
-            if (cards[index]) {
-                cards[index].classList.add('active');
-            }
+            cards.forEach((card, i) => {
+                card.classList.toggle('active', i === index);
+                card.setAttribute('aria-current', String(i === index));
+            });
         }
 
         function setActiveVideo(index) {
@@ -323,6 +364,8 @@
                 return;
             }
 
+            playerError.hidden = true;
+            player.style.removeProperty('--video-shape');
             player.src = video.video_url;
             player.poster = video.thumbnail_url;
             playerTitle.textContent = video.title;
@@ -349,6 +392,12 @@
             });
         });
 
+        player?.addEventListener('loadedmetadata', () => {
+            if (player.videoWidth && player.videoHeight) {
+                player.style.setProperty('--video-shape', player.videoWidth + ' / ' + player.videoHeight);
+            }
+        });
+        player?.addEventListener('error', () => { playerError.hidden = false; });
         setActiveVideo(0);
 
         document.getElementById('browse-btn')?.addEventListener('click', () => {

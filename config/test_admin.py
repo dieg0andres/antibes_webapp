@@ -34,6 +34,10 @@ class AdminTestCase(TestCase):
 
 
 class NavigationTests(AdminTestCase):
+    def test_mobile_form_styles_do_not_change_task_administration(self):
+        self.assertContains(self.client.get(url("auth_user_changelist")), "main/css/admin_mobile.css")
+        self.assertNotContains(self.client.get(url("mytodoist_task_changelist")), "main/css/admin_mobile.css")
+
     def test_index_and_sidebar_keep_auth_and_link_all_sections(self):
         index = self.client.get(url("index"))
         for title in ("Users", "Groups", "My Todoist", "Fleet", "Media", "Database overview"):
@@ -143,6 +147,8 @@ class DatabaseAdminTests(AdminTestCase):
                                          expire_date=timezone.now() + timedelta(days=1))
         users = self.client.get(url("database_table", "auth_user"))
         self.assertContains(users, user.username)
+        self.assertContains(users, 'data-field="username">member</td>')
+        self.assertNotContains(users, 'data-field="password"')
         self.assertNotContains(users, user.password)
         sessions = self.client.get(url("database_table", "django_session"))
         self.assertNotContains(sessions, session.session_key)
