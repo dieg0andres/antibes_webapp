@@ -10,17 +10,22 @@
   min-width:18px; line-height:18px; font-size:11px; text-align:center;
 }
 @container (max-width:580px) {
-  .af-app .af-alerts { width:40px; height:40px; padding:0; justify-content:center; border-radius:50% }
+  .af-app .af-alerts { width:44px; height:44px; padding:0; justify-content:center; border-radius:50% }
   .af-alerts span { display:none }
-  .af-alerts b { position:absolute; right:-6px; top:-5px }
+  .af-alerts b { position:absolute; right:0; top:-2px }
 }
-@container (max-width:370px) {
-  .af-app .af-bar:has(.af-alerts) .af-preview { display:none }
+@container (max-width:359px) {
+  .af-app .af-bar:has(.af-alerts) { position:relative }
+  .af-app .af-bar:has(.af-alerts) .af-brand { padding-bottom:12px }
+  .af-app .af-bar:has(.af-alerts) .af-logo { transform:translateY(6px) }
+  .af-app .af-bar:has(.af-alerts) .af-preview { position:absolute; bottom:5px; left:44px; padding:0; pointer-events:none }
 }
 
 body:has(#fleet-alerts[open]) { overflow:hidden }
 #fleet-alerts {
-  padding:0; width:min(630px,94vw); max-width:none; height:min(770px,90dvh); max-height:none;
+  padding:0; width:min(630px,94vw); max-width:none; height:min(770px,90dvh,var(--fa-height,100dvh)); max-height:none;
+  top:var(--fa-top,0px); bottom:calc(100dvh - var(--fa-top,0px) - var(--fa-height,100dvh));
+  container-type:size;
   border:none; border-radius:20px; background:var(--af-raised); color:var(--af-text);
   box-shadow:0 18px 68px #03092050; font-size:14px; line-height:1.42;
   font-variant-numeric:tabular-nums; overflow:hidden;
@@ -59,7 +64,7 @@ body:has(#fleet-alerts[open]) { overflow:hidden }
 }
 #fleet-alerts nav [aria-pressed=true] { color:var(--af-brand); box-shadow:inset 0 -3px var(--af-blue) }
 #fleet-alerts form { display:flex; flex-direction:column; min-height:0; flex:1 }
-#fleet-alerts section { padding:var(--pad); overflow:auto; overscroll-behavior:contain; flex:1; min-height:0 }
+#fleet-alerts section { padding:var(--pad); overflow:auto; overscroll-behavior:contain; flex:1; min-height:0; scroll-padding-block:10px }
 #fleet-alerts :is(p,small) { font-size:13px; font-weight:400; color:var(--af-muted) }
 #fleet-alerts p + .fa-box { margin-top:15px }
 #fleet-alerts .fa-box + p { margin-top:11px }
@@ -102,7 +107,7 @@ body:has(#fleet-alerts[open]) { overflow:hidden }
 .fa-machine strong { overflow-wrap:anywhere }
 .fa-machine > div { display:flex; gap:14px; grid-column:2/-1; flex-wrap:wrap }
 .fa-machine > label { display:flex; align-items:center; gap:5px; color:var(--af-brand) }
-#fleet-alerts select { background:transparent; border:none; font-size:13px; font-weight:550; min-height:34px }
+#fleet-alerts select { background:transparent; border:none; font-size:13px; font-weight:550; min-height:34px; max-width:100%; text-overflow:ellipsis }
 .fa-toggle { display:inline-flex; gap:7px; font-size:13px; align-items:center; min-height:34px }
 .fa-toggle input { width:17px; height:17px; margin:0 }
 .fa-rule { display:flex; align-items:center; gap:9px; padding:10px 15px; color:var(--af-muted); font-size:13px }
@@ -119,28 +124,77 @@ body:has(#fleet-alerts[open]) { overflow:hidden }
   border-top:1px solid var(--af-line); flex:none;
 }
 #fleet-alerts footer output { flex:1 }
-@media (max-width:560px) {
-  #fleet-alerts { width:100%; height:100dvh; border-radius:0; margin:0 }
+#fleet-alerts footer output.fa-error { color:var(--af-warn) }
+@media (pointer:coarse), (max-width:700px) {
+  .af-app .af-alerts { height:44px }
+  #fleet-alerts :is(button,select,.fa-toggle) { min-height:44px }
+  #fleet-alerts select,#fleet-alerts input:not([type=checkbox]) { font-size:16px; min-height:44px }
+  #fleet-alerts [data-close] { width:44px }
+  .fa-machine > label { position:relative }
+  .fa-machine > label::after {
+    content:""; position:absolute; right:10px; width:6px; height:6px; border:solid currentColor;
+    border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); pointer-events:none;
+  }
+  .fa-machine select { appearance:none; padding-right:28px }
+}
+@media (max-width:560px), (max-height:500px) {
+  #fleet-alerts {
+    width:100%; height:var(--fa-height,100dvh); border-radius:0; margin:0;
+    --pad:clamp(14px,4vw,20px);
+  }
+  #fleet-alerts :is(header,footer,nav,section) {
+    padding-inline:max(var(--pad),env(safe-area-inset-left)) max(var(--pad),env(safe-area-inset-right));
+  }
   #fleet-alerts header { padding-block:calc(13px + env(safe-area-inset-top)) 13px }
   #fleet-alerts section { padding-bottom:calc(18px + env(safe-area-inset-bottom)) }
-  #fleet-alerts footer { flex-wrap:wrap; justify-content:flex-end; padding-bottom:calc(13px + env(safe-area-inset-bottom)) }
-  #fleet-alerts footer output:not(:empty) { flex-basis:100% }
-  .fa-machine { grid-template-columns:28px 1fr auto; gap:4px 6px; padding:9px 10px }
+  #fleet-alerts footer { padding-block:8px calc(8px + env(safe-area-inset-bottom)) }
+}
+@container (max-width:560px) {
+  #fleet-alerts footer button { padding-inline:9px; flex:none }
+  #fleet-alerts footer:has(.fa-error) { flex-wrap:wrap; justify-content:flex-end }
+  #fleet-alerts footer output.fa-error { flex-basis:100% }
+  .fa-machine { grid-template-columns:28px 1fr; gap:6px; padding:10px 12px 4px }
   .fa-machine > svg { width:28px; grid-row:auto }
-  .fa-machine > div { grid-column:1/-1; justify-content:space-between; gap:4px; padding-inline:3px }
-  #fleet-alerts .fa-machine > label .af-icon { display:none }
-  .fa-machine > label { max-width:145px }
-  .fa-toggle { min-height:40px; font-size:13px; gap:5px }
+  .fa-machine > div { grid-column:1/-1; column-gap:12px; row-gap:0 }
+  .fa-machine > label {
+    grid-column:1/-1; padding-inline:10px; background:var(--af-raised);
+    border:1px solid var(--af-line); border-radius:9px;
+  }
+  .fa-machine select { flex:1; width:0 }
+  .fa-toggle { font-size:13px; gap:5px }
   .fa-rule { gap:5px; padding:10px; flex-wrap:wrap }
   .fa-number { gap:4px }
   .fa-number input { width:50px; appearance:textfield }
   .fa-number input::-webkit-inner-spin-button { appearance:none }
-  #fleet-alerts input:not([type=checkbox]) { font-size:16px }
   .fa-times { flex-basis:100% }
   .fa-times input { flex:1 }
   .fa-event { gap:7px; padding:12px 10px }
   #fleet-alerts .fa-event > svg:first-child { font-size:17px }
   #fleet-alerts .fa-event > svg:last-child { display:none }
   .fa-device { padding:13px }
-  #fleet-alerts button { min-height:42px }
+}
+@container (max-height:500px) {
+  #fleet-alerts header { padding-block:4px }
+  #fleet-alerts header img { width:34px; height:34px }
+  #fleet-alerts header small { margin:0 }
+  #fleet-alerts h2 { font-size:18px }
+  #fleet-alerts nav button { min-height:44px }
+  #fleet-alerts section { padding-block:10px }
+  #fleet-alerts h3 { margin:12px 0 6px }
+  #fleet-alerts footer { padding-block:4px max(4px,env(safe-area-inset-bottom)) }
+  #fleet-alerts footer output { max-height:40px; overflow:auto }
+}
+/* Share one row with navigation on short landscape displays and above keyboards. */
+@container (max-height:300px) or ((min-width:540px) and (max-height:500px)) {
+  #fleet-alerts header { position:absolute; inset:0 0 auto; padding-block:0; background:none; pointer-events:none; color:var(--af-text) }
+  #fleet-alerts [data-close] { color:inherit; pointer-events:auto; background:var(--af-raised) }
+  #fleet-alerts header img { display:none }
+  #fleet-alerts header div { max-width:160px }
+  #fleet-alerts header small { color:var(--af-muted); font-size:11px }
+  #fleet-alerts nav { padding-inline:calc(168px + max(var(--pad),env(safe-area-inset-left))) calc(50px + max(var(--pad),env(safe-area-inset-right))) }
+  #fleet-alerts header:has(.fa-idle) + nav { min-height:56px }
+}
+@container (max-width:539px) and (max-height:300px) {
+  #fleet-alerts header div { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  #fleet-alerts nav { padding-inline-start:6px }
 }

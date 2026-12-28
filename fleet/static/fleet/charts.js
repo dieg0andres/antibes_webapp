@@ -12,7 +12,8 @@ export function weeklyChart(d, key, days) {
   const bars = values.map((n, i) => {
     const day = dateLabel(days[i].date, {weekday: "short"});
     const full = n == null ? "—" : time ? hours(n) : key === "load" ? pct(n) : volume(n);
-    const compact = n == null ? "—" : time ? hours(n, true) : full.replace(" ", "");
+    // Preserve the original value and unit within a narrow day column.
+    const compact = n == null ? "—" : time ? hours(n, true) : full.replace(" ", "<br>");
     const height = n == null ? 100 : n * 100 / max;
     return `<div class="af-day" aria-label="${day} ${n == null ? "unknown" : full}">
       <strong>${span("wholeval", full)}${span("shortval", compact)}</strong>
@@ -85,6 +86,9 @@ export function sparkline(trend) {
 export function drawTrend(node, d, key, hour) {
   const w = node.clientWidth, h = node.clientHeight;
   if (!w || !h || node.dataset.size === w + "x" + h) return;
+  const previous = node.querySelector(".af-scrub");
+  const focused = previous && previous === document.activeElement;
+  const inspecting = previous && !node.querySelector(".af-hover").hidden;
   node.dataset.size = w + "x" + h;
   const traffic = key === "net";
   const trend = hour ? d.hour : d.trend;
@@ -135,4 +139,8 @@ export function drawTrend(node, d, key, hour) {
   input.onpointerleave = e => { if (e.pointerType !== "touch") clear(); };
   input.onblur = clear;
   input.onkeydown = e => { if (e.key === "Escape") clear(); };
+  if (previous) input.value = previous.value;
+  if (focused) input.focus({preventScroll:true});
+  if (inspecting) display();
+  else clear();
 }

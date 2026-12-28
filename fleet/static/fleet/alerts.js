@@ -163,6 +163,31 @@ export function setupAlerts(root, refresh) {
   const form = get("form"), feedback = get("footer output");
   const checkDevice = setupDevice(get(".fa-device"), config, request);
 
+  function showFeedback(text = "", error = false) {
+    feedback.classList.toggle("fa-error", error);
+    feedback.textContent = text;
+  }
+
+  // The iOS keyboard can pan and resize only the visual viewport. Leave
+  // pinch zoom and ordinary manual scrolling under the user's control.
+  const viewport = window.visualViewport;
+  function fitDialog(event) {
+    if (!dialog.open) return;
+    const reduced = viewport?.scale === 1 && viewport.height < innerHeight;
+    if (reduced) {
+      dialog.style.setProperty("--fa-height", viewport.height + "px");
+      dialog.style.setProperty("--fa-top", viewport.offsetTop + "px");
+    } else {
+      dialog.style.removeProperty("--fa-height");
+      dialog.style.removeProperty("--fa-top");
+    }
+    if (event?.type === "resize") {
+      get("form :focus")?.scrollIntoView({block:"nearest"});
+    }
+  }
+  viewport?.addEventListener("resize", fitDialog);
+  viewport?.addEventListener("scroll", fitDialog);
+
   function tab(name) {
     for (const button of dialog.querySelectorAll("[data-tab]")) {
       button.setAttribute("aria-pressed", String(name === button.dataset.tab));
@@ -184,7 +209,7 @@ export function setupAlerts(root, refresh) {
     dirty = false;
     get('[data-page="machines"]').innerHTML = machineControls(data, saved);
     get('[data-page="rules"]').innerHTML = ruleControls(saved.rules);
-    feedback.textContent = "";
+    showFeedback();
     buttons();
   }
 
@@ -218,8 +243,9 @@ export function setupAlerts(root, refresh) {
     buttons();
     tab("incidents");
     for (const section of form.querySelectorAll("section")) section.textContent = "Loading settings…";
-    feedback.textContent = "";
+    showFeedback();
     dialog.showModal();
+    fitDialog();
     showActivity();
     checkDevice();
     try {
@@ -246,8 +272,9 @@ export function setupAlerts(root, refresh) {
   };
   form.oninput = () => {
     dirty = true;
-    feedback.textContent = "Unsaved changes";
+    showFeedback("Unsaved changes");
     buttons();
+    get("form :focus")?.scrollIntoView({block:"nearest"});
   };
   form.onsubmit = async event => {
     event.preventDefault();
@@ -259,13 +286,13 @@ export function setupAlerts(root, refresh) {
     }
     saving = true;
     buttons();
-    feedback.textContent = "Saving…";
+    showFeedback("Saving…");
     try {
       fill(await request(config.settings, changes(form, saved)));
-      feedback.textContent = "Changes saved";
+      showFeedback("Changes saved");
       refresh();
     } catch (error) {
-      feedback.textContent = error.message || "Couldn’t save. Try again.";
+      showFeedback(error.message || "Couldn’t save. Try again.", true);
     } finally {
       saving = false;
       buttons();

@@ -1,6 +1,6 @@
 import {icon, hardware} from "./icons.js";
 import {age, current, hours, html, labels, little, metric, rate, span, status, volume, weekly, weeklySeries} from "./metrics.js";
-import {sparkline, trendPanel, weeklyChart} from "./charts.js";
+import {sparkline, trendPanel, weeklyChart} from "./charts.js?v=2";
 
 const symbols = {cpu:"cpu", mem:"mem", disk:"disk", net:"net", active:"active", up:"clock", load:"cpu", transfer:"net"};
 const arrow = icon("next", "af-chevron");

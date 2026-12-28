@@ -1,8 +1,8 @@
 import {icon, svgDefs, wave} from "./icons.js?v=6";
-import {alertButton, setupAlerts} from "./alerts.js?v=4";
+import {alertButton, setupAlerts} from "./alerts.js?v=5";
 import {current, weekly, status, html, span} from "./metrics.js";
-import {dateLabel, drawTrend} from "./charts.js";
-import {grid, details} from "./components.js?v=2";
+import {dateLabel, drawTrend} from "./charts.js?v=2";
+import {grid, details} from "./components.js?v=3";
 
 const root = document.getElementById("fleet-machine-profile");
 const el = root.querySelector(".af-app");
@@ -116,6 +116,13 @@ function navigate(week, d, field, focus, replace = false) {
   render(focus);
 }
 
+// Keep the machine name and back control in view after opening a low row.
+// A background refresh or a change of metric must not move the page.
+function revealMachine() {
+  const panel = readings.querySelector(".af-split");
+  if (panel && panel.getBoundingClientRect().top < 0) panel.scrollIntoView({block:"start"});
+}
+
 el.addEventListener("click", e => {
   const button = e.target.closest("button");
   if (!button) return;
@@ -140,8 +147,10 @@ el.addEventListener("click", e => {
     if (next === d) return;
     const initial = !week && next.kind === "cloud" ? "net" : null;
     navigate(week, next, d ? metric : initial, d ? ".af-railrow[aria-pressed=true]" : "[data-back]", !!d);
+    revealMachine();
   } else if ("back" in a) {
     navigate(week, null, null, `[data-pick="${d.key}"]`, true);
+    readings.querySelector(`[data-pick="${d.key}"]`)?.scrollIntoView({block:"nearest"});
   } else if ("metric" in a && a.metric !== metric) {
     navigate(week, d, a.metric, "[data-metric][aria-pressed=true]", true);
   }
@@ -152,7 +161,10 @@ el.addEventListener("change", e => {
     navigate(week, data.machines.find(m => m.key === e.target.value), metric, ".af-picker", true);
   }
 });
-window.addEventListener("hashchange", () => render());
+window.addEventListener("hashchange", () => {
+  render();
+  revealMachine();
+});
 
 function focusedControl() {
   const active = document.activeElement;

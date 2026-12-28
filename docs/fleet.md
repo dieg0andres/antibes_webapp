@@ -295,5 +295,16 @@ the following commands.
 source .venv/bin/activate
 unset SQLITE_PATH
 python manage.py test fleet
-node --experimental-default-type=module --test tests/fleet.test.mjs tests/fleet_alerts.test.mjs
+node --experimental-default-type=module --test tests/fleet*.test.mjs
+```
+
+For the optional mobile layout check, start the loopback preview and set
+`FLEET_TEST_PORT` to its port. Use a Node environment with Playwright and
+its browsers installed. The test supplies fictional readings and alert
+settings in the browser and blocks writes. It checks a narrow screen,
+rotation during chart inspection and a simulated keyboard over alert rules.
+
+```sh
+FLEET_TEST_PORT=8000 node --experimental-default-type=module --test tests/fleet_mobile.test.mjs
+FLEET_TEST_PORT=8000 FLEET_TEST_BROWSER=webkit node --experimental-default-type=module --test tests/fleet_mobile.test.mjs
 ```
