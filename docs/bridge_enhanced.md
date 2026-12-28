@@ -24,7 +24,16 @@ It embeds that screen from `/bridge/enhanced/balance/` on the same origin.
 Tap either side of the screen to switch features. Tap near the top center for
 the previous view and the bottom center for the next. The four arrow keys do the
 same thing. The arrows fade after a few seconds and the touch areas stay active.
+Tap the center once to see the arrows again without changing the view.
 The display remembers the selected view of each feature while the page is open.
+
+To run the optional phone layout test with Playwright, use the port of a local
+development server. The test substitutes fictional data for all display feeds
+and blocks remote writes. Set `BRIDGE_TEST_BROWSER=webkit` for WebKit.
+
+```sh
+BRIDGE_TEST_PORT=8000 node --experimental-default-type=module --test tests/bridge_mobile.test.mjs
+```
 
 ## Share Bridge displays with multiple remotes
 

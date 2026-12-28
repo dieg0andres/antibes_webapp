@@ -27,7 +27,7 @@
         <button id="up" aria-label="Previous view" aria-keyshortcuts="ArrowUp" hidden></button>
         <button id="down" aria-label="Next view" aria-keyshortcuts="ArrowDown" hidden></button>
     </nav>
-    <button id="remote-hold" type="button" aria-label="Hold for 3 seconds to manage remote"
+    <button id="remote-hold" type="button" aria-label="Show arrows. Hold for 3 seconds to manage remote"
             data-start="{% url 'bridge_remote_start' %}"{% if has_display %} data-receiver{% endif %}></button>
     <dialog id="pairing" aria-labelledby="pair-title">
         {% csrf_token %}

@@ -3,7 +3,7 @@
     background: radial-gradient(ellipse, #190201, #030000 70%);
 }
 .clock-bedside svg {
-    width: min(89vw, 192vh);
+    width: min(89vw, 192dvh);
     height: auto;
     filter: drop-shadow(0 0 .36vw #fa130488) drop-shadow(0 0 1.6vw #ff200333);
 }
@@ -15,7 +15,7 @@
     font: 700 1rem "Courier New", monospace;
 }
 .clock-quartz svg {
-    width: min(85vw, 164vh);
+    width: min(85vw, 164dvh);
     height: auto;
     filter: drop-shadow(.14vw .23vw .1vw #192c2529);
 }
@@ -30,7 +30,7 @@
     font-family: "Helvetica Neue", Arial, sans-serif;
 }
 .clock-offset svg {
-    width: min(87vw, 135vh);
+    width: min(87vw, 135dvh);
     height: auto;
 }
 
@@ -39,14 +39,14 @@
     background: radial-gradient(ellipse, #0f2617, #030b07 75%);
 }
 .clock-matrix svg {
-    width: min(93vw, 197vh);
+    width: min(93vw, 197dvh);
     height: auto;
     filter: drop-shadow(0 0 .32vw #63ed5190);
 }
 
 .clock-express { background: #123880; color: #fff; }
 .clock-express svg {
-    width: min(86vw, 165vh);
+    width: min(86vw, 165dvh);
     height: auto;
 }
 
@@ -55,7 +55,7 @@
     background: var(--paper);
 }
 .clock-stencil svg {
-    width: min(87vw, 200vh);
+    width: min(87vw, 200dvh);
     height: auto;
 }
 
@@ -66,12 +66,12 @@
 .clock-dusk::before {
     position: absolute;
     bottom: 23%;
-    width: min(39vh, 52vw);
+    width: min(39dvh, 52vw);
     aspect-ratio: 1;
     content: "";
     border-radius: 50%;
     background: linear-gradient(#fffcd0, #ffbd66);
-    box-shadow: 0 0 10vh #ffa26e91;
+    box-shadow: 0 0 10dvh #ffa26e91;
 }
 .clock-dusk svg {
     position: absolute;
@@ -84,7 +84,7 @@
     top: 20.5%;
     transform: translateY(-50%);
     color: #fff4e2;
-    font: 400 min(25vw, 28vh)/1 "Times New Roman", serif;
+    font: 400 min(25vw, 28dvh)/1 "Times New Roman", serif;
     letter-spacing: -.045em;
     font-variant-numeric: lining-nums tabular-nums;
 }
@@ -92,7 +92,7 @@
 .clock-cipher {
     background: radial-gradient(ellipse, #242335, #100f1a);
     color: #565469;
-    font: 600 min(4.6vw, 5.3vh)/1.18 "Courier New", monospace;
+    font: 600 min(4.6vw, 5.3dvh)/1.18 "Courier New", monospace;
     text-transform: uppercase;
     letter-spacing: min(.44em, 2vw);
     text-indent: min(.44em, 2vw);

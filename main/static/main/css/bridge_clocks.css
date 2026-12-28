@@ -8,8 +8,8 @@
     font-variant-numeric: tabular-nums;
 }
 .clock-face svg {
-    width: min(86vw, 86vh);
-    height: min(86vw, 86vh);
+    width: min(86vw, 86dvh);
+    height: min(86vw, 86dvh);
     display: block;
 }
 
@@ -20,7 +20,7 @@
 .clock-time {
     display: flex;
     align-items: center;
-    font-size: min(29vw, 47vh);
+    font-size: min(29vw, 47dvh);
     font-weight: 250;
     line-height: 1;
     letter-spacing: -.055em;
@@ -41,15 +41,15 @@
     background: currentColor;
 }
 .clock-seconds {
-    height: min(1.65vw, 2.6vh);
-    margin: min(3vw, 4vh) 3% 0;
+    height: min(1.65vw, 2.6dvh);
+    margin: min(3vw, 4dvh) 3% 0;
     background: linear-gradient(to right, currentColor var(--elapsed), #34464f var(--elapsed));
     -webkit-mask: repeating-linear-gradient(to right, #000 0 .3%, transparent .3% calc(100% / 60));
     mask: repeating-linear-gradient(to right, #000 0 .3%, transparent .3% calc(100% / 60));
 }
 .clock-date {
-    margin-top: min(4.5vw, 6vh);
-    font-size: min(4.5vw, 7vh);
+    margin-top: min(4.5vw, 6dvh);
+    font-size: min(4.5vw, 7dvh);
     color: #c5cfd6;
     font-weight: 400;
 }
@@ -74,7 +74,7 @@
 .clock-flip {
     background: radial-gradient(ellipse at top, #b75d37, #843323);
     color: #fff1d4;
-    font-size: min(23vw, 49vh);
+    font-size: min(23vw, 49dvh);
     gap: .21em;
     font-family: "Helvetica Neue", Arial, sans-serif;
 }
@@ -123,7 +123,7 @@
 @media (max-aspect-ratio: 4/5) {
     .clock-flip {
         flex-direction: column;
-        font-size: min(44vw, 31vh);
+        font-size: min(44vw, 31dvh);
         gap: .1em;
     }
 }
@@ -132,7 +132,7 @@
     background: #f3e8d4;
     color: #40291e;
     font-family: Georgia, "Times New Roman", serif;
-    font-size: min(9.5vw, 16vh);
+    font-size: min(9.5vw, 16dvh);
     line-height: 1;
     letter-spacing: -.035em;
 }

@@ -14,7 +14,7 @@
         }
         * { box-sizing: border-box; margin: 0; }
         body {
-            min-height: 100vh;
+            min-height: 100dvh;
             display: grid;
             place-items: center;
             background: #090e13;
@@ -25,7 +25,7 @@
         }
         main {
             width: min(88vw, 1140px);
-            padding: 5vh 0;
+            padding: 5dvh 0;
         }
         header, figcaption {
             display: flex;
@@ -33,7 +33,7 @@
             align-items: baseline;
         }
         header {
-            padding-bottom: clamp(12px, 4vh, 30px);
+            padding-bottom: clamp(12px, 4dvh, 30px);
             border-bottom: 1px solid var(--rule);
             font-size: clamp(24px, 4vw, 32px);
             font-weight: 500;
@@ -52,7 +52,7 @@
         dl {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            margin: min(9vh, 80px) 0 min(7vh, 60px);
+            margin: min(9dvh, 80px) 0 min(7dvh, 60px);
             text-align: center;
         }
         dl > div + div { border-left: 1px solid var(--rule); }
@@ -65,7 +65,7 @@
             text-transform: uppercase;
         }
         dd {
-            font-size: min(10.5vw, 18vh, 136px);
+            font-size: min(10.5vw, 18dvh, 136px);
             font-weight: 400;
             font-variant-numeric: proportional-nums;
             line-height: 1;
@@ -74,9 +74,9 @@
         }
         dd span { font-size: .57em; letter-spacing: -.035em; }
         dd span:last-child { margin-left: .1em; }
-        .large dd { font-size: min(8vw, 16vh, 104px); }
+        .large dd { font-size: min(8vw, 16dvh, 104px); }
         .balance, .percent { color: var(--accent); }
-        svg { display: block; width: 100%; height: min(12vw, 19vh, 150px); }
+        svg { display: block; width: 100%; height: min(12vw, 19dvh, 150px); }
         .track {
             background: #34424e;
             height: clamp(7px, 1vw, 12px);
@@ -103,11 +103,17 @@
         figcaption { margin-top: 1em; }
         strong { font-weight: 550; color: #f3f6f8; }
         .notice { color: #efc688; text-align: center; margin-top: 1.25em; }
+        @media (max-height: 400px) and (orientation: landscape) {
+            main { padding-block: 3dvh; }
+            dl { margin: 5dvh 0; }
+            .notice { margin-top: .5em; font-size: 14px; }
+            figcaption { margin-top: .7em; }
+        }
         @media (max-width: 540px) and (orientation: portrait) {
-            dl { grid-template-columns: 1fr; margin: 5vh 0; }
-            dl > div + div { border: 0; margin-top: 5vh; }
-            dd { font-size: min(18vw, 11vh); }
-            .large dd { font-size: min(15vw, 10vh); }
+            dl { grid-template-columns: 1fr; margin: 5dvh 0; }
+            dl > div + div { border: 0; margin-top: 5dvh; }
+            dd { font-size: min(18vw, 11dvh); }
+            .large dd { font-size: min(15vw, 10dvh); }
             figcaption { font-size: clamp(13px, 4vw, 18px); }
         }
     </style>

@@ -25,12 +25,13 @@ main, #screen, #balance, nav {
     height: 100%;
     border: 0;
 }
+main, nav { height: 100dvh; }
 #screen { display: grid; place-items: center; }
 #balance { pointer-events: none; }
 #announcement { position: absolute; clip-path: inset(50%); }
 .message { text-align: center; padding: 0 8vw; }
-.message h1 { font-size: min(6vw, 9vh); font-weight: 500; letter-spacing: -.04em; }
-.message p { color: var(--muted); margin-top: 1em; font-size: min(4vw, 4vh); }
+.message h1 { font-size: min(6vw, 9dvh); font-weight: 500; letter-spacing: -.04em; }
+.message p { color: var(--muted); margin-top: 1em; font-size: min(4vw, 4dvh); }
 
 /* The whole sides are targets. Only the small chevrons fade away. */
 nav {
@@ -68,8 +69,8 @@ nav button::after {
 #down { grid-area: down; --angle: 45deg; }
 #left::after { left: 3.2vw; }
 #right::after { left: calc(100% - 3.2vw); }
-#up::after { top: 3.8vh; }
-#down::after { top: calc(100% - 3.8vh); }
+#up::after { top: 3.8dvh; }
+#down::after { top: calc(100% - 3.8dvh); }
 .hints button::after { opacity: .48; }
 @media (hover: hover) {
     nav button:hover::after { opacity: .72; }
@@ -132,12 +133,20 @@ main:has(.cal-today, .cal-fortnight, .clock-words, .clock-panda, .clock-bauhaus,
     width: 1em;
     text-align: center;
 }
+/* Use the letterbox below wide photos for the caption on tall phones. */
+@media (max-aspect-ratio: 2/3) {
+    #screen[data-feature="photos"] .photo-wide::after { display: none; }
+    .photo-wide .photo-memory {
+        inset: calc(100% + 1em) 6vw auto;
+        justify-content: center;
+        text-align: center;
+    }
+}
 
 /* Calendar */
 .cal-months {
     display: flex;
     width: calc(84 * var(--u));
-    height: 85vh;
     height: 85dvh;
     max-height: 66vw;
     gap: calc(3 * var(--u));
@@ -370,21 +379,21 @@ main:has(.cal-today, .cal-fortnight, .clock-words, .clock-panda, .clock-bauhaus,
     .cal-months { height: min(73dvh, 110vw); max-height: none; }
     .cal-months:not(.quarter) header { font-size: 8vw; }
     .cal-months:not(.quarter) .cal-grid { font-size: 5.3vw; }
-    .cal-months.quarter { flex-direction: column; height: 86dvh; gap: 3vh; width: min(77vw, 46dvh); }
-    .quarter header { font-size: min(5vw, 3vh); padding-bottom: .1em; }
-    .quarter .cal-grid { font-size: min(3.9vw, 2.05vh); }
+    .cal-months.quarter { flex-direction: column; height: 86dvh; gap: 3dvh; width: min(77vw, 46dvh); }
+    .quarter header { font-size: min(5vw, 3dvh); padding-bottom: .1em; }
+    .quarter .cal-grid { font-size: min(3.9vw, 2.05dvh); }
     .quarter small { font-size: .7em; }
     .cal-today header { flex-direction: column; text-align: center; }
-    .cal-today header b { font-size: min(57vw, 35vh); }
-    .cal-today h1 { font-size: min(12vw, 8vh); }
-    .cal-today p, .cal-week { font-size: min(5.8vw, 4vh); }
+    .cal-today header b { font-size: min(57vw, 35dvh); }
+    .cal-today h1 { font-size: min(12vw, 8dvh); }
+    .cal-today p, .cal-week { font-size: min(5.8vw, 4dvh); }
     .cal-fortnight, .cal-year { grid-template-rows: auto 72dvh; row-gap: 3dvh; }
-    .cal-fortnight h1, .cal-year h1 { font-size: min(8vw, 7vh); }
+    .cal-fortnight h1, .cal-year h1 { font-size: min(8vw, 7dvh); }
     .cal-fortnight header, .cal-year header { font-size: 4.1vw; }
     .cal-pairs { grid-template-columns: 1fr; }
     .cal-pairs > div { grid-template: auto / .8fr 1fr 1fr; }
     .cal-pairs small { font-size: 4vw; }
-    .cal-pairs b { font-size: min(8vw, 5vh); }
+    .cal-pairs b { font-size: min(8vw, 5dvh); }
     .cal-dots {
         grid-template-columns: repeat(13, 1fr);
         grid-template-rows: 1.6fr repeat(31, 1fr);
@@ -393,18 +402,39 @@ main:has(.cal-today, .cal-fortnight, .clock-words, .clock-panda, .clock-bauhaus,
     .cal-dots > * { grid-area: var(--day) / var(--month); }
     .cal-dots b { justify-self: center; font-size: .76em; }
     .stock { height: min(83dvh, 147vw); }
-    .stock header { position: relative; min-height: 0; }
-    .stock-id, .stock-close { width: 48%; }
-    .stock h1 { font-size: 8vw; }
-    .stock-close b { font-size: 6.8vw; }
-    .stock figure { display: none; }
-    .stock header p, .stock dt { font-size: min(3.3vw, 2.6vh); }
-    .stock .recent { justify-content: center; flex-wrap: wrap; row-gap: 3dvh; padding: 3dvh 0; }
+    .stock header {
+        display: grid;
+        grid-template-columns: 49% 49%;
+        row-gap: 2dvh;
+        min-height: 0;
+    }
+    .stock h1 { font-size: min(8vw, 6dvh); }
+    .stock-close { width: 100%; grid-area: 1 / 2; }
+    .stock-close b { font-size: min(6.8vw, 5dvh); }
+    .stock figure { width: 100%; grid-column: span 2; }
+    .stock svg { height: min(17vw, 9dvh); }
+    .stock header p, .stock dt { font-size: clamp(12px, 3.55vw, 2.4dvh); }
+    .stock .recent { justify-content: center; flex-wrap: wrap; row-gap: 2.25dvh; padding: 2.25dvh 0; }
     .stock .recent div { min-width: 31%; flex-grow: 0; }
-    .stock dd { font-size: min(5vw, 4vh); }
+    .stock dd { font-size: min(5vw, 4dvh); }
     .long-term { display: block; }
-    .long-term section + section { border: 0; margin-top: 4dvh; }
-    .long-term dd { font-size: min(4.4vw, 3.6vh); }
-    .stock h2 { font-size: min(3.2vw, 2.3vh); }
-    .stock footer { font-size: min(3.2vw, 2.3vh); }
+    .long-term section + section { border: 0; margin-top: 2.5dvh; }
+    .long-term dd { font-size: min(4.4vw, 3.6dvh); }
+    .stock h2, .stock figcaption, .stock footer { font-size: clamp(12px, 3.25vw, 2.1dvh); }
+}
+
+/* Keep adjacent months legible without sacrificing the date marker. */
+@media (orientation: portrait) and (max-width: 540px) {
+    .cal-months.quarter { gap: 2dvh; width: min(84vw, 49dvh); }
+    .quarter .cal-grid { font-size: min(4.4vw, 2.4dvh); }
+    .quarter small { font-size: .78em; }
+    .quarter [aria-current] { width: 1.4em; }
+    .cal-dots b { font-size: .85em; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+    .cal-months.quarter { height: calc(44 * var(--u)); }
+    .quarter .cal-grid { font-size: calc(2.4 * var(--u)); }
+    .quarter small { font-size: .7em; letter-spacing: 0; text-transform: none; }
+    .quarter [aria-current] { width: 1.5em; }
+    .stock h2, .stock footer, .stock figcaption { font-size: max(11px, 1.82 * var(--u)); }
 }

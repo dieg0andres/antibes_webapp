@@ -221,6 +221,7 @@ async function showPhoto(version, direction) {
         const {years, place} = rotation.priority.get(url) || {};
         if (years) {
             const frame = document.createElement("figure");
+            if (img.naturalWidth >= img.naturalHeight) frame.className = "photo-wide";
             frame.style.setProperty("--ratio", img.naturalWidth / img.naturalHeight);
             const caption = document.createElement("figcaption");
             caption.className = "photo-memory";
@@ -359,6 +360,10 @@ function move(key) {
 }
 
 const updatePairing = setupReceiver(move);
+// A short center tap reveals the faded arrows without changing the feature.
+document.querySelector("#remote-hold").addEventListener("click", () => {
+    if (!pairing.open) showHints();
+});
 nav.addEventListener("click", event => {
     if (event.target.matches("button")) move(event.target.id);
 });

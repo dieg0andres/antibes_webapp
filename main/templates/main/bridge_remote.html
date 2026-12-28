@@ -9,14 +9,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <title>Bridge Remote</title>
     <link rel="stylesheet" href="{% static 'main/css/bridge_remote.css' %}?v={{ version }}">
-    <style>
-        #remote-control main {
-            grid-template-rows: auto 1fr;
-            padding-top: max(4px, env(safe-area-inset-top));
-            padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
-        }
-        #remote-control .antibes-home { justify-self: end; }
-    </style>
     <link rel="stylesheet" href="{% static 'main/css/home_link.css' %}?v=1">
     <script type="module" src="{% static 'main/js/bridge_remote.js' %}?v={{ version }}"></script>
 </head>
@@ -31,27 +23,33 @@
                       fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
                 <circle cx="32" cy="32" r="3" fill="currentColor"/>
             </svg>
-            <h1 id="form-title">Pair remote</h1>
-            <p id="pair-help">Hold the center of the display for 3 seconds. If already paired, tap <strong>Pair another remote</strong>.</p>
-            <label id="remote-field">Remote name
-                <input type="text" name="remote_name" maxlength="{{ name_limit }}" placeholder="e.g. Diego’s phone"
-                       autocomplete="off" aria-describedby="pair-error" required>
-            </label>
-            <label id="code-field">Six-digit pairing code
-                <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code"
-                       placeholder="000000" aria-describedby="pair-help pair-error"
-                       required pattern="[0-9]{6}" enterkeyhint="go">
-            </label>
-            <label id="name-field"><span id="name-label">Display name</span>
-                <input type="text" name="display_name" maxlength="{{ name_limit }}" placeholder="e.g. Master Room TV"
-                       autocomplete="off" aria-describedby="pair-error name-help">
-            </label>
-            <p id="name-help"></p>
-            <p id="remove-help" hidden></p>
-            <p id="pair-error" role="alert"></p>
-            <button type="submit" class="remote-action" disabled>Pair</button>
-            <button type="button" id="remove-display" class="remote-link" hidden>Remove display</button>
-            <button type="button" id="cancel-edit" class="remote-link" hidden>Cancel</button>
+            <header>
+                <h1 id="form-title">Pair remote</h1>
+                <p id="pair-help">Hold the center of the display for 3 seconds. If already paired, tap <strong>Pair another remote</strong>.</p>
+            </header>
+            <div class="remote-fields">
+                <label id="remote-field">Remote name
+                    <input type="text" name="remote_name" maxlength="{{ name_limit }}" placeholder="e.g. Diego’s phone"
+                           autocomplete="off" aria-describedby="pair-error" required>
+                </label>
+                <label id="code-field">Six-digit pairing code
+                    <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code"
+                           placeholder="000000" aria-describedby="pair-help pair-error"
+                           required pattern="[0-9]{6}" enterkeyhint="go">
+                </label>
+                <label id="name-field"><span id="name-label">Display name</span>
+                    <input type="text" name="display_name" maxlength="{{ name_limit }}" placeholder="e.g. Master Room TV"
+                           autocomplete="off" aria-describedby="pair-error name-help">
+                </label>
+                <p id="name-help"></p>
+                <p id="remove-help" hidden></p>
+            </div>
+            <footer>
+                <p id="pair-error" role="alert"></p>
+                <button type="submit" class="remote-action" disabled>Pair</button>
+                <button type="button" id="remove-display" class="remote-link" hidden>Remove display</button>
+                <button type="button" id="cancel-edit" class="remote-link" hidden>Cancel</button>
+            </footer>
         </form>
         <section id="controller" aria-label="Bridge remote" hidden>
             <div id="display-switch" role="group" aria-label="Control a display"></div>
