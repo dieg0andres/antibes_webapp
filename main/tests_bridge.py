@@ -13,6 +13,8 @@ from django.test import SimpleTestCase
 from django.urls import reverse
 from requests.exceptions import Timeout
 
+from main.integrations.bridge import BridgeSnapshot
+
 
 CENTRAL = ZoneInfo("America/Chicago")
 
@@ -66,7 +68,7 @@ class BridgeBalanceTests(SimpleTestCase):
         self.assertEqual(self.account.call_args.kwargs["scopes"],
                          ["https://www.googleapis.com/auth/spreadsheets.readonly"])
         self.read.assert_called_once_with(
-            "test-workbook", ["Bridge!A2:B", "Retirement!A8:A", "Retirement!I8:I"],
+            "test-workbook", ["Bridge!A2:B", "Retirement!A8:A", "Retirement!G8:G"],
             params={"valueRenderOption": "UNFORMATTED_VALUE"},
         )
 
@@ -80,6 +82,22 @@ class BridgeBalanceTests(SimpleTestCase):
         self.assertEqual(january.context["balance"], Decimal("2.75"))
         self.assertEqual(january.context["plan"], Decimal("3.4567"))
         self.assertContains(january, "79.6%")
+
+    def test_contribution_plan_ignores_cached_projected_balance(self):
+        self.clock.return_value = datetime(2027, 1, 2, 12, tzinfo=CENTRAL)
+        cache.set("bridge:test-workbook", BridgeSnapshot(
+            date(2027, 1, 2), Decimal("10"), Decimal("55"),
+        ))
+        self.read.return_value = {"valueRanges": [
+            {"values": [["Jan2027", 10000]]},
+            {"values": [[2026], [2027]]},
+            {"values": [[35], [40]]},
+        ]}
+        response = self.client.get(self.url)
+        self.assertContains(response, "<dt>2027 plan</dt>")
+        self.assertContains(response, "<span>$</span>40.00<span>K</span>")
+        self.assertContains(response, "25.0%")
+        self.assertContains(response, "$30.00K")
 
     def test_weather_changes_without_another_sheets_read(self):
         first = self.client.get(self.url)

@@ -160,8 +160,8 @@ the read-only service account. Keep the Bridge and Retirement tabs available.
 The watchlist uses Bridge column G. The balance screen finds the current
 Houston month in Bridge column A and divides the
 balance in column B by 1,000. It finds the current year in Retirement column A
-and reads the plan from column I, which is already in thousands. It calculates
-progress before rounding the amounts for display.
+and reads the planned brokerage contribution from column G, already in
+thousands. It calculates progress before rounding the amounts for display.
 
 The first request each Houston day refreshes the shared file cache. If Sheets
 is unavailable, the screen retries after 15 minutes. It dates any retained

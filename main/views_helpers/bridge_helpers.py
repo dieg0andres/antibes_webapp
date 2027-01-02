@@ -34,7 +34,7 @@ def _houston_temperature() -> int | None:
 
 def get_bridge_snapshot(today: date) -> BridgeSnapshot | None:
     """Share a daily read between the scheduler and all dashboard requests."""
-    key = f"bridge:{settings.PERSONAL_FINANCE_SPREADSHEET_ID}"
+    key = f"bridge:contribution:{settings.PERSONAL_FINANCE_SPREADSHEET_ID}"
     failure_key = f"{key}:failed:{today}"
     # Django's file cache has no atomic get-or-set across Gunicorn workers.
     with (settings.CACHE_DIR / "bridge.lock").open("a") as lock:

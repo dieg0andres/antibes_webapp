@@ -1,4 +1,4 @@
-"""Read the monthly Bridge balance and annual Retirement plan together."""
+"""Read the monthly Bridge balance and planned annual brokerage contribution."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -43,7 +43,7 @@ def fetch_bridge_snapshot(today: date) -> BridgeSnapshot:
     client.set_timeout((3, 6))
     response = client.http_client.values_batch_get(
         settings.PERSONAL_FINANCE_SPREADSHEET_ID,
-        ["Bridge!A2:B", "Retirement!A8:A", "Retirement!I8:I"],
+        ["Bridge!A2:B", "Retirement!A8:A", "Retirement!G8:G"],
         params={"valueRenderOption": "UNFORMATTED_VALUE"},
     )
     months, years, plans = (item.get("values", []) for item in response["valueRanges"])
@@ -56,5 +56,5 @@ def fetch_bridge_snapshot(today: date) -> BridgeSnapshot:
          if year and year[0] in (today.year, str(today.year))),
         None,
     )
-    # Only Bridge stores dollars. Retirement column I is already in thousands.
+    # Only Bridge stores dollars. Retirement column G is already in thousands.
     return BridgeSnapshot(today, balance / 1000 if balance is not None else None, plan)
