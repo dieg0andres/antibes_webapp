@@ -656,11 +656,24 @@ can also be bookmarked, for example `/personal_finance/#2026-10`.
   subtracts net spending from recorded take-home income, then subtracts net
   investments. A withdrawal adds cash back without increasing income.
   Cash flow and both investment panels cover the whole household, even
-  when spending is filtered. Scheduling contributions leaves cash flow unchanged.
+  when spending is filtered. Scheduling contributions leaves this panel unchanged.
   If a month has no income entry, review the linked month before relying on
   a balance. The dashboard leaves income and both balances blank until each
   month has an entry. An explicit zero counts. Cash left reflects recorded
   flows over the period and excludes opening account balances.
+- **Cash flow by month** always shows January through December of the current
+  year in Houston, across all categories. Each bar starts with that month's
+  recorded net income. For completed months, MyFinance subtracts actual
+  spending net of refunds and contributions net of withdrawals. For the
+  current month and every later month, it subtracts the full expense budget
+  and planned investments. These months use only the allocations on file,
+  even when transactions have already posted. The chart switches to actuals
+  when you open or refresh the dashboard in the next month.
+  The line adds each month's cash flow starting from zero in January.
+  The dashed portion uses budgets. Select a month to see the exact amounts.
+  Missing income or a month with no budgeted allocations leaves a gap. Use
+  the month links to fill the gaps. Later bars can still appear, but the
+  line stops at the first gap. Entering zero counts as a recorded amount.
 - In **Categories** or **Subcategories**, click a column header to sort and
   click again to reverse the order. **Sort by** offers the same choices.
   The table starts with the highest net spending. Missing values sort last
@@ -1075,7 +1088,8 @@ them. A mismatch stops the import. There is no synchronization with Sheets.
 The database stores a month as its first calendar day. The monthly expense
 budget is the sum of the expense categories. The annual expense budget sums
 those months. `MonthlyInvestmentPlan` stores one optional amount per month
-and investment subcategory. Only the allocation totals in Budgets combine them.
+and investment subcategory. The allocation totals in Budgets and the current
+year's cash flow chart combine the two plans.
 `MonthlyBudget.total_cents(year, month)` and `MonthlyBudget.total_cents(year)`
 return `None` when no budget exists, distinct from an explicit zero.
 

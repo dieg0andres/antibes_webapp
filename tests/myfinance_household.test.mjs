@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {cashFlowYear} from "../myfinance/static/myfinance/cash_flow.js";
 import {householdReport} from "../myfinance/static/myfinance/household.js";
 import {prepare, series, slice, summary} from "../myfinance/static/myfinance/reports.js";
 
@@ -32,6 +33,65 @@ const scheduled = prepare({...raw, investment_plans:[
   {month:"2026-10",bucket:"roth",cents:"3000"},
   {month:"2028-07",bucket:"sergio",cents:"9007199254740993"},
 ]});
+
+test("the calendar year switches both outflows from full budgets to actuals only after month end", () => {
+  const ledger = {...raw, budgets:[
+    {month:"2026-02",category:1,cents:"10000"},
+    {month:"2026-03",category:1,cents:"3000"},
+    {month:"2026-03",category:2,cents:"400"},
+    {month:"2026-04",category:2,cents:"9000"},
+  ], investment_plans:[
+    {month:"2026-02",bucket:"bridge",cents:"9000"},
+    {month:"2026-03",bucket:"bridge",cents:"500"},
+    {month:"2026-03",bucket:"roth",cents:"800"},
+    {month:"2026-04",bucket:"other",cents:"1000"},
+  ]};
+  const months = today => cashFlowYear(prepare({...ledger,today}, "2024-01"));
+  const march = months("2026-03-31");
+  assert.equal(march.length,12);
+  assert.equal(march[0].key,"2026-01");
+  assert.equal(march.at(-1).key,"2026-12");
+  const amounts = ({actual,income,spent,invested,net,running}) => [actual,income,spent,invested,net,running];
+  assert.deepEqual(march.slice(0,4).map(amounts),[
+    [true,0n,0n,1100n,-1100n,-1100n],
+    [true,2000n,2300n,400n,-700n,-1800n],
+    [false,4000n,3400n,1300n,-700n,-2500n],
+    [false,13000n,9000n,1000n,3000n,500n],
+  ]);
+  assert.deepEqual(months("2026-03-01"),march);
+  const april = months("2026-04-01");
+  // March now includes the 31st, refunds and withdrawals, with no budget mixed in.
+  assert.deepEqual(amounts(april[2]),[true,4000n,2050n,9449n,-7499n,-9299n]);
+  assert.deepEqual(amounts(april[3]),[false,13000n,9000n,1000n,3000n,-6299n]);
+  assert.equal(april[2].net,householdReport(prepare({...ledger,today:"2026-04-01"}),"2026-03").cash.left);
+});
+
+test("missing income leaves a gap and stops the running total without hiding later bars", () => {
+  const months = cashFlowYear({...scheduled,income:{"2026-01":"0","2026-03":"2400","2026-04":"3000"}});
+  assert.deepEqual(months.slice(0,4).map(p => [p.income,p.net,p.running,p.missingPlan]),[
+    [0n,-1100n,-1100n,false],
+    [null,null,null,false],
+    [2400n,1100n,null,false],
+    [3000n,null,null,true],
+  ]);
+  assert.equal(months[9].net,null); // Scheduled investment, no future income.
+});
+
+test("January resets to zero and uses only monthly allocations, including explicit zeros", () => {
+  const income = Object.fromEntries(data.months.filter(key => key.startsWith("2027")).map(key => [key,"100"]));
+  const ledger = prepare({...raw,today:"2027-01-01",income:{...raw.income,...income,"2027-01":"9007199254740993"},
+    budgets:[
+      {month:"2027-01",category:1,cents:"9007199254740992"},
+      ...Object.keys(income).slice(2).map(month => ({month,category:1,cents:"0"})),
+    ],
+    investment_plans:[{month:"2027-02",bucket:"roth",cents:"101"}],
+  });
+  const year = cashFlowYear(ledger);
+  assert.ok(year.every(p => !p.actual));
+  assert.deepEqual(year.slice(0,3).map(p => [p.net,p.running]),[[1n,1n],[-1n,0n],[100n,100n]]);
+  assert.equal(year.at(-1).running,1000n);
+  assert.equal(cashFlowYear({...ledger,today:"2027-12-31"}).at(-1).actual,false);
+});
 
 test("compare planned monthly amounts to net movements without changing actuals or annual goals", () => {
   const {plan, ...rest} = householdReport(scheduled,"2026-03");

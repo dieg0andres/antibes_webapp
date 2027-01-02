@@ -80,7 +80,7 @@ footer, .drawer-bar, .subhead, .pivot-tools, .share, .group, .row-button, .metri
 #plot-wrap { min-width:0; }
 #plot { width:100%; height:224px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; }
 #plot svg { display:block; }
-#plot text, #mix text { fill:var(--muted); font-size:11.5px; pointer-events:none; }
+#plot text, #mix text, #flow-plot text { fill:var(--muted); font-size:11.5px; pointer-events:none; }
 .gridline, .zero { stroke:var(--line); stroke-dasharray:3 4; }
 .zero { stroke-dasharray:none; }
 .trend-line { fill:none; stroke:var(--accent); stroke-width:2.8px; filter:drop-shadow(0 2px 5px var(--halo)); }
@@ -153,7 +153,49 @@ svg [role=button] { cursor:pointer; }
 .cash-line.balance:last-of-type strong { font-size:clamp(18px,1.52vw,23px); color:var(--accent); letter-spacing:-.6px; }
 .cash-line.balance strong.negative { color:var(--error); }
 .income-gap, .coverage-note { font-size:12px; margin-top:10px; }
-.plan-panel { grid-column:1/-1; }
+.flow-panel, .plan-panel { grid-column:1/-1; }
+.flow-panel .section-head { align-items:flex-start; }
+#flow-total { text-align:right; }
+#flow-total strong { display:block; font-size:21px; letter-spacing:-.5px; }
+.flow-panel .surplus { fill:var(--accent); background:var(--accent); }
+.flow-panel .deficit { fill:var(--error); background:var(--error); }
+.flow-panel .legend i { width:10px; height:10px; border-radius:3px; }
+.flow-panel .legend .running { width:20px; height:3px; background:var(--budget-color); }
+#flow-plot { height:248px; }
+#flow-plot.no-values { margin-top:14px; height:44px; }
+.flow-panel:has(.no-values) .legend { display:none; }
+#flow-plot .selected-month { fill:var(--ink); font-weight:650; }
+#flow-plot .zero { stroke:var(--muted); }
+#flow-plot rect.planned { fill-opacity:.6; }
+.flow-line { stroke:var(--budget-color); stroke-width:2.5; fill:var(--panel); }
+.flow-line .planned { stroke-dasharray:6 4; }
+#flow-detail {
+  display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; text-align:right;
+  margin-top:12px; background:var(--highlight); border-radius:12px; padding:12px 16px;
+}
+#flow-detail > :first-child { text-align:left; }
+#flow-detail strong { display:block; font-weight:590; }
+#flow-detail .running { color:var(--budget-color); }
+#flow-gap:not(:empty) { display:grid; gap:6px; margin-top:12px; font-size:12px; color:var(--muted); }
+#flow-gap span { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; color:var(--secondary); }
+#flow-gap a { color:var(--accent); font-weight:550; text-decoration:underline; text-underline-offset:3px; }
+#flow-gap a:hover { color:var(--ink); }
+@media(max-width:760px) {
+  #flow-plot { height:210px; }
+  #flow-detail { grid-template-columns:repeat(3,minmax(0,1fr)); font-size:13px; padding:10px; }
+  #flow-detail > :nth-child(4) { text-align:left; }
+  #flow-gap span { gap:0 10px; }
+  #flow-gap a { padding-block:8px; }
+}
+@media(max-width:575px) {
+  .flow-panel .legend { gap:12px; }
+  .flow-panel .legend span { gap:5px; }
+  #flow-total { display:flex; gap:8px; align-items:center; }
+  #flow-total strong { font-size:16px; }
+  #flow-detail { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #flow-detail > :nth-child(odd) { text-align:left; }
+  #flow-detail > :nth-child(even) { text-align:right; }
+}
 #plan-comparison { display:grid; grid-template-columns:auto repeat(5,minmax(0,1fr)); margin-top:14px; }
 .plan-item {
   display:grid; grid-template-rows:1fr auto auto; align-items:end; text-align:right; gap:9px;

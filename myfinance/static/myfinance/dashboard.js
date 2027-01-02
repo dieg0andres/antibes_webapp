@@ -1,6 +1,7 @@
 import {breakdown, group, label, member, money, prepare, ratio, series, shift, slice, sum, summary, unbudgeted} from "./reports.js?v=7";
 import {household} from "./household.js?v=2";
-import {donut, plot, svg} from "./charts.js?v=3";
+import {donut, plot, svg} from "./charts.js?v=4";
+import {cashFlowYear, drawCashFlow} from "./cash_flow.js?v=1";
 import {categoryTable} from "./category_table.js?v=3";
 import {drawer} from "./drilldown.js?v=7";
 import {transactionEditor} from "./transaction_editor.js?v=2";
@@ -11,7 +12,7 @@ const palette = ["#57e5cb","#ab94ff","#65afff","#ffb674","#f684ac","#f2db77","#6
   "#82dfa2","#ff8e79","#91a2ff","#48bac4","#bdde7a","#fc92da","#cead87","#6995cb","#83e2ef"];
 const state = {category:"", period:location.hash.slice(1), range:"window", chart:"trend", view:"breakdown", categoryOrder:"-net"};
 const pivotFilters = {rows:"category", columns:"month", measure:"net", source:"", query:"", range:"year"};
-let data, details, pivot, scope, groups, dimension, colors, points;
+let data, details, pivot, scope, groups, dimension, colors, points, cashMonths;
 const scopeTitle = () => label(state.period,true) + (state.category ? " · " + name("category",state.category) : "");
 const name = (key, id) => member(data,key,id,false);
 const tone = id => colors.get(id) || palette[0];
@@ -279,6 +280,8 @@ function initialize(raw) {
   $("as-of").replaceChildren(el("b","source-label",sources.length ? "Latest by source" : "No sources yet"),...sources);
   $("read").textContent = `SQLite · ${data.transactions.length.toLocaleString()} spending entries · ${data.investments.length.toLocaleString()} investments · ${data.budgets.length} budget rows · Read ${data.read}`;
   report();
+  cashMonths = cashFlowYear(data);
+  drawCashFlow(cashMonths);
 }
 
 $("this-month").onclick = () => choosePeriod(data.today.slice(0,7));
@@ -325,3 +328,4 @@ window.addEventListener("hashchange", () => {
 if (/^[0-9]{4}$/.test(state.period)) state.range = "years";
 initialize(JSON.parse($("ledger").textContent));
 new ResizeObserver(drawTrend).observe($("plot-wrap"));
+new ResizeObserver(() => drawCashFlow(cashMonths)).observe($("flow-plot"));

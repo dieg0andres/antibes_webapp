@@ -10,7 +10,7 @@ export function svg(tag, attrs = {}, text = "") {
   return node;
 }
 
-function interactive(node, title, select, focus, blur) {
+export function interactive(node, title, select, focus, blur) {
   node.setAttribute("tabindex", "0");
   node.setAttribute("role", "button");
   node.setAttribute("aria-label", title);
@@ -43,6 +43,18 @@ function axis(top, bottom) {
   return {step, low, high};
 }
 
+// Use the same dollar scale for every series on the chart, including zero.
+export function valueGrid(chart, width, height, pad, extents) {
+  const {step, low, high} = axis(Math.max(0, ...extents), Math.min(0, ...extents));
+  const y = v => pad.top + (high - Number(v) / step) * (height - pad.top - pad.bottom) / (high - low);
+  for (let n = low; n <= high; n++) {
+    const pos = y(n * step);
+    chart.append(svg("line", {x1:pad.left, x2:width - pad.right, y1:pos, y2:pos, class:n ? "gridline" : "zero"}));
+    chart.append(svg("text", {x:0, y:pos + 4}, (n < 0 ? "−" : "") + "$" + short.format(Math.abs(n * step / 100))));
+  }
+  return y;
+}
+
 export function plot(host, tooltip, points, {stack, dimension, color, name, drill}) {
   const width = points.length <= 12 ? host.clientWidth : Math.max(host.clientWidth, points.length * 40 + 65);
   const height = host.clientHeight;
@@ -59,18 +71,12 @@ export function plot(host, tooltip, points, {stack, dimension, color, name, dril
     extents.push(values.reduce((sum, n) => sum + Math.max(0, n), 0),
       values.reduce((sum, n) => sum + Math.min(0, n), 0));
   }
-  const {step, low, high} = axis(Math.max(0, ...extents), Math.min(0, ...extents));
-  const y = v => pad.top + (high - Number(v) / step) * (height - pad.top - pad.bottom) / (high - low);
+  const y = valueGrid(chart, width, height, pad, extents);
   const gradient = svg("linearGradient", {id:"spend-fill", x1:0, y1:0, x2:0, y2:1});
   for (const [offset, opacity] of [[0,.38],[.65,.1],[1,0]]) {
     gradient.append(svg("stop", {offset, "stop-color":"var(--accent)", "stop-opacity":opacity}));
   }
   chart.append(gradient);
-  for (let n = low; n <= high; n++) {
-    const pos = y(n * step);
-    chart.append(svg("line", {x1:pad.left, x2:width - pad.right, y1:pos, y2:pos, class:n ? "gridline" : "zero"}));
-    chart.append(svg("text", {x:0, y:pos + 4}, (n < 0 ? "−" : "") + "$" + short.format(Math.abs(n * step / 100))));
-  }
 
   function show(i, segment) {
     const p = points[i];
